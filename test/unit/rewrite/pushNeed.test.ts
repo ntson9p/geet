@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { GitExecutorImpl } from '../../../src/core/git/executor';
-import { pushNeedAfterRewrite } from '../../../src/rewrite/pushNeed';
+import { pushNeedAfterRewrite, replacesPushedCommits } from '../../../src/rewrite/pushNeed';
 import { FixtureRepo } from '../../fixtures/fixtureRepo';
 
 const git = new GitExecutorImpl({ gitPath: 'git', version: '2.43.0' });
@@ -74,5 +74,91 @@ describe('pushNeedAfterRewrite', () => {
     const { repo, pushed, local } = setup(true);
     repo.git('reset', '-q', '--hard', pushed);
     expect(await pushNeedAfterRewrite(git, repo.root, 'origin/main', local, [])).toBe('none');
+  });
+
+  it('an Amend of the pushed commit needs a force push too (POST-P14df)', async () => {
+    const { repo, pushed } = setup(false);
+    repo.git('reset', '-q', '--hard', pushed);
+    const preHead = repo.head();
+    repo.git('commit', '-q', '--amend', '--allow-empty', '-m', 'pushed, amended');
+    expect(await pushNeedAfterRewrite(git, repo.root, 'origin/main', preHead, [])).toBe('force');
+  });
+});
+
+/**
+ * POST-P14df: the same question asked when a push starts, of the remote branch
+ * as last fetched: did the branch replace commits it had pushed there? The
+ * branch's own reflog says whether it ever held the remote branch's tip, as
+ * `git push --force-if-includes` asks it.
+ */
+describe('replacesPushedCommits', () => {
+  const ask = (repo: FixtureRepo, source = 'refs/heads/main', remoteRef = 'refs/remotes/origin/main') =>
+    replacesPushedCommits(git, repo.root, 'main', source, remoteRef);
+
+  it('an Amend of the pushed commit: yes', async () => {
+    const { repo, pushed } = setup(false);
+    repo.git('reset', '-q', '--hard', pushed);
+    repo.git('commit', '-q', '--amend', '-m', 'pushed, amended');
+    expect(await ask(repo)).toBe(true);
+  });
+
+  it('a rebase that rewrote the pushed commit, deeper in the history: yes', async () => {
+    const { repo, pushed } = setup(false);
+    // Rewrite `pushed` under `local`: the pushed tip is now only in the reflog.
+    repo.git('reset', '-q', '--hard', `${pushed}~1`);
+    repo.commit('pushed, redone', { 'b.txt': 'b, again\n' });
+    repo.commit('local, again', { 'c.txt': 'c\n' });
+    expect(await ask(repo)).toBe(true);
+  });
+
+  it('commits undone after the push (an Undo, a Drop): yes', async () => {
+    const { repo, pushed } = setup(false);
+    repo.git('reset', '-q', '--hard', `${pushed}~1`);
+    expect(await ask(repo)).toBe(true);
+  });
+
+  it('a branch ahead of what it pushed, nothing replaced: no', async () => {
+    const { repo } = setup(false);
+    expect(await ask(repo)).toBe(false);
+  });
+
+  it('a teammate pushed a commit the branch never had: no, a plain push asks Merge or Rebase', async () => {
+    const { repo } = setup(true);
+    expect(await ask(repo)).toBe(false);
+  });
+
+  it('a rewrite a teammate has since pushed on top of: no, a force push would take their commit', async () => {
+    const { repo, pushed } = setup(true);
+    repo.git('reset', '-q', '--hard', pushed);
+    repo.git('commit', '-q', '--amend', '-m', 'pushed, amended');
+    expect(await ask(repo)).toBe(false);
+  });
+
+  it('no such remote branch: no', async () => {
+    const { repo } = setup(false);
+    expect(await ask(repo, 'refs/heads/main', 'refs/remotes/origin/nowhere')).toBe(false);
+  });
+
+  it('no reflog to read: no', async () => {
+    const { repo, pushed } = setup(false);
+    repo.git('reset', '-q', '--hard', pushed);
+    repo.git('commit', '-q', '--amend', '-m', 'pushed, amended');
+    repo.git('reflog', 'expire', '--expire=now', '--all');
+    expect(await ask(repo)).toBe(false);
+  });
+
+  it('Push All up to Here of a commit behind the pushed tip, which the branch still holds: no', async () => {
+    const { repo, pushed } = setup(false);
+    const parent = repo.git('rev-parse', `${pushed}~1`).trim();
+    expect(await ask(repo, parent)).toBe(false);
+  });
+
+  it('Push All up to Here on a branch that did replace the pushed commit: yes', async () => {
+    const { repo, pushed } = setup(false);
+    repo.git('reset', '-q', '--hard', pushed);
+    repo.git('commit', '-q', '--amend', '-m', 'pushed, amended');
+    const amended = repo.head();
+    repo.commit('after', { 'd.txt': 'd\n' });
+    expect(await ask(repo, amended)).toBe(true);
   });
 });

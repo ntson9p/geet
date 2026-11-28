@@ -846,6 +846,12 @@ export interface PushRepoDto {
   /** Where this source branch was pushed lately, most recent first. */
   recentTargets: Array<{ sourceBranch: string; remote: string; branch: string }>;
   checked: boolean;
+  /**
+   * POST-P14df: the branch replaced commits it had pushed to the target (an
+   * Amend, a Rebase, a Reword of them): a plain push would be refused, and
+   * only Force Push settles it (`replacesPushedCommits`).
+   */
+  rewritten?: boolean;
 }
 
 /** What the dialog keeps between openings, as IntelliJ's push settings do. */
@@ -891,6 +897,12 @@ export interface PushDialogParamsDto {
    * away: a sentence the dialog shows at its top.
    */
   openedBecause?: string;
+  /**
+   * POST-P14df: a warning the dialog shows at its top however it opened,
+   * where `openedBecause` does not already say it: a repository it opens
+   * ticked replaced commits it had pushed, so Push would be refused.
+   */
+  notice?: string;
 }
 
 /** The outgoing commits for an edited target. */

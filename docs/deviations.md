@@ -63,7 +63,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D46](#d46--the-commit-windows-counter-ticks-every-change-and-its-blank-space-has-a-menu) | The Commit window's counter is a box that ticks every change, and the list's blank space has a menu of its own | Deliberate (owner's request) |
 | [D47](#d47--date-format-is-in-the-logs-eye-menu) | The log's date format is chosen in its eye menu, not in a settings page; off Windows the "system" format is VS Code's display language's | Deliberate (owner's request); the second, a platform limit |
 | [D48](#d48--generate-commit-message-uses-a-model-vs-code-has) | Generate Commit Message is written by a language model VS Code has, chosen in Geet; its button is in the message box's corner and its prompt in a setting | Platform (an extension brings no model); the rest deliberate |
-| [D49](#d49--every-push-can-go-without-the-push-dialog) | Every Push can push straight away, without the Push dialog (`Don't show this dialog again`, `geet.push.showDialog`), not Commit and Push alone; the dialog still opens, saying why, when a push needs it | Deliberate (owner's request) |
+| [D49](#d49--every-push-can-go-without-the-push-dialog) | Every Push can push straight away, without the Push dialog (`Don't show this dialog again`, `geet.push.showDialog`), not Commit and Push alone; the dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
 
 ---
 
@@ -1420,10 +1420,19 @@ source lacks (`shouldShow`; the remote is asked first, `GitPushDivergenceDetecto
 | Push… always opens the dialog | Every Push dialog has `Don't show this dialog again` (`geet.push.showDialog`). Ticked, Push…, a branch's Push…, Push All up to Here… and Commit and Push all push straight away, what the dialog would have pushed | The owner's request: some users do not want the list of commits every time, and want to push or publish at once |
 | Unticked after Commit and Push, the dialog still opens for a protected branch | Nothing singles out a protected branch | Asked for: push at once. A protected branch already refuses Force Push, the one push that rewrites it |
 | Opens anyway when the push is not possible | Opens anyway and says why at its top (*Shown because …*): a repository with no remote or no commits, a commit on no branch (its target would be a made-up `detached`), several repositories and nothing to say which | Each is settled in the dialog: Define remote, the target, the ticks |
-| Opens anyway when the target has diverged on the remote | Pushes; a push the remote rejects asks Merge or Rebase and pushes again (POST-P14af) | That question settles it without the dialog, and no remote is asked before the push |
+| Opens anyway when the target has diverged on the remote | Opens anyway, saying why, when the branch replaced commits it had pushed (POST-P14df), told from the remote branch as last fetched; for new commits on the remote, pushes, and a rejected push asks Merge or Rebase and pushes again (POST-P14af) | A rewrite needs Force Push, which is in the dialog; the Merge or Rebase question would answer it wrongly. New commits on the remote are what that question settles. No remote is asked before the push |
 
 The box shows ticked in a dialog that opened anyway, and unticking it there (then Push) brings the
 dialog back for every push. It is kept only on Push and Force Push, as IntelliJ keeps its own.
+
+**A rewrite of pushed commits** (POST-P14df). IntelliJ's detector asks the remote, then calls any
+divergence a reason to show the dialog. Geet asks no remote: it reads the remote branch as last
+fetched, and opens the dialog only when the branch itself once held that branch's tip (its reflog
+reaches it, the test `git push --force-if-includes` makes). That is a rewrite of what it pushed,
+an Amend, a Rebase, a Reword, an Undo or a Drop, which only Force Push settles. A dialog open for
+any Push warns of it at its top. New commits from someone else are left to the Merge or Rebase
+question, where a Force Push would take them away. The same gap was open after an Amend, which,
+unlike a Rebase or a Reword, offered no force push: it now offers one.
 *Show Push dialog for Commit and Push* (`geet.push.showDialogForCommitAndPush`) still turns the
 dialog off for Commit and Push alone, while this one is on.
 

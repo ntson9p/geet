@@ -111,6 +111,11 @@
   color: var(--vscode-notificationsInfoIcon-foreground, var(--vscode-foreground));
 }
 
+/* POST-P14df: a warning, not a reason: Push would be refused. */
+.gt-push-notice .codicon {
+  color: var(--vscode-notificationsWarningIcon-foreground, var(--vscode-foreground));
+}
+
 /* The footer's options wrap under one another in a narrow editor, rather than
    pushing Push and Cancel out of the window. */
 .gt-push-dialog .gt-dialog-footer-left {

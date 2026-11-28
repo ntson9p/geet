@@ -2001,14 +2001,82 @@ suite('P13 dialogs', () => {
         const theirs = teammate('p13/p14cn-theirs.txt', 'theirs\n', 'P14cn teammate');
         const mine = localCommit('p13/p14cn-mine.txt', 'mine\n', 'P14cn mine');
         await repo.refresher.refreshNow();
+        // Fetched, so the remote branch as last fetched has the teammate's commit.
+        git('fetch', REMOTE);
         await withPushChoice('merge', () =>
           withoutDialog(() => vscode.commands.executeCommand('geet.push.dialog', repo.root)),
         );
+        // POST-P14df: their commit was never in the branch, so it is no rewrite to force over.
+        assert.strictEqual(reg.lastPushDialogOpened(), undefined, 'a teammate’s push opens no dialog');
         assert.ok(reg.lastPushRejectedPrompt(), 'the Push Rejected question, as for any push');
         const head = git('rev-parse', 'HEAD').trim();
         assert.strictEqual(remoteHead(), head, 'pushed after the merge');
         const parents = git('rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ').slice(1);
         assert.deepStrictEqual(parents.sort(), [mine, theirs].sort());
+      });
+
+      /**
+       * POST-P14df: a branch of its own, pushed, and the pushed commit amended
+       * since. Pushed plainly it would be refused, and asked Merge or Rebase,
+       * the wrong answer for a rewrite. Resolves to the commit on the remote.
+       */
+      const amendedAfterPush = async (name: string): Promise<string> => {
+        git('checkout', '-q', '-b', name);
+        const pushed = localCommit(`p13/${name.replace(/\//gu, '-')}.txt`, 'pushed\n', `${name} pushed`);
+        git('push', '-q', '-u', REMOTE, name);
+        git('-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--amend', '-m', `${name} amended`);
+        await repo.refresher.refreshNow();
+        await waitFor(
+          () => repo.model.snapshot.headRef === name && repo.model.snapshot.headSha !== pushed,
+          20_000,
+        );
+        return pushed;
+      };
+
+      test('POST-P14df: a pushed commit amended since opens the dialog, saying why, and pushes nothing', async function () {
+        this.timeout(90_000);
+        const name = 'p14df/amended';
+        try {
+          const pushed = await amendedAfterPush(name);
+          await withPushChoice('cancel', () =>
+            withoutDialog(() => vscode.commands.executeCommand('geet.push.dialog', repo.root)),
+          );
+          assert.strictEqual(
+            reg.lastPushDialogOpened()?.because,
+            `Shown because "${name}" in ${labelOf(repo)} replaces commits already pushed to ${REMOTE}/${name}: ` +
+              'a Push would be refused. Force Push, in the menu beside Push, replaces them there.',
+          );
+          assert.strictEqual(remoteHead(name), pushed, 'nothing pushed, plainly or forced');
+          assert.ok(!reg.lastPushRejectedPrompt(), 'no Merge or Rebase question');
+        } finally {
+          git('checkout', '-q', branch);
+          dropBranch(name);
+        }
+      });
+
+      test('POST-P14df: opened for any Push, the dialog warns of it at its top', async function () {
+        this.timeout(90_000);
+        const name = 'p14df/warned';
+        try {
+          await amendedAfterPush(name);
+          const params = await reg.buildPushParams({ repos: core.repos, preselected: [repo], current: repo });
+          assert.strictEqual(params.repos.find((r) => r.root === repo.root)?.rewritten, true);
+          assert.strictEqual(params.openedBecause, undefined);
+          assert.strictEqual(
+            params.notice,
+            `"${name}" in ${labelOf(repo)} replaces commits already pushed to ${REMOTE}/${name}: ` +
+              'Push will be refused. Force Push, in the menu beside Push, replaces them there.',
+          );
+          // Brought level again, it is an ordinary branch: no warning.
+          git('reset', '-q', '--hard', `${REMOTE}/${name}`);
+          await repo.refresher.refreshNow();
+          const level = await reg.buildPushParams({ repos: core.repos, preselected: [repo], current: repo });
+          assert.strictEqual(level.repos.find((r) => r.root === repo.root)?.rewritten, undefined);
+          assert.strictEqual(level.notice, undefined);
+        } finally {
+          git('checkout', '-q', branch);
+          dropBranch(name);
+        }
       });
     });
   });

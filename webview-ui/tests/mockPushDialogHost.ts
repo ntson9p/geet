@@ -9,7 +9,9 @@
  * one, picks the dialog: `single` (default), `multi` (two repositories),
  * `noRemote`, `protected` (the target is `main`), `hooks` (a pre-push hook
  * exists), `many` (45 commits), `needed` (POST-P14cn: `geet.push.showDialog`
- * is off, and a Push of two repositories with neither named opened it).
+ * is off, and a Push of two repositories with neither named opened it),
+ * `rewritten` (POST-P14df: the branch replaced a commit it had pushed, and the
+ * dialog warns of it).
  *
  * `pushDialog/retarget` recomputes host-side in the real thing; here it
  * returns a commit list that visibly differs for a new branch, which proves
@@ -90,6 +92,8 @@ export const mockPushDialogHostScript = `
     const many = [];
     for (let i = 45; i >= 1; i--) many.push(commit(String(i).padStart(2, '0').repeat(20), 'commit ' + i, 1700000000 + i));
     repos = [{ ...demo, commits: many }];
+  } else if (scenario === 'rewritten') {
+    repos = [{ ...demo, rewritten: true }];
   }
 
   const PARAMS = {
@@ -108,6 +112,12 @@ export const mockPushDialogHostScript = `
     dontShowAgain: scenario === 'needed',
     ...(scenario === 'needed'
       ? { openedBecause: 'Shown because nothing said which repository to push: tick the ones to push.' }
+      : {}),
+    ...(scenario === 'rewritten'
+      ? {
+          notice:
+            '"feature/x" in demo-git replaces commits already pushed to origin/feature/x: Push will be refused. Force Push, in the menu beside Push, replaces them there.',
+        }
       : {}),
   };
 

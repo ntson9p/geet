@@ -16,7 +16,7 @@ interface PostedMsg {
   params?: Record<string, unknown>;
 }
 
-type Scenario = 'single' | 'multi' | 'noRemote' | 'protected' | 'hooks' | 'many' | 'needed';
+type Scenario = 'single' | 'multi' | 'noRemote' | 'protected' | 'hooks' | 'many' | 'needed' | 'rewritten';
 
 async function openPush(page: Page, scenario: Scenario = 'single'): Promise<void> {
   await page.addInitScript((s) => {
@@ -445,6 +445,32 @@ test.describe('push dialog — Don’t show this dialog again', () => {
     await pushButton(page).click();
     await expect.poll(async () => acceptOf(await posted(page))).toBeTruthy();
     expect(acceptOf(await posted(page))!['dontShowAgain']).toBe(true);
+  });
+
+  test('a branch that replaced a commit it had pushed: a warning at the top, and Force Push as ever (POST-P14df)', async ({
+    page,
+  }) => {
+    await openPush(page, 'rewritten');
+    const notice = page.getByTestId('push-notice');
+    await expect(notice).toHaveText(
+      '"feature/x" in demo-git replaces commits already pushed to origin/feature/x: Push will be refused. Force Push, in the menu beside Push, replaces them there.',
+    );
+    await expect(notice).toHaveAttribute('role', 'note');
+    // A warning, not a reason the dialog opened: its own icon, and no "Shown because".
+    await expect(notice.locator('.codicon-warning')).toHaveCount(1);
+    await expect(page.getByTestId('push-opened-because')).toHaveCount(0);
+    // It changes nothing else: Push is still the default, Force Push is where it was.
+    await expect(pushButton(page)).toBeEnabled();
+    await page.getByRole('button', { name: 'Push options' }).click();
+    await page.getByRole('menuitem', { name: 'Force Push' }).click();
+    await page.getByTestId('push-force-confirm-accept').click();
+    await expect.poll(async () => acceptOf(await posted(page))).toBeTruthy();
+    expect(acceptOf(await posted(page))!['force']).toBe(true);
+  });
+
+  test('no warning for a branch that replaced nothing (POST-P14df)', async ({ page }) => {
+    await openPush(page);
+    await expect(page.getByTestId('push-notice')).toHaveCount(0);
   });
 
   test('in a narrow editor the options wrap, and Push and Cancel stay in the window', async ({ page }) => {

@@ -15,7 +15,7 @@ import type { PushSafetyService } from '../../../src/rewrite/pushSafety';
 import type { RevertCherryPickService } from '../../../src/rewrite/revertCherryPick';
 import type { RewordService } from '../../../src/rewrite/reword';
 import type { UndoDropService } from '../../../src/rewrite/undoDrop';
-import { activateGeet, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
+import { activateGeet, gitWithRetry, waitFor, withAutoConfirm, workspaceRepoA } from '../setup';
 
 interface Phase05RegistryShape {
   getEngine(repoRoot: string): RebaseEngine | undefined;
@@ -761,6 +761,141 @@ suite('P5 history rewriting — rebase engine', () => {
       }
       rmrfGitDir(remoteDir);
     }
+  });
+
+  /**
+   * POST-P14df: an Amend in the Commit window of a commit already pushed needs
+   * the force push a Reword of it does, and is offered it the same way. Commit
+   * and Push leaves it to the push that follows, whose dialog says it.
+   */
+  suite('POST-P14df an Amend of a pushed commit', () => {
+    let remoteDir: string;
+    let originalParadigm: string;
+    const REMOTE = 'p5amend';
+    const remoteHead = (name: string): string =>
+      execFileSync('git', ['rev-parse', `refs/heads/${name}`], { cwd: remoteDir, encoding: 'utf8' }).trim();
+
+    setup(async function () {
+      this.timeout(60_000);
+      const core = await activateGeet();
+      const p3 = core.debugRegistry.get('phase03') as Phase03Shape;
+      // Staging: an amend with nothing staged commits nothing new, with no question.
+      originalParadigm = p3.paradigm.paradigm;
+      if (p3.paradigm.paradigm !== 'staging') {
+        await p3.paradigm.switch();
+        await waitFor(() => p3.paradigm.paradigm === 'staging', 10_000);
+      }
+      remoteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'geet-p5-amend-'));
+      execFileSync('git', ['init', '--bare', remoteDir]);
+      git('remote', 'add', REMOTE, remoteDir);
+    });
+
+    teardown(async function () {
+      this.timeout(60_000);
+      const core = await activateGeet();
+      const p3 = core.debugRegistry.get('phase03') as Phase03Shape;
+      p3.messageBoxFor(repo)!.value = '';
+      try {
+        git('remote', 'remove', REMOTE);
+      } catch {
+        // best effort
+      }
+      rmrfGitDir(remoteDir);
+      if (p3.paradigm.paradigm !== originalParadigm) {
+        await p3.paradigm.switch();
+        await waitFor(() => p3.paradigm.paradigm === originalParadigm, 10_000);
+      }
+    });
+
+    /** A branch with one commit, pushed, then Amend armed on it (its question answered yes). */
+    const pushedThenArmed = async (name: string): Promise<string> => {
+      onBranch(name);
+      commit(`p5-${name}.txt`, 'pushed\n', `${name} pushed`);
+      git('push', '-q', '-u', REMOTE, `p5/${name}`);
+      const pushed = git('rev-parse', 'HEAD').trim();
+      await repo.refresher.refreshNow();
+      await waitFor(() => repo.model.snapshot.upstream === `${REMOTE}/p5/${name}`, 20_000);
+      await withAutoConfirm('1', async () => {
+        await vscode.commands.executeCommand('geet.commit.toggleAmend', repoRoot);
+      });
+      return pushed;
+    };
+
+    /** `fn` with the offer's and the checks' questions answered, and the offers counted as they come. */
+    const counting = async (fn: (seen: readonly string[]) => Promise<void>): Promise<string[]> => {
+      const core = await activateGeet();
+      const reg = core.debugRegistry.get('phase05') as Phase05RegistryShape;
+      const offers: string[] = [];
+      const sub = reg.pushSafety.onDidOffer((e) => offers.push(e.upstream));
+      process.env['GEET_TEST_PUSHSAFETY_CHOICE'] = 'cancel';
+      process.env['GEET_TEST_CHECKS_CHOICE'] = 'anyway';
+      try {
+        await fn(offers);
+        return offers;
+      } finally {
+        delete process.env['GEET_TEST_PUSHSAFETY_CHOICE'];
+        delete process.env['GEET_TEST_CHECKS_CHOICE'];
+        sub.dispose();
+      }
+    };
+
+    test('POST-P14df: Commit offers the force push, as a Reword of it would', async function () {
+      this.timeout(90_000);
+      const core = await activateGeet();
+      const p3 = core.debugRegistry.get('phase03') as Phase03Shape;
+      const pushed = await pushedThenArmed('amendsafety');
+      const offers = await counting(async (seen) => {
+        p3.messageBoxFor(repo)!.value = 'amendsafety amended';
+        await vscode.commands.executeCommand('geet.commit', repoRoot);
+        await waitFor(() => git('log', '-1', '--format=%s').trim() === 'amendsafety amended', 20_000);
+        await waitFor(() => seen.length > 0, 15_000);
+      });
+      assert.deepStrictEqual(offers, [`${REMOTE}/p5/amendsafety`]);
+      assert.strictEqual(remoteHead('p5/amendsafety'), pushed, 'offered, not pushed: the answer was no');
+    });
+
+    test('POST-P14df: an Amend of a commit not yet pushed offers nothing', async function () {
+      this.timeout(90_000);
+      const core = await activateGeet();
+      const p3 = core.debugRegistry.get('phase03') as Phase03Shape;
+      onBranch('amendlocal');
+      commit('p5-amendlocal-a.txt', 'a\n', 'amendlocal pushed');
+      git('push', '-q', '-u', REMOTE, 'p5/amendlocal');
+      commit('p5-amendlocal-b.txt', 'b\n', 'amendlocal not pushed');
+      await repo.refresher.refreshNow();
+      await waitFor(() => repo.model.snapshot.upstream === `${REMOTE}/p5/amendlocal`, 20_000);
+      await vscode.commands.executeCommand('geet.commit.toggleAmend', repoRoot);
+      const offers = await counting(async () => {
+        p3.messageBoxFor(repo)!.value = 'amendlocal not pushed, amended';
+        await vscode.commands.executeCommand('geet.commit', repoRoot);
+        await waitFor(() => git('log', '-1', '--format=%s').trim() === 'amendlocal not pushed, amended', 20_000);
+        // Long enough for an offer that was coming.
+        await new Promise((r) => setTimeout(r, 2_000));
+      });
+      assert.deepStrictEqual(offers, []);
+    });
+
+    test('POST-P14df: Commit and Push leaves it to the push, which says it', async function () {
+      this.timeout(90_000);
+      const core = await activateGeet();
+      const p3 = core.debugRegistry.get('phase03') as Phase03Shape;
+      const pushed = await pushedThenArmed('amendpush');
+      const saved = process.env['GEET_TEST_PUSH_DIALOG'];
+      process.env['GEET_TEST_PUSH_DIALOG'] = 'cancel';
+      try {
+        const offers = await counting(async () => {
+          p3.messageBoxFor(repo)!.value = 'amendpush amended';
+          await vscode.commands.executeCommand('geet.commitAndPush', repoRoot);
+          await waitFor(() => git('log', '-1', '--format=%s').trim() === 'amendpush amended', 20_000);
+          await new Promise((r) => setTimeout(r, 2_000));
+        });
+        assert.deepStrictEqual(offers, [], 'no offer beside the Push dialog');
+      } finally {
+        if (saved === undefined) delete process.env['GEET_TEST_PUSH_DIALOG'];
+        else process.env['GEET_TEST_PUSH_DIALOG'] = saved;
+      }
+      assert.strictEqual(remoteHead('p5/amendpush'), pushed, 'the dialog closed unanswered: nothing pushed');
+    });
   });
 
   test('T6: a stale lease refuses the force push and the remote stays intact', async function () {

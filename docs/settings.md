@@ -201,7 +201,7 @@ Append the "(cherry picked from commit …)" trailer (-x) to cherry-picked commi
 
 ### `geet.pushSafety.afterRewrite`
 
-After a successful history rewrite on a branch with an upstream: offer Push --force-with-lease (ask) or stay quiet (never). Plain --force is never used.
+After a history rewrite that replaced commits already pushed (a Rebase, a Reword, an Undo, a Drop, or an Amend): offer Push --force-with-lease (ask) or stay quiet (never). Plain --force is never used.
 
 - Type: `string` · Default: `"ask"`
 - Values:

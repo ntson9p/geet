@@ -12,6 +12,9 @@
  * dialog again`) each of them pushes straight away instead, what the dialog
  * would push had Push been pressed at once, and the dialog opens only for a
  * push that cannot go ahead without it (`pushModel.pushWithoutDialog`).
+ * POST-P14df: one is a branch that replaced commits it had pushed (an Amend,
+ * a Rebase, a Reword of them), which only Force Push settles; open for any
+ * Push, the dialog warns of it at its top.
  *
  * The rules — default target, refspec, upstream, protected branches — are the
  * vscode-free `pushModel.ts`, shared with the webview half
@@ -58,6 +61,7 @@ import {
   DEFAULT_PROTECTED_BRANCHES,
   forceTargetKey,
   initiallyChecked,
+  isBranchProtected,
   MAX_OUTGOING_COMMITS,
   outgoingRange,
   pushDialogTitle,
@@ -78,6 +82,7 @@ import {
 import type { PushTagsMode } from './pushArgs';
 import { pushAndReport, pushOutcomeLine, type PushReportOptions, type PushTarget } from './pushRun';
 import { showInfo } from '../../ui/notices';
+import { replacesPushedCommits } from '../../rewrite/pushNeed';
 
 export interface PushDialogDeps {
   core: Core;
@@ -308,6 +313,22 @@ async function buildRepoRow(
     target !== undefined && !fresh
       ? await outgoingCommits(deps.core, repo, source, target)
       : { commits: [] };
+  // POST-P14df: commits this branch pushed there and has since replaced, by
+  // the remote branch as last fetched: no network.
+  const rewritten =
+    source.branch !== undefined &&
+    target !== undefined &&
+    !target.isNew &&
+    target.special !== true &&
+    !fresh &&
+    loaded.loadError === undefined &&
+    (await replacesPushedCommits(
+      deps.core.git,
+      repo.root,
+      source.branch,
+      source.revision,
+      `refs/remotes/${target.remote}/${target.branch}`,
+    ));
   const recent =
     source.branch !== undefined
       ? (recentOf(deps.state)[canonicalKey(repo.root)] ?? []).filter(
@@ -329,6 +350,7 @@ async function buildRepoRow(
     // A repository whose commits could not be listed is not pushed by
     // default — except the only one, which has no checkbox to untick.
     checked: checked && (single || loaded.loadError === undefined),
+    ...(rewritten ? { rewritten: true } : {}),
   };
 }
 
@@ -408,6 +430,7 @@ export async function buildPushParams(
   const highlight =
     preselected.size === 0 ? (rows.find((r) => r.root === current) ?? rows[0])?.root : undefined;
   const issue = issueConfig();
+  const notice = rewrittenNotice(rows, because);
   return {
     title: pushDialogTitle(rows.map((r) => r.label)),
     repos: rows,
@@ -424,6 +447,7 @@ export async function buildPushParams(
     ...(issue !== undefined ? { issue } : {}),
     dontShowAgain: !isPushDialogOn(),
     ...(because !== undefined ? { openedBecause: because } : {}),
+    ...(notice !== undefined ? { notice } : {}),
   };
 }
 
@@ -467,7 +491,67 @@ export function pushDialogNeedText(need: PushDialogNeed): string {
       );
     case 'commitsUnlisted':
       return vscode.l10n.t('Shown because the commits {0} would push could not be listed.', need.repo);
+    case 'rewritten':
+      return rewrittenText(need, true);
   }
+}
+
+/**
+ * POST-P14df: what the dialog says of a branch that replaced commits it had
+ * pushed (an Amend, a Rebase, a Reword of them): `because`, at the top of the
+ * dialog it opened for a Push that was to go straight away; otherwise, at the
+ * top of the dialog however it opened. A protected branch is never
+ * force-pushed, which is said instead.
+ */
+function rewrittenText(
+  facts: { readonly repo: string; readonly branch: string; readonly remote: string; readonly remoteBranch: string },
+  because: boolean,
+): string {
+  const target = `${facts.remote}/${facts.remoteBranch}`;
+  if (isBranchProtected(facts.remoteBranch, protectedBranches())) {
+    return because
+      ? vscode.l10n.t(
+          'Shown because "{0}" in {1} replaces commits already pushed to {2}, a protected branch: it cannot be force-pushed, and a Push would be refused.',
+          facts.branch,
+          facts.repo,
+          target,
+        )
+      : vscode.l10n.t(
+          '"{0}" in {1} replaces commits already pushed to {2}, a protected branch: it cannot be force-pushed, and Push will be refused.',
+          facts.branch,
+          facts.repo,
+          target,
+        );
+  }
+  return because
+    ? vscode.l10n.t(
+        'Shown because "{0}" in {1} replaces commits already pushed to {2}: a Push would be refused. Force Push, in the menu beside Push, replaces them there.',
+        facts.branch,
+        facts.repo,
+        target,
+      )
+    : vscode.l10n.t(
+        '"{0}" in {1} replaces commits already pushed to {2}: Push will be refused. Force Push, in the menu beside Push, replaces them there.',
+        facts.branch,
+        facts.repo,
+        target,
+      );
+}
+
+/**
+ * POST-P14df: the dialog's warning, for the first repository it opens ticked
+ * that replaced commits it had pushed — unless `because` already says it.
+ */
+function rewrittenNotice(rows: readonly PushRepoDto[], because: string | undefined): string | undefined {
+  const row = rows.find((r) => r.checked && r.rewritten === true && r.target !== undefined);
+  if (row?.target === undefined) return undefined;
+  const facts = {
+    repo: row.label,
+    branch: row.source.presentation,
+    remote: row.target.remote,
+    remoteBranch: row.target.branch,
+  };
+  return because === rewrittenText(facts, true) ? undefined : rewrittenText(facts, false);
 }
 
 /** The log's issue-link configuration, so a commit's details read the same here. */

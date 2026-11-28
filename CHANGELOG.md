@@ -6,6 +6,23 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Fixed — a pushed commit you amended or rebased is offered Force Push, not Merge or Rebase
+
+- **An Amend of a commit already pushed offers the force push**, as a Rebase or a Reword of it
+  already did: *Push --force-with-lease*, or *Don't ask again*. Before, nothing was offered, and
+  the next Push was refused and asked Merge or Rebase. Merging there brings the old commit back
+  beside the amended one.
+- **With the Push dialog turned off** (`geet.push.showDialog`), a Push of a branch that replaced
+  commits it had pushed opens the dialog instead, saying why, so you can choose Force Push.
+  Before, it pushed plainly, was refused, and asked Merge or Rebase. For a protected branch the
+  dialog says it cannot be force-pushed.
+- **The Push dialog warns of it at its top** whenever it opens for such a branch, Commit and Push
+  included: Push will be refused, and Force Push replaces the old commits on the remote.
+- Geet tells this from the remote branch as last fetched, with no network call: that branch has
+  commits yours lacks, and your branch once held its tip (its reflog, as
+  `git push --force-if-includes` checks). New commits a teammate pushed are not mistaken for it:
+  that push is still refused and asks Merge or Rebase, as before.
+
 ### Fixed — Checkout is offered for a branch that only one repository still has to switch to
 
 - **A branch row several repositories share offers Checkout even when only one of them would

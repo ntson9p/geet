@@ -44,6 +44,13 @@ export interface CommitFlowDeps {
   options?: CommitOptionsStore;
   /** P11-T5: test seam — hands out the deferred post-commit check run. */
   onDeferredChecks?: (run: Promise<DeferredChecksOutcome | undefined>) => void;
+  /**
+   * POST-P14df: an Amend replaced `replaced`, with no push to follow. If that
+   * commit was pushed, the force push a Rebase or a Reword offers is offered
+   * (`PushSafetyService.maybeOffer`). A push that does follow says it itself:
+   * the Push dialog warns of it, and opens for it when it was to be skipped.
+   */
+  afterAmend?: (repo: RepoHandle, replaced: string) => void;
 }
 
 /** What one repository's commit takes: the ticked files, or the index. Also what a generated message describes. */
@@ -275,6 +282,8 @@ export async function runCommitFlow(
   const signoff = deps.options?.isSignoffEnabled() ?? false;
   const deferAdvanced = deps.options?.isDeferAdvancedEnabled() ?? false;
   const commitOptions = { amend, sign, signoff, ...(author !== undefined ? { author } : {}) };
+  /** The commit an Amend replaced (POST-P14df). */
+  let replaced: string | undefined;
 
   const committed = await vscode.window.withProgress(
     {
@@ -325,7 +334,7 @@ export async function runCommitFlow(
             // without a pathspec, is the merge commit — MERGE_HEAD its second
             // parent — as IntelliJ commits a merge's included changes.
             if (plan.partials.length > 0 || mergeInProgress(repo)) {
-              await deps.commitService.commitChangelistPartial(
+              replaced = await deps.commitService.commitChangelistPartial(
                 repo,
                 plan.wholePaths,
                 plan.partials,
@@ -333,7 +342,7 @@ export async function runCommitFlow(
                 commitOptions,
               );
             } else {
-              await deps.commitService.commitChangelist(
+              replaced = await deps.commitService.commitChangelist(
                 repo,
                 plan.wholePaths,
                 untracked,
@@ -342,7 +351,7 @@ export async function runCommitFlow(
               );
             }
           } else {
-            await deps.commitService.commitStaged(repo, message, commitOptions, commitAll);
+            replaced = await deps.commitService.commitStaged(repo, message, commitOptions, commitAll);
           }
         } catch (err) {
           if (err instanceof GitError) {
@@ -369,6 +378,7 @@ export async function runCommitFlow(
     options.onCommitted?.(summary.files, summary.subject);
     if (options.notify !== false) notifySuccess(committedMessage(summary.files, summary.subject, options.where));
     if (options.andPush === true) await pushAfterCommit([repo]);
+    else if (replaced !== undefined) deps.afterAmend?.(repo, replaced);
     if (deferAdvanced) {
       // Fire-and-forget by design: the commit is done and the flow must not
       // block on a diagnostics quiesce. The notification carries the findings.

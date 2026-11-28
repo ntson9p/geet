@@ -9,7 +9,8 @@
  * [All ▾] · [x] Run Git hooks` (only when a pre-push hook exists) · `[ ] Don't
  * show this dialog again` (POST-P14cn: from then on every Push pushes straight
  * away) and `[Push ▾] [Cancel]`, `Force Push` in the split. Opened for a Push
- * that was to go straight away, it says why at its top.
+ * that was to go straight away, it says why at its top; and it warns there
+ * of a branch that replaced commits it had pushed (POST-P14df).
  *
  * Clicking the target branch edits it (F2 does too; Enter applies, Escape
  * cancels); clicking the remote lists the remotes and `Define remote`. With
@@ -966,6 +967,13 @@ export function Push() {
         <div className="gt-push-because" role="note" data-testid="push-opened-because">
           <span className="codicon codicon-info" aria-hidden="true" />
           <span>{params.openedBecause}</span>
+        </div>
+      ) : null}
+      {/* POST-P14df: a branch that replaced commits it had pushed; Push would be refused. */}
+      {params.notice !== undefined ? (
+        <div className="gt-push-because gt-push-notice" role="note" data-testid="push-notice">
+          <span className="codicon codicon-warning" aria-hidden="true" />
+          <span>{params.notice}</span>
         </div>
       ) : null}
 

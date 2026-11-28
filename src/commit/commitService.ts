@@ -7,6 +7,7 @@
 import * as vscode from 'vscode';
 import type { Core, RepoHandle } from '../core/core';
 import { GitError } from '../core/git/errors';
+import type { CancelToken, GitExecutor } from '../core/git/executor';
 import { literalPathspecs } from '../core/git/pathspec';
 import { Emitter, type Event } from '../core/util/events';
 import { confirmModal } from '../ui/confirm';
@@ -117,19 +118,24 @@ export class CommitService {
     return this.signOverride;
   }
 
-  /** Changelist commit: index-bypassing `--only` over the checked paths. */
+  /**
+   * Changelist commit: index-bypassing `--only` over the checked paths.
+   * Resolves to the commit an amend replaced (POST-P14df), else `undefined`;
+   * so do the other two.
+   */
   async commitChangelist(
     repo: RepoHandle,
     relPaths: readonly string[],
     untrackedRelPaths: readonly string[],
     message: string,
     options: CommitOptions,
-  ): Promise<void> {
-    await repo.queue.enqueue({
+  ): Promise<string | undefined> {
+    const replaced = await repo.queue.enqueue({
       label: options.amend ? vscode.l10n.t('Commit changelist (amend)') : vscode.l10n.t('Commit changelist'),
       kind: 'mutate',
       bypassHold: COMMIT_ENDS_A_PAUSE,
       run: async (git, token) => {
+        const before = options.amend ? await headBefore(git, repo.root, token) : undefined;
         if (untrackedRelPaths.length > 0) {
           // Intent-to-add so --only can see brand-new files.
           await git.exec(repo.root, ['add', '-N', '--', ...literalPathspecs(untrackedRelPaths)], { token });
@@ -150,9 +156,11 @@ export class CommitService {
             throw err;
           }
         }
+        return before;
       },
     });
     await this.afterCommit(repo, message);
+    return replaced;
   }
 
   /**
@@ -166,29 +174,41 @@ export class CommitService {
     partials: readonly SelectionPatch[],
     message: string,
     options: CommitOptions,
-  ): Promise<void> {
-    await repo.queue.enqueue({
+  ): Promise<string | undefined> {
+    const replaced = await repo.queue.enqueue({
       label: options.amend
         ? vscode.l10n.t('Commit selected changes (amend)')
         : vscode.l10n.t('Commit selected changes'),
       kind: 'mutate',
       bypassHold: COMMIT_ENDS_A_PAUSE,
-      run: (git, token) =>
-        commitSelection(git, repo.root, repo.dirs.gitDir, wholeRelPaths, partials, message, options, token),
+      run: async (git, token) => {
+        const before = options.amend ? await headBefore(git, repo.root, token) : undefined;
+        await commitSelection(git, repo.root, repo.dirs.gitDir, wholeRelPaths, partials, message, options, token);
+        return before;
+      },
     });
     await this.afterCommit(repo, message);
+    return replaced;
   }
 
-  async commitStaged(repo: RepoHandle, message: string, options: CommitOptions, all = false): Promise<void> {
-    await repo.queue.enqueue({
+  async commitStaged(
+    repo: RepoHandle,
+    message: string,
+    options: CommitOptions,
+    all = false,
+  ): Promise<string | undefined> {
+    const replaced = await repo.queue.enqueue({
       label: options.amend ? vscode.l10n.t('Commit (amend)') : vscode.l10n.t('Commit'),
       kind: 'mutate',
       bypassHold: COMMIT_ENDS_A_PAUSE,
       run: async (git, token) => {
+        const before = options.amend ? await headBefore(git, repo.root, token) : undefined;
         await git.exec(repo.root, buildCommitArgs(all ? 'all' : 'staged', message, options), { token });
+        return before;
       },
     });
     await this.afterCommit(repo, message);
+    return replaced;
   }
 
   private async afterCommit(repo: RepoHandle, message: string): Promise<void> {
@@ -216,6 +236,22 @@ export class CommitService {
   dispose(): void {
     this._onDidCommit.dispose();
   }
+}
+
+/**
+ * POST-P14df: the commit an amend is about to replace, read in the same queued
+ * job as the amend itself, so nothing can move HEAD in between. `undefined` on
+ * an unborn branch, which has nothing to amend.
+ */
+async function headBefore(git: GitExecutor, root: string, token: CancelToken): Promise<string | undefined> {
+  const res = await git.exec(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], {
+    structured: true,
+    noOptionalLocks: true,
+    allowNonZeroExit: true,
+    token,
+  });
+  const sha = res.stdout.trim();
+  return res.exitCode === 0 && sha.length > 0 ? sha : undefined;
 }
 
 /** GPG failure classification for friendlier errors (P3-T5 step 4). */

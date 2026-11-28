@@ -13,6 +13,9 @@
  * touched and a normal push (after a pull) is all it takes. And a protected
  * branch, or an upstream with commits the branch never took in, is said so
  * instead of offered a force push that would delete them.
+ *
+ * POST-P14df: an Amend in the Commit window asks too (`CommitFlowDeps.afterAmend`),
+ * unless a push follows it at once (Commit and Push), whose Push dialog says it.
  */
 import * as vscode from 'vscode';
 import type { Core, RepoHandle } from '../core/core';

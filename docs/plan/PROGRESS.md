@@ -2979,3 +2979,33 @@ Testing (added, not run, by the owner's standing instruction):
   - the remote row (*Checkout in b*);
   - a remote row whose twin is checked out everywhere, which has no Checkout.
 - **Playwright**, branches.spec: the `main` row's hover button is now *Checkout in 2 repositories*, because `shared` is on `main`.
+
+POST-P14df ✅ 2026-11-28 (branch `customer-fixes`): **A pushed commit you amended or rebased is offered Force Push, not Merge or Rebase.** Offered on 2026-11-15 with the Push dialog's `Don't show this dialog again` (POST-P14cn), reminded on 2026-11-17, and chosen now by the owner ("Go ahead with the force-push fix") as two of the three options offered: a force push offered after an Amend, and the dialog opened when the branch has split from its remote branch. The third, `Push (Force With Lease)…` in the Command Palette, was left out.
+
+**The gap.** After an Amend of a commit already pushed, nothing offered a force push, where a Rebase, a Reword, an Undo or a Drop of it does (P5-T6). The next Push was refused and asked Merge or Rebase; Merge there brings the old commit back beside the amended one. With the Push dialog turned off, no Push could reach Force Push at all, which is only in the dialog: a branch rewritten in any way was pushed plainly, refused, and asked the same question.
+
+**What changed:**
+- **An Amend offers the force push** (`commitService.ts`, `commitFlow.ts`, `commit/register.ts`). Each commit method reads the commit an amend replaces in the same queued job as the amend, and resolves to it. `runCommitFlow` hands it to `CommitFlowDeps.afterAmend`, which asks phase 05's `PushSafetyService.maybeOffer`, as a Reword does: the same toast, the same `geet.pushSafety.afterRewrite`, the same warnings for a protected branch or a remote with commits the branch lacks. Not after Commit and Push, whose Push dialog says it instead.
+- **At push time, a rewrite is told from the remote branch as last fetched** (`pushNeed.ts`, `replacesPushedCommits`, no network): the remote branch has commits what is pushed lacks, and the branch's own reflog once held its tip (the last 100 entries), the test `git push --force-if-includes` makes. A teammate's commit was never in the branch, so it is not a rewrite: the push is refused and asks Merge or Rebase, where a force push would take their commit. Push All up to Here of a commit behind a tip the branch still holds is not one either.
+- **The Push dialog** (`pushDialog.ts`): each row carries `rewritten` (`PushRepoDto`). With `geet.push.showDialog` off, `pushWithoutDialog` opens the dialog for such a row (`PushDialogNeed` `rewritten`): *Shown because "feature/login" in app replaces commits already pushed to origin/feature/login: a Push would be refused. Force Push, in the menu beside Push, replaces them there.* However the dialog opens, a ticked row's rewrite is a warning at its top (`PushDialogParamsDto.notice`, a warning icon), unless the reason already says it. A protected branch is said to be beyond a force push instead.
+- **Words:** `geet.pushSafety.afterRewrite` names the Amend (`docs/settings.md` regenerated); CHANGELOG, FEATURES (the Amend row, a Push without the dialog, the dialog's warning), D49 (its last row, and a paragraph on the rewrite check).
+
+**Verified in a real VS Code 1.146.0** (the screenshot pipeline's pinned build, from `.vscode-test`, through `scripts/screenshots/vscode.mjs`; `scratchpad/forcepush/drive.mjs`: a bare remote, the project, and a teammate's clone on C:), 14 of 14 checks:
+
+| Step | What happened |
+| --- | --- |
+| A | Amend on a pushed commit asks first, as before; the Commit lands and the toast offers *Push --force-with-lease* and *Don't ask again*; that asks *Force-push (with lease) "feature/login"?*, and the remote gets the amended commit |
+| B | `geet.push.showDialog` off, the pushed commit amended again: *Push…* opens the dialog with the reason above, no second warning, the box ticked; nothing pushed and no Merge-or-Rebase question; its Force Push updates the remote |
+| C | the dialog on, Amend and *Commit and Push…*: the dialog warns at its top, a warning and not a reason; no toast beside it |
+| D | the dialog off, a teammate's commit pushed and fetched, one of mine on top: *Push…* opens no dialog; the push is refused and *Push Rejected* asks Merge, Rebase or Cancel, as before; nothing forced |
+
+The first run wrote "Force Push, under Push ▾": the menu beside Push opens upward, so it reads "in the menu beside Push" now; the last run checked that wording.
+
+Gates: typecheck (root, webview, integration) clean; lint of every touched file clean; extension and webviews built.
+
+Testing (written, **not run**, by the owner's standing instruction):
+- **Unit:** `pushNeed.test.ts` (+1 for an Amend in `pushNeedAfterRewrite`; +10 for `replacesPushedCommits`: an Amend, a Rebase deeper down, an Undo, a branch only ahead, a teammate's commit, a rewrite a teammate pushed on top of, no such remote branch, no reflog, Push All up to Here behind and after a rewrite). `pushModel.test.ts` (+3: the dialog opens for a rewrite and pushes nothing, nothing replaced pushes as before, which row is named first).
+- **Integration:** `phase05.test.ts` (*POST-P14df an Amend of a pushed commit*, 3: Commit offers; an Amend of a commit not pushed offers nothing; Commit and Push offers nothing beside its dialog). `phase13.test.ts` (+2: with the dialog off, the dialog opens saying why and nothing is pushed; open anyway, the warning, gone once level again; and the teammate's test now fetches first and checks that no dialog opened).
+- **Playwright** (`push.spec.ts`, +2 and a `rewritten` mock scenario): the warning, its icon, no reason line, Force Push as ever; no warning for a branch that replaced nothing.
+
+Found on the way, not changed (reported): **an Amend of the message alone does nothing in the changelists mode.** With nothing ticked, the Commit button is enabled with Amend on, as FEATURES says ("amend alone commits without a new message"), but `runCommitFlow` stops at *No checked files to commit.* (seen in step A's first try, and in the log). By the code, the staging mode commits it (all tracked changes, here none).

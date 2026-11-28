@@ -255,7 +255,7 @@
   "geet.command.reword.accept.title": "Accept: Rewrite Commit Message",
   "geet.command.reword.cancel.title": "Cancel Reword",
   "geet.config.cherryPick.recordOrigin.description": "Append the \"(cherry picked from commit …)\" trailer (-x) to cherry-picked commit messages.",
-  "geet.config.pushSafety.afterRewrite.description": "After a successful history rewrite on a branch with an upstream: offer Push --force-with-lease (ask) or stay quiet (never). Plain --force is never used.",
+  "geet.config.pushSafety.afterRewrite.description": "After a history rewrite that replaced commits already pushed (a Rebase, a Reword, an Undo, a Drop, or an Amend): offer Push --force-with-lease (ask) or stay quiet (never). Plain --force is never used.",
   "geet.view.conflicts.name": "Conflicts",
   "geet.command.merge.open.title": "Merge…",
   "geet.command.merge.acceptYoursFile.title": "Accept Yours",

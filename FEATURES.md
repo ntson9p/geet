@@ -741,6 +741,10 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
   semantics (loads the previous message, pushed-HEAD guard); the `▾` lists recent commits so
   their message can be reused; the 🕘 clock opens the 50-entry **message history** dropdown
   (first line + relative time) in place.
+  - **An Amend of a pushed commit offers the force push** (POST-P14df), as a Reword of it
+    does: *Push --force-with-lease* or *Don't ask again* (`geet.pushSafety.afterRewrite`),
+    a warning instead for a protected branch or a remote with commits the branch lacks.
+    Commit and Push leaves it to its Push dialog, which warns of it.
 * Soft subject hint: a right-aligned counter past 72 characters; never blocks.
 * **Generate Commit Message**: the ✨ in the box's top right corner, or *Geet: Generate
   Commit Message* in the palette. IntelliJ's *Generate Commit Message with AI Assistant*: a
@@ -1324,9 +1328,17 @@ IntelliJ drives its Git operations through **option-bearing dialogs**; before P1
     nothing is published (a new branch of its name, tracked from then on). A rejected push still
     asks Merge or Rebase, and the report is the same. The dialog still opens when a push cannot
     go ahead without it, with *Shown because …* at its top: a repository with no remote or no
-    commits, a commit on no branch, several repositories and nothing to say which. There the box
-    is ticked; untick it and push to have the dialog back. It is kept on Push and Force Push,
-    never on Cancel.
+    commits, a commit on no branch, several repositories and nothing to say which, and
+    (POST-P14df) a branch that replaced commits it had pushed, which only Force Push settles.
+    There the box is ticked; untick it and push to have the dialog back. It is kept on Push and
+    Force Push, never on Cancel.
+  - **A branch that replaced commits it had pushed** (an Amend, a Rebase, a Reword, an Undo
+    of them; POST-P14df): the dialog warns at its top that Push will be refused and Force Push
+    replaces them, or, for a protected branch, that it cannot be force-pushed. Geet tells it
+    from the remote branch as last fetched (no network): the remote branch has commits the
+    branch lacks, and the branch's reflog once held its tip, the test `--force-if-includes`
+    makes. A teammate's new commits are not that, and a push refused for them asks Merge or
+    Rebase as before.
   - **Left, the push log:** a row per repository, `feature → origin : feature`, the source
     plain and the remote and branch as links, a green **`New`** when the remote has no such
     branch yet. Under it the outgoing commits, subject only, twenty at first and a `...` that

@@ -41,6 +41,7 @@ import { registerRevealInOS } from '../scm/revealInOS';
 import { COMMIT_FROM_MESSAGE_COMMAND } from './window/commitKey';
 import { STAGING_SIDES, stagingSideOf } from '../shared/protocol';
 import type { Phase02Registry } from '../branches/register';
+import type { PushSafetyService } from '../rewrite/pushSafety';
 import { everyRepoInView, type ReposInViewReader } from '../branches/reposInView';
 
 export interface Phase03Registry {
@@ -156,6 +157,13 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
     options: optionsStore,
     onDeferredChecks: (run) => {
       registry.lastDeferredChecks = run;
+    },
+    // POST-P14df: an Amend of a pushed commit needs a force push, as a Reword
+    // of it does: the offer is the rewrite module's (phase 05, registered
+    // after this one, so asked for when an amend lands).
+    afterAmend: (repo, replaced) => {
+      const rewrite = core.debugRegistry.get('phase05') as { pushSafety?: PushSafetyService } | undefined;
+      void rewrite?.pushSafety?.maybeOffer(repo, replaced);
     },
   };
 

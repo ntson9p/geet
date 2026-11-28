@@ -419,10 +419,23 @@ export type PushDialogNeed =
    */
   | { readonly kind: 'noBranch'; readonly repo: string; readonly commit: string }
   /** Its commits could not be listed, and the dialog would leave it unticked. */
-  | { readonly kind: 'commitsUnlisted'; readonly repo: string };
+  | { readonly kind: 'commitsUnlisted'; readonly repo: string }
+  /**
+   * POST-P14df: the branch replaced commits it had pushed to the target (an
+   * Amend, a Rebase, a Reword of them). Pushed plainly it would be refused and
+   * asked Merge or Rebase, the wrong answer for a rewrite; the dialog has Force
+   * Push. `remoteBranch` is the branch on `remote` it was pushed to.
+   */
+  | {
+      readonly kind: 'rewritten';
+      readonly repo: string;
+      readonly branch: string;
+      readonly remote: string;
+      readonly remoteBranch: string;
+    };
 
 /** What a Push without the dialog reads of a row the dialog would open with. */
-export type PushRowFacts = Pick<PushRepoDto, 'root' | 'label' | 'source' | 'target' | 'error' | 'checked'>;
+export type PushRowFacts = Pick<PushRepoDto, 'root' | 'label' | 'source' | 'target' | 'error' | 'checked' | 'rewritten'>;
 
 export type PushWithoutDialog =
   | { readonly kind: 'push'; readonly result: PushDialogResultDto }
@@ -451,6 +464,18 @@ export function pushWithoutDialog(asked: readonly PushRowFacts[], tags: PushTags
       return { kind: 'dialog', need: { kind: 'noBranch', repo: row.label, commit: row.source.presentation } };
     }
     if (!row.checked) return { kind: 'dialog', need: { kind: 'commitsUnlisted', repo: row.label } };
+    if (row.rewritten === true) {
+      return {
+        kind: 'dialog',
+        need: {
+          kind: 'rewritten',
+          repo: row.label,
+          branch: row.source.presentation,
+          remote: row.target.remote,
+          remoteBranch: row.target.branch,
+        },
+      };
+    }
     repos.push({
       root: row.root,
       source: row.source,

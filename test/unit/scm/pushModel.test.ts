@@ -453,4 +453,36 @@ describe('a Push without the dialog', () => {
     expect(isBranchProtected('main', ['master', 'main'])).toBe(true);
     expect(plan.kind === 'push' ? plan.result.force : undefined).toBe(false);
   });
+
+  it('opens the dialog for a branch that replaced commits it had pushed: only Force Push settles it (POST-P14df)', () => {
+    const rewritten = row({ source: branchSource('feature/x'), target: tracking('upstream', 'feature/x'), rewritten: true });
+    expect(pushWithoutDialog([rewritten], 'none')).toEqual({
+      kind: 'dialog',
+      need: { kind: 'rewritten', repo: 'app', branch: 'feature/x', remote: 'upstream', remoteBranch: 'feature/x' },
+    });
+    // Never pushed plainly, nor forced without the dialog: nothing is pushed at all.
+    expect(pushWithoutDialog([row({ root: '/repos/api', label: 'api' }), { ...rewritten, label: 'web' }], 'none')).toEqual({
+      kind: 'dialog',
+      need: { kind: 'rewritten', repo: 'web', branch: 'feature/x', remote: 'upstream', remoteBranch: 'feature/x' },
+    });
+  });
+
+  it('a branch that replaced nothing is pushed as before (POST-P14df)', () => {
+    expect(pushWithoutDialog([row({ rewritten: false })], 'none').kind).toBe('push');
+    expect(pushWithoutDialog([row()], 'none').kind).toBe('push');
+  });
+
+  it('names the first row that cannot go ahead, whatever stops it (POST-P14df)', () => {
+    expect(
+      pushWithoutDialog([row({ label: 'api', rewritten: true }), row({ label: 'web', checked: false })], 'none'),
+    ).toEqual({
+      kind: 'dialog',
+      need: { kind: 'rewritten', repo: 'api', branch: 'main', remote: 'origin', remoteBranch: 'main' },
+    });
+    // On one row, what keeps the dialog from pushing it at all is said first.
+    expect(pushWithoutDialog([row({ checked: false, rewritten: true })], 'none')).toEqual({
+      kind: 'dialog',
+      need: { kind: 'commitsUnlisted', repo: 'app' },
+    });
+  });
 });
