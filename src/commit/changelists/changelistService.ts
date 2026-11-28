@@ -45,14 +45,15 @@ export interface Changelist {
 /**
  * POST-P14dk: `geet.commit.autoTick`, which changes start ticked for commit
  * when they appear. A tick the user changes is theirs from then on.
- * - `all`, the default: every change, new files Git does not track yet too.
+ * - `all`: every change, new files Git does not track yet too.
  * - `tracked`: changes to files Git tracks (a staged new file is one); new
  *   untracked files start unticked. IntelliJ's rule, Geet's until POST-P14dk.
- * - `none`: nothing; each commit is ticked by hand.
+ * - `none`, the default (POST-P14dl; `all` for one commit before it):
+ *   nothing; each commit is ticked by hand.
  */
 export type AutoTickMode = 'all' | 'tracked' | 'none';
 
-export const DEFAULT_AUTO_TICK: AutoTickMode = 'all';
+export const DEFAULT_AUTO_TICK: AutoTickMode = 'none';
 
 /** The setting's value as a mode; anything else is the default. */
 export function autoTickModeOf(value: unknown): AutoTickMode {
@@ -94,11 +95,39 @@ export class ChangelistService implements Disposable {
   ) {
     this.lists = this.load();
     this.unversionedChecked = this.storage.get<string[]>(this.unversionedKey) ?? [];
-    this.unversionedSeen = this.storage.get<string[]>(this.unversionedSeenKey) ?? [];
+    const seen = this.storage.get<string[]>(this.unversionedSeenKey);
+    this.unversionedSeen = seen ?? [];
+    // No untracked files seen stored: the lists were last kept by a Geet
+    // before POST-P14dk, whose rule ticked every tracked change (or by none).
+    // Stored straight away, so this happens once.
+    const fromBefore = seen === undefined;
+    if (fromBefore) this.untickTrackedForNone();
     this.reconcile(false);
+    if (fromBefore) this.persist();
     this.modelSub = model.onDidChange((sections) => {
       if (sections.has('status')) this.reconcile(true);
     });
+  }
+
+  /**
+   * POST-P14dl: once, on the first start after an update from a Geet before
+   * the setting. Its ticks on tracked changes were its rule's, made for the
+   * user, so with `none` they go: the list starts all unticked, as the
+   * setting says, not ticked on the changes from before and unticked on the
+   * new ones. A tick on an untracked file was always the user's own (the rule
+   * never made one), so it stays. With the other choices the ticks from before
+   * are what they would start as anyway.
+   */
+  private untickTrackedForNone(): void {
+    if (this.autoTick() !== 'none') return;
+    const untracked = new Set(
+      this.model.snapshot.statusEntries.filter((e) => isUntracked(e)).map((e) => e.path),
+    );
+    for (const list of this.lists) {
+      for (const p of list.files) {
+        if (!untracked.has(p) && !list.unchecked.includes(p)) list.unchecked.push(p);
+      }
+    }
   }
 
   private get unversionedKey(): string {

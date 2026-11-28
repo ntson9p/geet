@@ -580,16 +580,16 @@ suite('P3 commit lifecycle', () => {
   });
 
   /**
-   * POST-P14dk: `geet.commit.autoTick`, every change ticked by default. The
-   * run pins the rule before it (runTests.ts); changing the setting here would
-   * re-tick every change in every repository the other suites hold, so the
-   * choices are the unit tests' and the real-window run's.
+   * POST-P14dk: `geet.commit.autoTick`; nothing ticked by default since
+   * POST-P14dl. The run pins the rule before it (runTests.ts); changing the
+   * setting here would re-tick every change in every repository the other
+   * suites hold, so the choices are the unit tests' and the real-window run's.
    */
   suite('POST-P14dk which changes start ticked', () => {
-    test('POST-P14dk: every change by default; this run keeps new untracked files unticked', async function () {
+    test('POST-P14dl: nothing by default; this run keeps the rule before it', async function () {
       this.timeout(60_000);
       const info = vscode.workspace.getConfiguration('geet.commit').inspect<string>('autoTick');
-      assert.strictEqual(info?.defaultValue, 'all');
+      assert.strictEqual(info?.defaultValue, 'none');
       assert.strictEqual(info?.workspaceValue, 'tracked', 'pinned for the suites written before it');
       const service = reg.changelistsFor(repo);
       write('p14dk-new.txt', 'new\n');

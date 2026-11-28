@@ -158,7 +158,7 @@
   "geet.config.commit.autoTick.none.label": "None",
   "geet.config.commit.autoTick.all": "Every change starts ticked, new files Git does not track yet included. Look over the list before you commit: a new file you did not mean to share (build output, a .env file) goes in too unless you untick it or add it to .gitignore.",
   "geet.config.commit.autoTick.tracked": "Changes to files Git already tracks start ticked, a new file you have added (A) among them; new files Git does not track yet (U) start unticked. IntelliJ's rule.",
-  "geet.config.commit.autoTick.none": "Nothing starts ticked: you tick what goes into each commit.",
+  "geet.config.commit.autoTick.none": "Nothing starts ticked: you tick what goes into each commit. The checkbox on the file counter (\"0 of 5 files\") ticks them all at once.",
   "geet.config.commit.groupBy.description": "How the Commit window arranges its changes. The window's View Options › Group By saves it for the workspace. With one repository there are no repository rows, so `changelist` and `repository` look the same.",
   "geet.config.commit.groupBy.none": "No changelist rows: every changed file under its repository, as VS Code's Source Control view lists them. Each file shows its status letter; a file Git does not track yet is in italics. Changelists still exist; the window just does not show them.",
   "geet.config.commit.groupBy.changelist": "Changelists at the top, each repository's share of a list beneath it, as IntelliJ shows them.",

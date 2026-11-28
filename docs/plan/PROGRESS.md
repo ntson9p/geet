@@ -3152,3 +3152,30 @@ Gates: typecheck (root, webview, integration) clean; lint of every touched file 
 Testing (written, **not run**, by the owner's standing instruction):
 - **Unit:** `changelistService.test.ts`, *which changes start ticked* (9): the setting read, the default; `all` ticks new files, an untick holds through refreshes and a reload, a file back again is new; `tracked` (a staged new file, `A`, ticked; `U` not); `none`, a tick made holding; the setting read as each change appears; `retick` for each value; a file no list knew, moved in. The tests before keep the `tracked` rule they were written for (`rig`'s mode).
 - **Integration:** the run pins `geet.commit.autoTick: tracked` in its workspace (`runTests.ts`): many suites leave a new file behind and commit after. Changing the setting would re-tick every repository the other suites hold, so `phase03`'s new test checks the default and the pin, and that a new file starts unticked under it.
+
+POST-P14dl ✅ 2026-11-28 (branch `customer-fixes`): **Nothing starts ticked in the Commit window by default.** The owner changed their mind after POST-P14dk: changes should start unticked. They asked to be told before anything is renamed; nothing is. `geet.commit.autoTick` and its values and labels stay as they were; only the default moves, from **All changes** to **None**.
+
+**What changed:**
+- `DEFAULT_AUTO_TICK` is `none` (`changelistService.ts`), and so is the manifest's default. A unit test now holds the two together, with the three values and their labels.
+- **The update from a Geet before the setting** (0.2.0 and earlier): its lists ticked every tracked change by its rule, and they are stored, so with `none` the first start would show those ticked and every later change unticked, the mix the owner had asked to be rid of. `untickTrackedForNone` unticks them, once: the first start that finds no untracked files seen stored (`<key>.unversionedSeen`, which only POST-P14dk on writes), and only with `none`. That start stores its state at once, so it never happens again. A tick on an untracked file stays: the rule never made one, so it was the user's own.
+- **Words:** the None value's description says how to tick everything at once (the counter's box, *0 of 5 files*); CHANGELOG's entry rewritten (nothing starts ticked, the update); FEATURES; D51 renamed *Nothing starts ticked in the Commit window*; `docs/settings.md` regenerated.
+- Commit stays disabled while nothing is ticked, as before (`canCommit`); Generate Commit Message says *Nothing ticked to write a commit message for.* During a merge, the merge's changes start unticked too: tick them all with the counter, or the commit asks about those left out (*Are you sure you want to exclude these changed files from merge commit?*).
+
+**Verified in a real VS Code 1.146.0**, the update included (`scratchpad/autotick2/drive.mjs`): one profile, first with the released 0.2.0 (`git archive v0.2.0`, built in the scratchpad), then with this build. 10 of 10 checks:
+
+| Step | What happened |
+| --- | --- |
+| A | 0.2.0, its rule: `main.ts` and `lib.iml` (`A`) ticked; `notes.md`, `.env`, `misc.xml` not |
+| B | 0.2.0: `notes.md` ticked by hand; the window closed |
+| C | This build, after the update: `main.ts` and `lib.iml` unticked; `notes.md` still ticked; *1 of 5 files* |
+| D | `main.ts` ticked by hand; a new `later.txt` and a change to `README.md` start unticked |
+| E | After *Developer: Reload Window*: `main.ts` and `notes.md` still ticked, the rest not (the update step ran once) |
+| F | *All changes*: every change ticked |
+| G | Back to the default: nothing ticked; *0 of 7 files* |
+| H | The Settings editor: *Geet › Commit: Auto Tick*, *All changes* / *Tracked files only* / *None*, *None* chosen |
+
+Gates: typecheck (root, integration) clean; lint of every touched file clean; extension built.
+
+Testing (written, **not run**, by the owner's standing instruction):
+- **Unit:** `changelistService.test.ts`: the default is `none` (the fallback too); package.json agrees, with its values and labels; updated from before the setting with `none`, the tracked changes start unticked once, an untracked file's tick stays, a reload does not do it again; an untracked file moved into a list keeps its tick; with `tracked` or `all` the ticks from before stay; lists already kept by this Geet are left alone.
+- **Integration:** `phase03`'s test checks the default is `none`; the run still pins `tracked` (`runTests.ts`, comment updated).

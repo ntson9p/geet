@@ -313,11 +313,11 @@ How commits are assembled: IntelliJ-style changelists (index-bypassing checked-f
 
 Which changes the Commit window ticks for you, so they go into the next commit. It decides when a change first appears in the list; a tick you change yourself stays as you leave it. Changing this setting applies it again to every change listed. Files matched by .gitignore never appear. With geet.commit.paradigm set to staging, Staged and Unstaged decide instead.
 
-- Type: `string` · Default: `"all"`
+- Type: `string` · Default: `"none"`
 - Values:
   - `all` — Every change starts ticked, new files Git does not track yet included. Look over the list before you commit: a new file you did not mean to share (build output, a .env file) goes in too unless you untick it or add it to .gitignore.
   - `tracked` — Changes to files Git already tracks start ticked, a new file you have added (A) among them; new files Git does not track yet (U) start unticked. IntelliJ's rule.
-  - `none` — Nothing starts ticked: you tick what goes into each commit.
+  - `none` — Nothing starts ticked: you tick what goes into each commit. The checkbox on the file counter ("0 of 5 files") ticks them all at once.
 
 ### `geet.commit.groupBy`
 

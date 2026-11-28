@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   autoTickModeOf,
@@ -244,16 +246,33 @@ describe('ChangelistService reconciliation', () => {
 /**
  * POST-P14dk: the owner found the ticks inconsistent, tracked changes ticked
  * and new files not, and chose a setting, `geet.commit.autoTick`, every
- * change ticked by default.
+ * change ticked by default. POST-P14dl: they changed their mind, nothing
+ * ticked by default.
  */
 describe('which changes start ticked (geet.commit.autoTick)', () => {
-  it('reads the setting; anything else is the default, every change', () => {
-    expect(DEFAULT_AUTO_TICK).toBe('all');
+  it('reads the setting; anything else is the default, nothing', () => {
+    expect(DEFAULT_AUTO_TICK).toBe('none');
     expect(autoTickModeOf('tracked')).toBe('tracked');
     expect(autoTickModeOf('none')).toBe('none');
     expect(autoTickModeOf('all')).toBe('all');
-    expect(autoTickModeOf(undefined)).toBe('all');
-    expect(autoTickModeOf('sometimes')).toBe('all');
+    expect(autoTickModeOf(undefined)).toBe('none');
+    expect(autoTickModeOf('sometimes')).toBe('none');
+  });
+
+  it('package.json defaults the setting to what the code falls back to, with a label for each value', () => {
+    const manifest = JSON.parse(readFileSync(path.resolve(__dirname, '../../../package.json'), 'utf8')) as {
+      contributes: {
+        configuration: Array<{
+          properties: Record<string, { default?: unknown; enum?: unknown[]; enumItemLabels?: unknown[] } | undefined>;
+        }>;
+      };
+    };
+    const setting = manifest.contributes.configuration
+      .map((section) => section.properties['geet.commit.autoTick'])
+      .find((found) => found !== undefined);
+    expect(setting?.default).toBe(DEFAULT_AUTO_TICK);
+    expect(setting?.enum).toEqual(['all', 'tracked', 'none']);
+    expect(setting?.enumItemLabels).toHaveLength(3);
   });
 
   it('all: tracked changes and new untracked files start ticked', () => {
@@ -337,6 +356,80 @@ describe('which changes start ticked (geet.commit.autoTick)', () => {
     expect(['a.ts', 'b.ts', 'new.txt', 'moved.txt'].map((p) => service.isChecked(p))).toEqual([true, true, true, true]);
     expect(fired).toBe(3);
     sub.dispose();
+  });
+
+  /**
+   * POST-P14dl: lists kept by a Geet before the setting (no untracked files
+   * seen stored) had every tracked change ticked by its rule. With `none`,
+   * the first start after the update unticks them, once.
+   */
+  function keptBefore(
+    entries: StatusEntry[],
+    lists: unknown[],
+    unversionedChecked?: string[],
+  ): { model: RepositoryModel; storage: ChangelistStorage; backing: Map<string, unknown> } {
+    const backing = new Map<string, unknown>([['k', lists]]);
+    if (unversionedChecked) backing.set('k.unversionedChecked', unversionedChecked);
+    const storage: ChangelistStorage = {
+      get: <T,>(key: string) => backing.get(key) as T | undefined,
+      update: (key, v) => {
+        backing.set(key, JSON.parse(JSON.stringify(v)));
+      },
+    };
+    const model = new RepositoryModel('X:/repo');
+    model.update({ statusEntries: entries });
+    return { model, storage, backing };
+  }
+  const listOf = (files: string[], unchecked: string[] = []) => ({
+    id: DEFAULT_LIST_ID,
+    name: 'Changes',
+    isDefault: true,
+    isActive: true,
+    files,
+    unchecked,
+  });
+
+  it('updated from before the setting, none: the tracked changes it ticked start unticked, once', () => {
+    const entries = [modified('a.ts'), modified('b.ts'), untracked('mine.txt'), untracked('other.txt')];
+    const { model, storage, backing } = keptBefore(entries, [listOf(['a.ts', 'b.ts'])], ['mine.txt']);
+    const first = new ChangelistService(model, storage, 'k', () => 'none');
+    expect(first.isChecked('a.ts')).toBe(false);
+    expect(first.isChecked('b.ts')).toBe(false);
+    // An untracked file was ticked by the user, never by the rule: it stays.
+    expect(first.isChecked('mine.txt')).toBe(true);
+    expect(first.isChecked('other.txt')).toBe(false);
+    // Stored at once, so a reload does not do it again.
+    expect(backing.get('k.unversionedSeen')).toEqual(['mine.txt', 'other.txt']);
+    first.setChecked(['a.ts'], true);
+    first.dispose();
+    const again = new ChangelistService(model, storage, 'k', () => 'none');
+    expect(again.isChecked('a.ts')).toBe(true);
+    expect(again.isChecked('b.ts')).toBe(false);
+  });
+
+  it('updated from before the setting: an untracked file moved into a list keeps its tick', () => {
+    const entries = [modified('a.ts'), untracked('moved.txt')];
+    const { model, storage } = keptBefore(entries, [listOf(['a.ts', 'moved.txt'])]);
+    const service = new ChangelistService(model, storage, 'k', () => 'none');
+    expect(service.isChecked('a.ts')).toBe(false);
+    expect(service.isChecked('moved.txt')).toBe(true);
+  });
+
+  it('updated from before the setting, tracked or all: the ticks it had stay', () => {
+    for (const mode of ['tracked', 'all'] as const) {
+      const entries = [modified('a.ts'), modified('b.ts')];
+      const { model, storage } = keptBefore(entries, [listOf(['a.ts', 'b.ts'], ['b.ts'])]);
+      const service = new ChangelistService(model, storage, 'k', () => mode);
+      expect(service.isChecked('a.ts')).toBe(true);
+      expect(service.isChecked('b.ts')).toBe(false);
+    }
+  });
+
+  it('kept by this Geet already (untracked files seen stored): none leaves the ticks alone', () => {
+    const { model, storage, backing } = keptBefore([modified('a.ts')], [listOf(['a.ts'])]);
+    backing.set('k.unversionedSeen', []);
+    const service = new ChangelistService(model, storage, 'k', () => 'none');
+    expect(service.isChecked('a.ts')).toBe(true);
   });
 
   it('moves a file no list knew yet as a new change starts: unticked with none', () => {
