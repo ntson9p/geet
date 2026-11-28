@@ -1272,16 +1272,22 @@ IntelliJ drives its Git operations through **option-bearing dialogs**; before P1
   survive as added; staged content is left alone rather than unstaged), and a conflict putting
   them back is a warning plus a `stash-pop` conflict session (D31). **It updates the project**:
   with no repository named — `Ctrl+T`, the popup's verb, the Operations Popup — it **fetches
-  every repository first**, together, then asks one question that says what each will pull:
-  `api: main ← origin/main · 3 to pull · 1 to push`, `web: … · up to date`, `docs: couldn't
-  fetch from origin — Could not resolve host: github.com`. With nothing to pull anywhere it asks
-  nothing and says so. Then each repository with something to pull is merged or rebased in
+  every repository first**, together. **It asks only where the answer matters**
+  (POST-P14dh): Merge and Rebase differ only for a branch with commits of its own to push, as
+  one only behind fast-forwards either way. So with nothing to pull anywhere, or nothing of
+  your own wherever something comes in, it asks nothing: it updates with your last answer, and
+  the notification says what came in. Otherwise the question lists those repositories alone,
+  `api: main · 3 to pull · 1 to push` (the upstream named only when it is not the branch on its
+  own remote), and every other one on one closing line: `7 more fast-forward · 24 up to date ·
+  couldn't fetch docs · skipped tools (no upstream branch)`. It listed every repository
+  until then. Then each repository with something to pull is merged or rebased in
   turn, and **one that stops on conflicts or fails does not stop the others**. One notification
   says what became of every repository, problems first — *api: the merge stopped on conflicts
   in src/app.ts. Updated web and docs: 5 commits, 9 files changed. Skipped tools (no upstream
   branch).* — with **Show Conflicts**, and **Show Details** (the Console) when something
   failed. A repository it cannot update (detached, no upstream, a merge or rebase in progress)
-  is skipped and named, and `Reset` is offered only when a single repository is in play. A
+  is skipped and named, and `Reset` is offered only when a single repository is in play, and so
+  only when it has commits of its own (otherwise the Log's *Reset Current Branch to Here*). A
   repository's own **Update Repository…** (its menu, in the Repositories panel and the
   Repositories (Tree) view, and its row's `↓`) updates just that one, fetched first the same
   way. **The question says what it updates** (POST-P14bx): *Update Project* for the project,
@@ -1296,11 +1302,12 @@ IntelliJ drives its Git operations through **option-bearing dialogs**; before P1
   view, as its update does), each repository's
   menu (panel and sidebar, as **Update Repository Without Fetching…**), the Branches popup,
   the VCS Operations popup and the Command Palette; it has no key, but one can be bound to
-  `geet.update.withoutFetch`. The question is titled *Update Project Without Fetching*
-  (*Update api Without Fetching* for one repository's own),
-  opens with *Nothing is fetched first…*, and each line says how old its data is — `api: main ←
-  origin/main · 3 to pull · fetched 2 hours ago`, the age read from `FETCH_HEAD`, which every
-  `git fetch` rewrites, whoever ran it. A repository whose upstream was never fetched is
+  `geet.update.withoutFetch`. The question, when it is asked, is titled *Update Project
+  Without Fetching* (*Update api Without Fetching* for one repository's own) and says how old
+  the data is, the age read from `FETCH_HEAD`, which every `git fetch` rewrites, whoever ran
+  it: across several repositories once, at its top (*Nothing is fetched first: the remote
+  branches as fetched 2 hours ago*, or *… the oldest 3 days ago*); for one, on its line
+  (`main ← origin/main · 3 to pull · 1 to push · fetched 2 hours ago`). A repository whose upstream was never fetched is
   skipped (*origin/x not fetched yet*). The summary never claims plain *up to date*: *web is
   already up to date with what was last fetched*, and one repository says *Already up to date
   with origin/main, as fetched 2 hours ago.* **When Update Project's fetch fails** — offline, a

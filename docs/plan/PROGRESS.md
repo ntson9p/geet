@@ -3035,3 +3035,38 @@ Gates: typecheck (root, webview, integration) clean; lint of every touched file 
 Testing (written, **not run**, by the owner's standing instruction):
 - **Unit:** `amendMessageOnly.test.ts` (new, real git, 3: changelists' argv keeps out the staged and the changed; staging's plain `--amend` with nothing staged; the message git keeps is the one compared). `checks.test.ts` (+1 `buildCommitArgs` for `--amend --only` with no path; +3 for `cleanedMessage` and `amendChangesNothing`).
 - **Integration:** `phase03.test.ts` (*POST-P14dg an Amend of the message alone*, 3: changelists, nothing ticked, the message alone with the staged and the changed left out; the last message again, and an empty box, amend nothing; staging, nothing staged, the message alone with any question declined).
+
+POST-P14dh ✅ 2026-11-28 (branch `customer-fixes`): **Update Project asks Merge or Rebase only when the answer matters.** The owner found the question complex and messy: across thirty-five repositories it listed every one, `develop ← origin/develop · up to date · fetched just now`, line after line. They suggested listing only the repositories with incoming commits and saying *N other repositories are up to date*, and asked for better ideas if there were any.
+
+**Asked, and answered** (multiple choice, best first, with a mock-up each):
+
+| Option | |
+| --- | --- |
+| **Ask only when it matters** (chosen) | Merge and Rebase differ only for a branch with commits of its own; with none such, no question, the last answer runs; asked, only those listed, the rest one line |
+| The owner's idea with a plain *Update* button | always a dialog when something comes in; Merge or Rebase only where they differ |
+| The owner's idea as described | the short list and *N other repositories are up to date*, Merge or Rebase always |
+| A dialog of its own | a webview like the Push dialog, a box per repository |
+
+The reason for the first: every repository in the owner's screenshot was only behind (no *to push* on any line), so Merge and Rebase would have done the same thing, a fast-forward, and the question changed nothing.
+
+**What changed:**
+- **The rule** (`updateReport.ts`, `strategyMatters`): Merge and Rebase differ only for a branch both behind and ahead of its upstream. Update Project (`showProjectUpdate`) and one repository's update (`updateOne`) ask only when a repository with something to pull matters by it, while `geet.update.strategy` is `ask`. Otherwise they run the last answer (`rememberedUpdateStrategy`), which stays the last answer, and the result offers no *Don't Ask Again*: nobody was asked.
+- **The question across several repositories** (`buildUpdatePrompt`): the repositories that matter, `api: develop · 8 to pull · 3 to push` (`shortStanding`: the upstream named only when it is not the branch on its own remote), under *These have commits of their own, so Merge and Rebase leave different histories:*; then one line for every other (`updateOthersLine`): `7 more fast-forward · 24 up to date · couldn't fetch docs · never fetched: … · remote branch gone: … · skipped tools and docs (no upstream branch)`, the skipped grouped by reason. Without a fetch the data's age is said once at its top (`asLastFetchedLine`: *as fetched just now*, or *as last fetched, the oldest 3 days ago*), and no line ends `· fetched …`. The closing sentence reads *Each one listed runs git merge or git rebase onto its upstream, and the others fast-forward. …*
+- **One repository's question** is as it was (its line, its commands, Reset), and asked only when it matters, so *Reset to the Remote Branch* is offered only for a branch with commits of its own; the Log's *Reset Current Branch to Here* does it otherwise.
+- **Words:** `geet.update.strategy`'s description and its *Ask* value, and the strategy picker's *Ask every time* (`docs/settings.md` regenerated); CHANGELOG; FEATURES (Update Project and Without Fetching); D30 (a paragraph, with the options the owner was offered).
+- **Test seam:** `rememberUpdateStrategy` on the phase 13 registry, which a test puts Merge back with, now that answering needs a commit of its own.
+
+**Verified in a real VS Code 1.146.0** (`scratchpad/updateux/drive.mjs`: six repositories in a multi-root workspace, five with a bare origin and a teammate's clone, one with no remote), 6 of 6 checks:
+
+| Step | What happened |
+| --- | --- |
+| H | *Update Project…*, a teammate's commit in api, auth and billing: no question; the three updated, web, docs and tools untouched; one notification, *Updated api, auth and billing: 3 commits, 3 files changed. docs and web were already up to date. Skipped tools (no upstream branch).*, with no *Don't Ask Again* |
+| I | billing with a commit of its own and one fetched, api and auth one fetched each: *Update Project Without Fetching…* asks, opening *Nothing is fetched first: the remote branches as fetched just now.*, then *This one has commits of its own…*, `billing: develop · 1 to pull · 1 to push`, and `2 more fast-forward · 2 up to date · skipped tools (no upstream branch)`; no line ends `· fetched`; Merge, Rebase, Cancel; Merge updates all three, billing with a merge commit |
+
+The first run's summary check expected *2 repositories were already up to date*; the summary names two or three (*docs and web were …*), its rule since POST-P14aw, so the check was corrected.
+
+Gates: typecheck (root, webview, integration) clean; lint of every touched file clean; extension built.
+
+Testing (written, **not run**, by the owner's standing instruction):
+- **Unit:** `updateReport.test.ts` (*asking only when it matters*, 5: when the answer matters; the short line; the data's age once; the closing line, the screenshot's case; what could not be updated, the skipped grouped).
+- **Integration** (`phase13.test.ts`, `phase14branchmenu.test.ts`): new, *only behind, Update is not asked; with a commit of its own, it is* (one repository), *every one only behind: nothing is asked, and one run updates them all* and *Without Fetching, the question says once how old the remote branches are, and lists only where Merge and Rebase differ* (several). Changed, since a teammate's commit alone no longer asks: the one repository's Without Fetching test reads its question through `buildPromptWithoutFetch` and checks that nothing is asked; *Update Project with nothing named asks once*, *one answer updates every repository* and *repositories named are updated alone* give repoC or repoD a commit of its own and check the new lines; *the project Without Fetching takes what was fetched* checks that nothing is asked; the branch menu's *uses the last answer* gives the branch a commit of its own before answering Rebase, and puts Merge back with the new seam.

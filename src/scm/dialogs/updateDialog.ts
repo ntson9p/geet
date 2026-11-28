@@ -63,11 +63,15 @@ import {
   type UpdateStrategySetting,
 } from './updateArgs';
 import {
+  asLastFetchedLine,
   conflictsPhrase,
   fetchedAgo,
+  shortStanding,
   standing,
   standingAsFetched,
+  strategyMatters,
   summarizeProjectUpdate,
+  updateOthersLine,
   updateTitle,
   type RepoUpdateResult,
   type UpdateCovers,
@@ -358,6 +362,14 @@ function standingLine(f: FetchedUpdate, now: number): string {
  *
  * POST-P14bx: titled by what was asked for (`runTitle`): `Update Project` unless
  * the caller says otherwise, `Update api` for one repository's own update.
+ *
+ * POST-P14dh: it is asked only where Merge and Rebase differ, a branch with
+ * commits of its own (`strategyMatters`). With several repositories it lists
+ * those alone, `api: develop · 8 to pull · 3 to push`, and puts every other one
+ * on one closing line (`updateOthersLine`): `7 more fast-forward · 24 up to
+ * date · skipped tools (no upstream branch)`. Without a fetch, how old the
+ * remote branches are is said once at the top. It used to list every
+ * repository, thirty lines and more, each `· fetched just now`.
  */
 export function buildUpdatePrompt(
   deps: UpdateDialogDeps,
@@ -378,23 +390,48 @@ export function buildUpdatePrompt(
   const now = Date.now();
 
   const lines: string[] = [];
-  if (withoutFetch) {
-    lines.push(
-      only !== undefined
-        ? vscode.l10n.t('Nothing is fetched first: {0} is used as it was last fetched.', only.upstream)
-        : vscode.l10n.t(
-            "Nothing is fetched first: each repository's remote branch is used as it was last fetched.",
-          ),
-      '',
-    );
+  if (only !== undefined) {
+    // One repository: its line, as the Branches panel words it, and its exact commands below.
+    if (withoutFetch) {
+      lines.push(vscode.l10n.t('Nothing is fetched first: {0} is used as it was last fetched.', only.upstream), '');
+    }
+    for (const f of fetched) {
+      lines.push(named ? `${label(f.repo)}: ${standingLine(f, now)}` : standingLine(f, now));
+    }
+    for (const s of skipped) {
+      lines.push(vscode.l10n.t('{0}: skipped — {1}', label(s.repo), s.reason));
+    }
+    lines.push('');
+  } else {
+    // POST-P14dh: several. Only the repositories Merge and Rebase would treat
+    // differently are listed; every other one is a count or a name on the last
+    // line. Asked only when there is one at least (`showProjectUpdate`).
+    if (withoutFetch) lines.push(asLastFetchedLine(fetched.map((f) => f.fetchedAt), now), '');
+    const listed = fetched.filter((f) => isPullable(f) && strategyMatters(f));
+    if (listed.length > 0) {
+      lines.push(
+        listed.length === 1
+          ? vscode.l10n.t('This one has commits of its own, so Merge and Rebase leave different histories:')
+          : vscode.l10n.t('These have commits of their own, so Merge and Rebase leave different histories:'),
+      );
+      for (const f of listed) {
+        lines.push(`${label(f.repo)}: ${shortStanding(f.branch, f.upstream, f.remote, f.behind, f.ahead)}`);
+      }
+      lines.push('');
+    }
+    const others = updateOthersLine({
+      listed: listed.length,
+      fastForward: fetched.filter((f) => isPullable(f) && !strategyMatters(f)).length,
+      upToDate: fetched.filter((f) => f.fetchError === undefined && f.after !== undefined && f.behind === 0).length,
+      unfetched: fetched.filter((f) => f.notFetched !== true && f.fetchError !== undefined).map((f) => label(f.repo)),
+      neverFetched: fetched.filter((f) => f.notFetched === true && f.after === undefined).map((f) => label(f.repo)),
+      upstreamGone: fetched
+        .filter((f) => f.notFetched !== true && f.fetchError === undefined && f.after === undefined)
+        .map((f) => label(f.repo)),
+      skipped: skipped.map((s) => ({ name: label(s.repo), reason: s.reason })),
+    });
+    if (others.length > 0) lines.push(others, '');
   }
-  for (const f of fetched) {
-    lines.push(named ? `${label(f.repo)}: ${standingLine(f, now)}` : standingLine(f, now));
-  }
-  for (const s of skipped) {
-    lines.push(vscode.l10n.t('{0}: skipped — {1}', label(s.repo), s.reason));
-  }
-  lines.push('');
 
   let choices: UpdateChoice[];
   if (only !== undefined) {
@@ -419,7 +456,7 @@ export function buildUpdatePrompt(
     if (showCommands) {
       lines.push(
         vscode.l10n.t(
-          'Each repository with something to pull runs git merge or git rebase onto its upstream, in the order listed. One that stops on conflicts or fails does not stop the others.',
+          'Each one listed runs git merge or git rebase onto its upstream, and the others fast-forward. One that stops on conflicts or fails does not stop the rest.',
         ),
       );
     }
@@ -1175,6 +1212,9 @@ export async function showUpdateDialog(
  * coming in. With nothing to pull it is not asked: `Already up to date`.
  * POST-P14bm: without `fetch`, measured against the upstream as last fetched.
  * POST-P14bx: `title` is the run's, the question's and a failure's (`runTitle`).
+ * POST-P14dh: nor with only something to pull and nothing of its own, which
+ * Merge and Rebase both fast-forward; Reset is the Log's *Reset Current Branch
+ * to Here* then.
  */
 async function updateOne(
   deps: UpdateDialogDeps,
@@ -1212,9 +1252,12 @@ async function updateOne(
         }
         return settled;
       }
-      if (setting !== 'ask') {
+      // POST-P14dh: nothing of its own, only behind: Merge and Rebase would both
+      // fast-forward it, so nothing is asked, and the last answer runs.
+      if (setting !== 'ask' || !strategyMatters(fetched)) {
         // Nobody is asked, so one progress covers the fetch and the merge.
-        const outcome = await integrateFetched(deps, fetched, setting, progress);
+        const strategy = setting !== 'ask' ? setting : rememberedUpdateStrategy(deps.state);
+        const outcome = await integrateFetched(deps, fetched, strategy, progress);
         reportUpdate(outcome, { root: repo.root, title });
         return outcome;
       }
@@ -1331,6 +1374,10 @@ async function fetchAllForUpdate(
  * POST-P14bx: `covers: 'named'` is some of the project, the repositories the
  * Repositories panel shows (`Update 2 Repositories…`), or those a run could not
  * fetch: the same steps, titled by them rather than `Update Project`.
+ *
+ * POST-P14dh: step 2 asks only when a repository with something to pull has
+ * commits of its own too, which is where Merge and Rebase differ. Every one
+ * only behind fast-forwards either way: nothing is asked, the last answer runs.
  */
 export async function showProjectUpdate(
   deps: UpdateDialogDeps,
@@ -1396,6 +1443,11 @@ export async function showProjectUpdate(
     let asked = false;
     if (setting !== 'ask') {
       strategy = setting;
+    } else if (!pullable.some(strategyMatters)) {
+      // POST-P14dh: every one only behind, with nothing of its own: Merge and
+      // Rebase would both fast-forward it, so there is nothing to ask. The last
+      // answer runs, and the summary says what came in.
+      strategy = rememberedUpdateStrategy(deps.state);
     } else {
       const prompt = buildUpdatePrompt(deps, found, title);
       if (!prompt) return undefined;
@@ -1619,7 +1671,8 @@ export async function configureUpdateStrategy(): Promise<UpdateStrategySetting |
   const items: Choice[] = [
     {
       label: vscode.l10n.t('Ask every time'),
-      description: vscode.l10n.t('Ask Merge or Rebase on every update'),
+      // POST-P14dh: only where they differ, a branch with commits of its own.
+      description: vscode.l10n.t('Ask Merge or Rebase when they differ'),
       value: 'ask',
     },
     {

@@ -637,20 +637,62 @@ suite('P13 dialogs', () => {
       // Fetched by hand — the Fetch button, or auto-fetch — it is there to take.
       git('fetch', REMOTE);
       await repo.refresher.refreshNow();
-      const second = await withUpdateChoice('merge', () => reg.showUpdateDialog(repo, { fetch: false }));
-      assert.ok(second?.ok, second?.message ?? 'no outcome');
-      assert.strictEqual(second.commitsPulled, 1, second.message);
-      const prompt = reg.lastUpdatePrompt();
-      assert.ok(prompt, 'something to pull: asked');
-      assert.strictEqual(prompt.message, ownTitle(repo, true));
+      // The question as it would read: nothing fetched first, said so; when the
+      // line's upstream was fetched; and no fetch among the commands.
+      const prompt = await reg.buildPromptWithoutFetch([repo]);
+      assert.ok(prompt, 'something to pull');
       assert.ok(
         prompt.detail.startsWith(`Nothing is fetched first: ${REMOTE}/${branch} is used as it was last fetched.`),
         prompt.detail,
       );
       assert.match(prompt.detail, / · 1 to pull · fetched (just now|\d+ minutes? ago)/u, prompt.detail);
-      // The command lines leave the fetch out: there is none.
       assert.doesNotMatch(prompt.detail, /git fetch/u, prompt.detail);
+      // POST-P14dh: only behind, nothing of its own, which Merge and Rebase both
+      // fast-forward: not asked. `cancel` guards it: asked, nothing would run.
+      reg.clearLastUpdatePrompt();
+      const second = await withUpdateChoice('cancel', () => reg.showUpdateDialog(repo, { fetch: false }));
+      assert.ok(second?.ok, second?.message ?? 'no outcome');
+      assert.strictEqual(second.commitsPulled, 1, second.message);
+      assert.strictEqual(reg.lastUpdatePrompt(), undefined, 'only behind: nothing to ask');
       gitWithRetry(repoRoot, ['merge-base', '--is-ancestor', theirs, 'HEAD']);
+    });
+
+    test('POST-P14dh: only behind, Update is not asked; with a commit of its own, it is', async function () {
+      this.timeout(120_000);
+      await reg.setUpdateStrategy('ask');
+      // Level with the remote, so the commit below is the only one coming in.
+      const synced = await reg.applyUpdateResult(repo, { action: 'update', strategy: 'merge' });
+      assert.ok(synced.ok, synced.message);
+      const remembered = reg.rememberedUpdateStrategy();
+
+      // Only behind: Merge and Rebase would both fast-forward. Nothing asked,
+      // the last answer runs, and it is still the last answer afterwards.
+      const theirs = incoming('p13/p14dh-behind.txt', 'theirs\n', 'P14dh incoming, only behind');
+      reg.clearLastUpdatePrompt();
+      const quiet = await withUpdateChoice('cancel', () => reg.showUpdateDialog(repo));
+      assert.ok(quiet?.ok, quiet?.message ?? 'no outcome');
+      assert.strictEqual(quiet.commitsPulled, 1, quiet.message);
+      assert.strictEqual(reg.lastUpdatePrompt(), undefined, 'nothing of its own: nothing to ask');
+      assert.strictEqual(git('rev-parse', 'HEAD').trim(), theirs, 'fast-forwarded');
+      assert.strictEqual(reg.rememberedUpdateStrategy(), remembered);
+
+      // A commit of its own and one coming in: they differ now, so it is asked,
+      // as before. Cancelled, nothing runs; then level again for what follows.
+      const mine = localCommit('p13/p14dh-mine.txt', 'mine\n', 'P14dh mine');
+      incoming('p13/p14dh-theirs.txt', 'theirs again\n', 'P14dh incoming, with mine');
+      try {
+        const asked = await withUpdateChoice('cancel', () => reg.showUpdateDialog(repo));
+        assert.strictEqual(asked, undefined, 'cancelled');
+        const prompt = reg.lastUpdatePrompt();
+        assert.ok(prompt, 'a commit of its own: asked');
+        assert.deepStrictEqual(prompt.choices.slice().sort(), ['merge', 'rebase', 'reset']);
+        assert.ok(prompt.detail.includes(`${branch} ← ${REMOTE}/${branch} · 1 to pull · 1 to push`), prompt.detail);
+        assert.strictEqual(git('rev-parse', 'HEAD').trim(), mine);
+      } finally {
+        git('fetch', REMOTE);
+        git('reset', '-q', '--hard', `${REMOTE}/${branch}`);
+        await repo.refresher.refreshNow();
+      }
     });
 
     test("POST-P14bm: Without Fetching, an upstream never fetched has nothing to update from", async function () {
@@ -1145,59 +1187,120 @@ suite('P13 dialogs', () => {
         await settle(repo, () => repo.model.snapshot.upstream !== undefined);
       });
 
-      test('POST-P14ae: Update Project with nothing named asks once, about every repository', async function () {
+      test('POST-P14ae: Update Project with nothing named asks once, for the whole project', async function () {
         this.timeout(60_000);
         // POST-P14aw: something to pull, or there would be no question to read.
+        // POST-P14dh: and a commit of its own, where Merge and Rebase differ.
         incoming('p13/project-asked.txt', 'asked\n', 'P13 project: incoming, to be asked about');
+        localCommit('p13/project-asked-mine.txt', 'mine\n', 'P13 project: mine, to be asked about');
+        await settle(repo, () => (repo.model.snapshot.ahead ?? 0) > 0);
         reg.clearLastUpdatePrompt();
         const headsBefore = core.repos.map((r) => cli(r.root, 'rev-parse', 'HEAD').trim());
-        // Cancelled, so nothing runs anywhere: this reads the question only.
-        await withChoice('cancel', async () => {
-          await vscode.commands.executeCommand('geet.update.dialog');
-        });
-        const prompt = reg.lastUpdatePrompt();
-        assert.ok(prompt, 'the project must be asked about, once');
-        // Every repository is on it — as one to update or as one skipped, and
-        // why. Before this, the command picked the active editor's repository,
-        // or gave up with several repositories and no editor open.
-        for (const r of core.repos) {
-          assert.ok(prompt.detail.includes(label(r)), `${label(r)} is missing from:\n${prompt.detail}`);
+        try {
+          // Cancelled, so nothing runs anywhere: this reads the question only.
+          await withChoice('cancel', async () => {
+            await vscode.commands.executeCommand('geet.update.dialog');
+          });
+          const prompt = reg.lastUpdatePrompt();
+          assert.ok(prompt, 'the project must be asked about, once');
+          assert.strictEqual(prompt.message, 'Update Project');
+          // POST-P14dh: listed, the one repository Merge and Rebase would treat
+          // differently; every other one is a count or a name on the last line.
+          // Before POST-P14ae the command picked the active editor's repository.
+          assert.ok(
+            prompt.detail.includes(`${label(repo)}: ${branch} · 1 to pull · 1 to push`),
+            `repoC is not listed:\n${prompt.detail}`,
+          );
+          for (const r of core.repos.filter((x) => x !== repo)) {
+            assert.ok(!prompt.detail.includes(`${label(r)}: `), `${label(r)} has a line of its own:\n${prompt.detail}`);
+          }
+          assert.deepStrictEqual(
+            core.repos.map((r) => cli(r.root, 'rev-parse', 'HEAD').trim()),
+            headsBefore,
+            'a cancelled question updates nothing',
+          );
+        } finally {
+          // Level again: the commit of its own dropped, the incoming one taken.
+          git('fetch', REMOTE);
+          git('reset', '-q', '--hard', `${REMOTE}/${branch}`);
+          await repo.refresher.refreshNow();
         }
-        assert.deepStrictEqual(
-          core.repos.map((r) => cli(r.root, 'rev-parse', 'HEAD').trim()),
-          headsBefore,
-          'a cancelled question updates nothing',
-        );
       });
 
-      test('POST-P14ae: one answer updates every repository, and skips the one it cannot', async function () {
+      test('POST-P14dh: every one only behind: nothing is asked, and one run updates them all', async function () {
         this.timeout(120_000);
-        const cAhead = incoming('p13/project-c.txt', 'c\n', 'P13 project: incoming for repoC');
+        const cAhead = incoming('p13/project-quiet.txt', 'quiet\n', 'P14dh project: incoming for repoC');
         await withProject(async (dAhead) => {
           reg.clearLastUpdatePrompt();
-          const result = await withChoice('merge', () => reg.showProjectUpdate([repo, repoD, repoE]));
+          notes().clear();
+          // `cancel` is the hang guard: asked after all, nothing would be updated.
+          const result = await withChoice('cancel', () => reg.showProjectUpdate([repo, repoD, repoE]));
           assert.ok(result, 'no result');
-
-          const prompt = reg.lastUpdatePrompt();
-          assert.ok(prompt, 'one question for the lot');
-          // No Reset across several repositories, and the skipped one is named.
-          assert.deepStrictEqual(prompt.choices, ['merge', 'rebase']);
-          assert.ok(prompt.detail.includes(`${label(repoE)}: skipped — no upstream branch`), prompt.detail);
-          // POST-P14aw: asked after the fetch, so repoD's one commit is counted.
-          assert.match(prompt.detail, new RegExp(`${label(repoD)}: .* · 1 to pull`, 'u'), prompt.detail);
-
-          assert.strictEqual(result.notAttempted, undefined);
+          assert.strictEqual(reg.lastUpdatePrompt(), undefined, 'Merge and Rebase would do the same: not asked');
           assert.deepStrictEqual(
-            result.results.map((r) => [r.repo.root, r.outcome.ok]),
+            result.results.map((r) => [r.repo.root, r.outcome.ok, r.outcome.commitsPulled]),
             [
-              [repo.root, true],
-              [repoD.root, true],
+              [repo.root, true, 1],
+              [repoD.root, true, 1],
             ],
           );
           assert.deepStrictEqual(result.skipped.map((s) => s.repo.root), [repoE.root]);
           assert.strictEqual(git('rev-parse', 'HEAD').trim(), cAhead);
           assert.strictEqual(cli(repoD.root, 'rev-parse', 'HEAD').trim(), dAhead);
+          // The one summary says what came in, and offers no Don't Ask Again: nobody was asked.
+          const said = notes().recent();
+          assert.strictEqual(said.length, 1, JSON.stringify(said.map((n) => n.message)));
+          assert.ok(said[0]!.message.includes(`Updated ${label(repo)} and ${label(repoD)}: 2 commits`), said[0]!.message);
+          assert.ok(said[0]!.message.includes(`Skipped ${label(repoE)} (no upstream branch).`), said[0]!.message);
+          assert.ok(!said[0]!.actions.includes("Don't Ask Again"), JSON.stringify(said[0]!.actions));
         });
+      });
+
+      test('POST-P14ae: one answer updates every repository, and skips the one it cannot', async function () {
+        this.timeout(120_000);
+        // POST-P14dh: repoC has a commit of its own too, or nothing would be asked.
+        const cAhead = incoming('p13/project-c.txt', 'c\n', 'P13 project: incoming for repoC');
+        const cMine = localCommit('p13/project-c-mine.txt', 'mine\n', 'P13 project: mine in repoC');
+        await settle(repo, () => (repo.model.snapshot.ahead ?? 0) > 0);
+        try {
+          await withProject(async (dAhead) => {
+            reg.clearLastUpdatePrompt();
+            const result = await withChoice('merge', () => reg.showProjectUpdate([repo, repoD, repoE]));
+            assert.ok(result, 'no result');
+
+            const prompt = reg.lastUpdatePrompt();
+            assert.ok(prompt, 'one question for the lot');
+            // No Reset across several repositories.
+            assert.deepStrictEqual(prompt.choices, ['merge', 'rebase']);
+            // POST-P14aw: asked after the fetch, so the commits are counted.
+            // POST-P14dh: repoC listed; repoD, only behind, and repoE, skipped
+            // and why, on the closing line.
+            assert.ok(prompt.detail.includes(`${label(repo)}: ${branch} · 1 to pull · 1 to push`), prompt.detail);
+            assert.ok(
+              prompt.detail.includes(`1 more fast-forwards · skipped ${label(repoE)} (no upstream branch)`),
+              prompt.detail,
+            );
+            assert.ok(!prompt.detail.includes(`${label(repoD)}: `), prompt.detail);
+
+            assert.strictEqual(result.notAttempted, undefined);
+            assert.deepStrictEqual(
+              result.results.map((r) => [r.repo.root, r.outcome.ok]),
+              [
+                [repo.root, true],
+                [repoD.root, true],
+              ],
+            );
+            assert.deepStrictEqual(result.skipped.map((s) => s.repo.root), [repoE.root]);
+            // Merged: both the commit of its own and the one that came in.
+            gitWithRetry(repoRoot, ['merge-base', '--is-ancestor', cAhead, 'HEAD']);
+            gitWithRetry(repoRoot, ['merge-base', '--is-ancestor', cMine, 'HEAD']);
+            assert.strictEqual(cli(repoD.root, 'rev-parse', 'HEAD').trim(), dAhead);
+          });
+        } finally {
+          git('fetch', REMOTE);
+          git('reset', '-q', '--hard', `${REMOTE}/${branch}`);
+          await repo.refresher.refreshNow();
+        }
       });
 
       test('POST-P14bx: repositories named are updated alone, under their names', async function () {
@@ -1205,6 +1308,11 @@ suite('P13 dialogs', () => {
         // Asked, so Cancel can stop it: these read the question only.
         await reg.setUpdateStrategy('ask');
         await withProject(async () => {
+          // POST-P14dh: a commit of its own beside the one to pull, or nothing would be asked.
+          fs.writeFileSync(path.join(repoD.root, 'p13-project-mine.txt'), 'mine\n');
+          cli(repoD.root, 'add', '--', 'p13-project-mine.txt');
+          cli(repoD.root, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-m', 'P13 project: mine in repoD');
+          await settle(repoD, () => (repoD.model.snapshot.ahead ?? 0) > 0);
           const headsBefore = core.repos.map((r) => cli(r.root, 'rev-parse', 'HEAD').trim());
 
           // Some of the project, as the Repositories panel's ⋯ hands it: a list.
@@ -1213,10 +1321,10 @@ suite('P13 dialogs', () => {
             await vscode.commands.executeCommand('geet.update.dialog', [repoD.root, repoE.root]);
           });
           let prompt = reg.lastUpdatePrompt();
-          assert.ok(prompt, 'repoD has a commit to pull: asked');
+          assert.ok(prompt, 'repoD has a commit to pull and one of its own: asked');
           assert.strictEqual(prompt.message, 'Update 2 Repositories');
-          assert.match(prompt.detail, new RegExp(`${label(repoD)}: .* · 1 to pull`, 'u'), prompt.detail);
-          assert.ok(prompt.detail.includes(`${label(repoE)}: skipped — no upstream branch`), prompt.detail);
+          assert.match(prompt.detail, new RegExp(`${label(repoD)}: .* · 1 to pull · 1 to push`, 'u'), prompt.detail);
+          assert.ok(prompt.detail.includes(`Skipped ${label(repoE)} (no upstream branch)`), prompt.detail);
           assert.ok(!prompt.detail.includes(`${label(repo)}:`), `only those two are on it:\n${prompt.detail}`);
 
           // One repository's own update, as its menu and its row's button run it.
@@ -1349,22 +1457,13 @@ suite('P13 dialogs', () => {
           try {
             reg.clearLastUpdatePrompt();
             notes().clear();
-            const result = await withChoice('merge', () =>
+            // POST-P14dh: repoD only behind, nothing of its own: not asked
+            // (`cancel` guards it: asked, nothing would be updated).
+            const result = await withChoice('cancel', () =>
               reg.showProjectUpdate([repo, repoD, repoE], { fetch: false }),
             );
             assert.ok(result, 'no result');
-
-            const prompt = reg.lastUpdatePrompt();
-            assert.ok(prompt, 'repoD has a commit fetched and not merged: asked');
-            assert.strictEqual(prompt.message, 'Update Project Without Fetching');
-            assert.ok(
-              prompt.detail.startsWith(
-                "Nothing is fetched first: each repository's remote branch is used as it was last fetched.",
-              ),
-              prompt.detail,
-            );
-            assert.match(prompt.detail, new RegExp(`${label(repoD)}: .* · 1 to pull · fetched `, 'u'), prompt.detail);
-            assert.ok(prompt.detail.includes(`${label(repoE)}: skipped — no upstream branch`), prompt.detail);
+            assert.strictEqual(reg.lastUpdatePrompt(), undefined, 'only behind: nothing to ask');
 
             // repoD took the commit it had fetched; repoC fetched nothing, so took nothing.
             assert.strictEqual(cli(repoD.root, 'rev-parse', 'HEAD').trim(), dAhead);
@@ -1380,6 +1479,37 @@ suite('P13 dialogs', () => {
             git('fetch', REMOTE);
             git('reset', '-q', '--hard', `${REMOTE}/${branch}`);
           }
+        });
+      });
+
+      test('POST-P14dh: Without Fetching, the question says once how old the remote branches are, and lists only where Merge and Rebase differ', async function () {
+        this.timeout(120_000);
+        await withProject(async () => {
+          // repoD: a commit of its own beside the one it fetched; repoC level with its last fetch.
+          fs.writeFileSync(path.join(repoD.root, 'p14dh-mine.txt'), 'mine\n');
+          cli(repoD.root, 'add', '--', 'p14dh-mine.txt');
+          cli(repoD.root, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-m', 'P14dh mine in repoD');
+          git('fetch', REMOTE);
+          git('reset', '-q', '--hard', `${REMOTE}/${branch}`);
+          await settle(repoD, () => (repoD.model.snapshot.ahead ?? 0) > 0);
+          await settle(repo, () => (repo.model.snapshot.behind ?? 0) === 0);
+          const dHead = cli(repoD.root, 'rev-parse', 'HEAD').trim();
+          reg.clearLastUpdatePrompt();
+          const result = await withChoice('cancel', () =>
+            reg.showProjectUpdate([repo, repoD, repoE], { fetch: false }),
+          );
+          assert.strictEqual(result, undefined, 'cancelled');
+          const prompt = reg.lastUpdatePrompt();
+          assert.ok(prompt, 'repoD has a commit of its own: asked');
+          assert.strictEqual(prompt.message, 'Update Project Without Fetching');
+          // How old the remote branches are, once, and on no line of its own.
+          assert.match(prompt.detail, /^Nothing is fetched first: the remote branches as (fetched|last fetched)/u, prompt.detail);
+          assert.doesNotMatch(prompt.detail, / · fetched /u, prompt.detail);
+          assert.match(prompt.detail, new RegExp(`^${label(repoD)}: .* · 1 to pull · 1 to push$`, 'mu'), prompt.detail);
+          // repoC, up to date, and repoE, skipped, are the closing line.
+          assert.ok(!prompt.detail.includes(`${label(repo)}: `), prompt.detail);
+          assert.ok(prompt.detail.includes(`1 up to date · skipped ${label(repoE)} (no upstream branch)`), prompt.detail);
+          assert.strictEqual(cli(repoD.root, 'rev-parse', 'HEAD').trim(), dHead, 'cancelled: nothing updated');
         });
       });
 

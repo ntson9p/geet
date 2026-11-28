@@ -44,7 +44,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D27](#d27--all-roots-branch-operations-are-the-ones-that-need-no-per-root-input) | Only branch operations needing no per-root input are offered across all roots | Yes (costly, low value) |
 | [D28](#d28--the-status-bar-widget-is-an-action-not-a-readout) | The status-bar widget is a button that opens the popup, not a second branch readout | Yes (`geet.statusBar`) |
 | [D29](#d29--a-repositories-section-and-a-branches-view-in-the-sidebar) | A Repositories section, and a Branches view that follows it, in the sidebar | Yes (mechanical) |
-| [D30](#d30--update-project-asks-with-a-message-box-not-a-dialog) | Update Project asks Merge or Rebase with a native message box; `Don't show again` moves to the result | No (no modal surface can hold a radio button) |
+| [D30](#d30--update-project-asks-with-a-message-box-not-a-dialog) | Update Project asks Merge or Rebase with a native message box, and only where they differ (a branch with commits of its own); `Don't show again` moves to the result | No (no modal surface can hold a radio button) |
 | [D31](#d31--updates-set-local-changes-aside-with-gits-autostash-not-the-shelf) | Updates set local changes aside with git's `--autostash`, not the shelf — and not at all over staged content | Yes (a shelf-based saver) |
 | [D32](#d32--push-rejected-asks-with-a-message-box-its-checkboxes-move-out-of-it) | A rejected push asks Merge or Rebase with a native message box; `Remember…` moves to the result, *Update all repositories* to a setting | No (API) |
 | [D33](#d33--console-and-worktrees-cannot-be-closed) | In the Git tool window only the extra Log tabs close; Console and Worktrees always stay | Deliberate (owner's decision) |
@@ -845,6 +845,21 @@ used to read the last fetch's `0 behind` and then pull commits anyway; and when 
 in anywhere it is not asked at all. The cost is that Cancel no longer leaves the remote-tracking
 branches where they were, since the fetch has run, which is all a Fetch does in any case. It also
 means `Reset to the Remote Branch` is offered only when there is something to pull.
+
+**Asked only where the answer matters (POST-P14dh).** IntelliJ asks Merge or Rebase on every
+Update Project until `Don't show again`. Geet asks only when a repository with something to pull
+also has commits of its own to push: for one only behind, Merge and Rebase both fast-forward, so
+the answer would change nothing. With none such, it updates with the last answer and the result
+says what came in. Asked, the question lists only those repositories, `api: develop · 8 to pull ·
+3 to push`, and every other on one line (`7 more fast-forward · 24 up to date · skipped tools (no
+upstream branch)`); without a fetch, how old the remote branches are is said once at its top. It
+used to list every repository, each line ending `· fetched just now` without a fetch, which the
+owner found complex and messy across thirty-five repositories. Asked, they chose this over three
+others: that list with *N other repositories are up to date* and Merge or Rebase still asked;
+that list with a plain *Update* button when nothing differs; and a dialog of its own, like the
+Push dialog. The same holds for one repository, whose `Reset to the Remote Branch` is then
+offered only when the branch has commits of its own; otherwise the Log's *Reset Current Branch to
+Here* does it.
 
 **Revisitable:** only with a new API — a modal webview, or checkboxes in `showInformationMessage`.
 

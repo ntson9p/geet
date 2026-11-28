@@ -445,17 +445,23 @@ suite('P14 branch menu parity', () => {
     await withCurrentBranch(async (base, reg13) => {
       // Answer the question Rebase, without ticking anything: the setting stays
       // `ask`. POST-P14aw: Update Project fetches first and asks only when
-      // something is coming in, so the upstream is a commit ahead; with no
-      // local work, the rebase just brings the branch up to it.
+      // something is coming in, so the upstream is a commit ahead. POST-P14dh:
+      // and only where Merge and Rebase differ, so the branch has a commit of
+      // its own too, which the rebase puts on top.
       const first = commitOnto(base, 'p14bm: the upstream moves on once');
+      fs.writeFileSync(path.join(repoRoot, 'p14dh-asked.txt'), 'local work\n');
+      git('add', '--', 'p14dh-asked.txt');
+      git('-c', 'user.name=Geet Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'p14dh: so it is asked');
       await trackCurrentAt(first);
       process.env['GEET_TEST_UPDATE_CHOICE'] = 'rebase';
       const answered = await reg13.showUpdateDialog(repo);
       assert.ok(answered?.ok, answered?.message ?? 'no outcome');
-      assert.ok(reg13.lastUpdatePrompt() !== undefined, 'with something coming in, Update Project asks');
+      assert.ok(reg13.lastUpdatePrompt() !== undefined, 'something coming in and something of its own: asked');
       assert.strictEqual(reg13.currentUpdateStrategy(), 'ask', 'nobody chose Don\'t Ask Again');
       assert.strictEqual(reg13.rememberedUpdateStrategy(), 'rebase');
-      assert.strictEqual(git('rev-parse', 'HEAD').trim(), first);
+      assert.strictEqual(git('rev-parse', 'HEAD^').trim(), first, 'rebased onto it');
+      // On `first` again, the commit of its own dropped, for what follows.
+      git('reset', '-q', '--hard', first);
 
       // Now the upstream moves on while there is local work, so merge and
       // rebase would give different histories.
@@ -489,14 +495,10 @@ suite('P14 branch menu parity', () => {
           2,
         );
       } finally {
-        // Answer Merge again — IntelliJ's default — so later suites start clean.
-        // Asked only with something coming in (POST-P14aw): the upstream moves
-        // on once more, and the merge takes it in. `withCurrentBranch` puts the
-        // branch back afterwards.
-        process.env['GEET_TEST_UPDATE_CHOICE'] = 'merge';
-        const again = commitOnto(git('rev-parse', 'HEAD').trim(), 'p14bm: the upstream moves on again');
-        await trackCurrentAt(again);
-        await reg13.showUpdateDialog(repo);
+        // Merge again — IntelliJ's default — so later suites start clean. Kept
+        // directly (POST-P14dh): a branch only behind is not asked any more, so
+        // answering would need a commit of its own first.
+        await reg13.rememberUpdateStrategy('merge');
         assert.strictEqual(reg13.rememberedUpdateStrategy(), 'merge');
       }
     });

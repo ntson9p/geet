@@ -6,6 +6,22 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — Update Project asks Merge or Rebase only when the answer matters
+
+- **No question when nothing of your own would be merged or rebased.** Merge and Rebase differ
+  only for a branch with commits of its own to push; a branch that is only behind fast-forwards
+  either way. So when every repository with something to pull is only behind, Update Project
+  (and Update Project Without Fetching, and a repository's own Update) updates straight away
+  with your last answer, and one notification says what came in.
+- **When it does ask, the question is short.** It lists only the repositories with commits of
+  their own, `api: develop · 8 to pull · 3 to push`, and puts every other on one line:
+  `7 more fast-forward · 24 up to date · skipped tools (no upstream branch)`. It listed every
+  repository, one line each.
+- **Without fetching, how old the remote branches are is said once**, at the top (*… as
+  fetched just now*, or *… the oldest 3 days ago*), not at the end of every line.
+- With one repository, **Reset to the Remote Branch** is offered only when the branch has
+  commits of its own; otherwise the Log's *Reset Current Branch to Here* does the same.
+
 ### Fixed — Amend can change the last commit's message alone
 
 - **With Amend on and nothing ticked, Commit now amends the last commit's message.** The Commit

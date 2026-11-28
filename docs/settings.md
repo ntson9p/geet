@@ -574,11 +574,11 @@ Record a labeled snapshot when a build/test task finishes, so states like "after
 
 ### `geet.update.strategy`
 
-What Ctrl+T (Update Project) does. "Ask every time" asks Merge or Rebase and offers the last answer first; choosing "Don't Ask Again" on the update's result writes that strategy here. A branch's Update never asks: it uses this strategy, or your last answer while this is "Ask every time".
+What Ctrl+T (Update Project) does. "Ask every time" asks Merge or Rebase where they differ, a branch with commits of its own and some to pull, and offers the last answer first; with nothing of your own it updates with the last answer, which both would give. Choosing "Don't Ask Again" on the update's result writes that strategy here. A branch's Update never asks: it uses this strategy, or your last answer while this is "Ask every time".
 
 - Type: `string` · Default: `"ask"`
 - Values:
-  - `ask` — Ask Merge or Rebase on every update.
+  - `ask` — Ask Merge or Rebase when they differ: a branch with commits of its own and some to pull.
   - `merge` — Merge incoming changes into the current branch.
   - `rebase` — Rebase the current branch on top of incoming changes.
 

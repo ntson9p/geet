@@ -100,6 +100,95 @@ export function standingAsFetched(
   return fetchedAt === undefined ? where : `${where} · fetched ${fetchedAgo(fetchedAt, now)}`;
 }
 
+// ---- Asking only when the answer matters (POST-P14dh) ----------------------------
+
+/**
+ * Whether Merge and Rebase would leave different histories. A branch with
+ * nothing of its own, only behind its upstream, fast-forwards either way, so
+ * the Update Project question is only worth asking for a branch that also has
+ * commits of its own.
+ */
+export function strategyMatters(standingOf: { readonly behind: number; readonly ahead: number }): boolean {
+  return standingOf.behind > 0 && standingOf.ahead > 0;
+}
+
+/**
+ * A repository's line in the question, short: `develop · 8 to pull · 3 to
+ * push`. The upstream is named only when it is not the branch's own name on
+ * its remote (`feature/x ← origin/develop · …`): `develop ← origin/develop`,
+ * thirty times over, was most of the old question.
+ */
+export function shortStanding(
+  branch: string,
+  upstream: string,
+  remote: string | undefined,
+  behind: number,
+  ahead: number,
+): string {
+  const own = remote !== undefined && upstream === `${remote}/${branch}`;
+  const parts = [own ? branch : `${branch} ← ${upstream}`];
+  if (behind > 0) parts.push(`${behind} to pull`);
+  if (ahead > 0) parts.push(`${ahead} to push`);
+  if (behind === 0 && ahead === 0) parts.push('up to date');
+  return parts.join(' · ');
+}
+
+/**
+ * The top line of the question without a fetch: how old the remote branches
+ * are, said once rather than on every line. `just now` when they all are; else
+ * the oldest. Undefined times (a clone never fetched since) are left out.
+ */
+export function asLastFetchedLine(fetchedAt: readonly (number | undefined)[], now: number): string {
+  const known = fetchedAt.filter((t): t is number => t !== undefined);
+  if (known.length === 0) return 'Nothing is fetched first: the remote branches as last fetched.';
+  const ages = new Set(known.map((t) => fetchedAgo(t, now)));
+  const oldest = fetchedAgo(Math.min(...known), now);
+  return ages.size === 1
+    ? `Nothing is fetched first: the remote branches as fetched ${oldest}.`
+    : `Nothing is fetched first: the remote branches as last fetched, the oldest ${oldest}.`;
+}
+
+/** Everything in an update but the repositories the question lists, for its one closing line. */
+export interface UpdateOthers {
+  /** Listed above it: the repositories with commits of their own. Zero changes `7 more` to `7`. */
+  readonly listed: number;
+  /** Only behind: they fast-forward whatever the answer. */
+  readonly fastForward: number;
+  readonly upToDate: number;
+  /** Their fetch failed. */
+  readonly unfetched: readonly string[];
+  /** Without fetching: an upstream never fetched, so nothing to update from. */
+  readonly neverFetched: readonly string[];
+  /** The fetch found their remote branch gone (pruned). */
+  readonly upstreamGone: readonly string[];
+  readonly skipped: ReadonlyArray<{ readonly name: string; readonly reason: string }>;
+}
+
+/**
+ * The question's last line, every other repository in it:
+ * `7 more fast-forward · 24 up to date · skipped tools and docs (no upstream
+ * branch)`. Repositories skipped for the same reason are named together.
+ * Empty when there are none.
+ */
+export function updateOthersLine(o: UpdateOthers): string {
+  const parts: string[] = [];
+  if (o.fastForward > 0) {
+    const more = o.listed > 0 ? ' more' : '';
+    parts.push(o.fastForward === 1 ? `1${more} fast-forwards` : `${o.fastForward}${more} fast-forward`);
+  }
+  if (o.upToDate > 0) parts.push(`${o.upToDate} up to date`);
+  if (o.unfetched.length > 0) parts.push(`couldn't fetch ${listNames(o.unfetched)}`);
+  if (o.neverFetched.length > 0) parts.push(`never fetched: ${listNames(o.neverFetched)}`);
+  if (o.upstreamGone.length > 0) parts.push(`remote branch gone: ${listNames(o.upstreamGone)}`);
+  if (o.skipped.length > 0) {
+    const byReason = new Map<string, string[]>();
+    for (const s of o.skipped) byReason.set(s.reason, [...(byReason.get(s.reason) ?? []), s.name]);
+    parts.push(`skipped ${[...byReason].map(([reason, names]) => `${listNames(names)} (${reason})`).join(', ')}`);
+  }
+  const line = parts.join(' · ');
+  return line.length > 0 ? line.charAt(0).toUpperCase() + line.slice(1) : '';
+}
+
 /** `conflicts in a.txt`, `… in a.txt and b.txt`, and past three, `conflicts in 5 files`. */
 export function conflictsPhrase(files: readonly string[]): string {
   if (files.length === 0) return 'conflicts';

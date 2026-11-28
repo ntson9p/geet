@@ -56,6 +56,7 @@ import {
   currentUpdateStrategy,
   lastUpdatePrompt,
   rememberedUpdateStrategy,
+  rememberStrategy,
   reportUpdate,
   runRememberedUpdate,
   runTitle,
@@ -75,6 +76,7 @@ import {
   type UpdateRequest,
 } from './updateDialog';
 import type { UpdateCovers } from './updateReport';
+import type { UpdateStrategy } from './updateArgs';
 import {
   applyMergeResult,
   applyRebaseResult,
@@ -180,6 +182,11 @@ export interface Phase13Registry {
   clearLastUpdatePrompt: typeof clearLastUpdatePrompt;
   /** The strategy an update that asks nothing would use right now. */
   rememberedUpdateStrategy: () => ReturnType<typeof rememberedUpdateStrategy>;
+  /**
+   * POST-P14dh: keeps `strategy` as the last answer, as answering the question
+   * does. A test puts Merge back with it, now that a branch only behind is not asked.
+   */
+  rememberUpdateStrategy: (strategy: UpdateStrategy) => Promise<void>;
   applyUpdateResult: (repo: RepoHandle, result: UpdateRequest) => Promise<UpdateOutcome>;
   showUpdateDialog: (
     repo: RepoHandle,
@@ -722,6 +729,7 @@ export function registerPhase13Dialogs(
     lastUpdatePrompt,
     clearLastUpdatePrompt,
     rememberedUpdateStrategy: () => rememberedUpdateStrategy(updateDeps.state),
+    rememberUpdateStrategy: (strategy) => rememberStrategy(updateDeps.state, strategy),
     applyUpdateResult: (repo, result) => applyUpdateResult(updateDeps, repo, result),
     showUpdateDialog: (repo, options) => showUpdateDialog(updateDeps, repo, options),
     reportUpdate,

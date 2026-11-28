@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  asLastFetchedLine,
   conflictsPhrase,
   failureSentence,
   fetchedAgo,
   listNames,
+  shortStanding,
   standing,
   standingAsFetched,
+  strategyMatters,
   summarizeProjectUpdate,
+  updateOthersLine,
   updateTitle,
   type RepoUpdateResult,
 } from '../../../src/scm/dialogs/updateReport';
@@ -289,5 +293,81 @@ describe('updateTitle (POST-P14bx)', () => {
 
   it('with no names to give, is the project', () => {
     expect(updateTitle('named', [])).toBe('Update Project');
+  });
+});
+
+/**
+ * POST-P14dh: Update Project asks Merge or Rebase only where they differ, a
+ * branch with commits of its own, and lists only those; the rest is one line.
+ */
+describe('asking only when it matters (POST-P14dh)', () => {
+  const NOW = Date.UTC(2026, 10, 28, 12, 0, 0);
+  const MIN = 60_000;
+  const none = { listed: 0, fastForward: 0, upToDate: 0, unfetched: [], neverFetched: [], upstreamGone: [], skipped: [] };
+
+  it('Merge and Rebase differ only for a branch both behind and ahead', () => {
+    expect(strategyMatters({ behind: 8, ahead: 0 })).toBe(false);
+    expect(strategyMatters({ behind: 0, ahead: 3 })).toBe(false);
+    expect(strategyMatters({ behind: 0, ahead: 0 })).toBe(false);
+    expect(strategyMatters({ behind: 8, ahead: 3 })).toBe(true);
+  });
+
+  it('a line names the upstream only when it is not the branch on its own remote', () => {
+    expect(shortStanding('develop', 'origin/develop', 'origin', 8, 3)).toBe('develop · 8 to pull · 3 to push');
+    expect(shortStanding('feature/x', 'origin/develop', 'origin', 2, 1)).toBe(
+      'feature/x ← origin/develop · 2 to pull · 1 to push',
+    );
+    expect(shortStanding('main', 'upstream/main', 'origin', 1, 0)).toBe('main ← upstream/main · 1 to pull');
+    // No remote known: named in full, as the old line was.
+    expect(shortStanding('main', 'origin/main', undefined, 0, 0)).toBe('main ← origin/main · up to date');
+  });
+
+  it('says once how old the remote branches are, without fetching', () => {
+    expect(asLastFetchedLine([NOW, NOW - 20_000], NOW)).toBe(
+      'Nothing is fetched first: the remote branches as fetched just now.',
+    );
+    expect(asLastFetchedLine([NOW, NOW - 3 * 24 * 60 * MIN, undefined], NOW)).toBe(
+      'Nothing is fetched first: the remote branches as last fetched, the oldest 3 days ago.',
+    );
+    expect(asLastFetchedLine([undefined], NOW)).toBe('Nothing is fetched first: the remote branches as last fetched.');
+  });
+
+  it('puts every other repository on one line, the screenshot’s case first', () => {
+    expect(
+      updateOthersLine({
+        ...none,
+        listed: 2,
+        fastForward: 7,
+        upToDate: 24,
+        skipped: [
+          { name: 'tools', reason: 'no upstream branch' },
+          { name: 'docs', reason: 'no upstream branch' },
+        ],
+      }),
+    ).toBe('7 more fast-forward · 24 up to date · skipped tools and docs (no upstream branch)');
+    expect(updateOthersLine({ ...none, listed: 1, fastForward: 1 })).toBe('1 more fast-forwards');
+    // Nothing listed above it: no "more".
+    expect(updateOthersLine({ ...none, fastForward: 9, upToDate: 1 })).toBe('9 fast-forward · 1 up to date');
+  });
+
+  it('names what could not be updated, and groups the skipped by reason', () => {
+    expect(
+      updateOthersLine({
+        ...none,
+        upToDate: 3,
+        unfetched: ['web'],
+        neverFetched: ['api'],
+        upstreamGone: ['auth'],
+        skipped: [
+          { name: 'tools', reason: 'no upstream branch' },
+          { name: 'cli', reason: 'detached HEAD' },
+          { name: 'docs', reason: 'no upstream branch' },
+        ],
+      }),
+    ).toBe(
+      "3 up to date · couldn't fetch web · never fetched: api · remote branch gone: auth · skipped tools and docs (no upstream branch), cli (detached HEAD)",
+    );
+    expect(updateOthersLine({ ...none, unfetched: ['web', 'api'] })).toBe("Couldn't fetch web and api");
+    expect(updateOthersLine(none)).toBe('');
   });
 });
