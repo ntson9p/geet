@@ -12,6 +12,8 @@ import {
   CARD_LINE,
   CARD_PAD,
   cardGroups,
+  checkoutIn,
+  checkoutTitle,
   cardHeight,
   cardLines,
   collapsedAll,
@@ -875,6 +877,57 @@ describe('ordering, buttons and words', () => {
     expect(quickActions(untracked)).toEqual(['push', 'star', 'menu']);
     expect(quickActions(buildEntries([web], 'remote')[0]!)).toEqual(['checkout', 'menu']);
     expect(quickActions(buildEntries([web], 'tag')[0]!)).toEqual(['menu']);
+  });
+
+  describe("the row's Checkout says where it checks the branch out (a customer report)", () => {
+    // develop is checked out in a and c; b and d are on demo and have develop too.
+    const on = (root: string, head: string, locals: string[]): BranchPanelRepoDto =>
+      repo(root, {
+        head,
+        locals: locals.map((n) => ref(n, n === head ? { current: true } : {})),
+        remotes: [ref('origin/develop', { remote: 'origin' })],
+      });
+    const a = on('/a', 'develop', ['develop']);
+    const b = on('/b', 'demo', ['demo', 'develop']);
+    const c = on('/c', 'develop', ['develop']);
+    const d = on('/d', 'demo', ['demo', 'develop']);
+    const entry = (repos: BranchPanelRepoDto[], kind: 'local' | 'remote', name: string): BranchEntry =>
+      buildEntries(repos, kind).find((e) => e.name === name)!;
+    const roots = (e: BranchEntry) => checkoutIn(e).map((p) => p.repo.root);
+
+    it('leaves out the repositories already on it, and names the one left', () => {
+      const develop = entry([a, b, c], 'local', 'develop');
+      expect(roots(develop)).toEqual(['/b']);
+      expect(checkoutTitle(develop)).toBe('Checkout in b');
+      expect(quickActions(develop)).toEqual(['checkout', 'star', 'menu']);
+    });
+
+    it('counts them when several are left', () => {
+      const develop = entry([a, b, c, d], 'local', 'develop');
+      expect(roots(develop)).toEqual(['/b', '/d']);
+      expect(checkoutTitle(develop)).toBe('Checkout in 2 repositories');
+      expect(checkoutTitle(entry([b, d], 'local', 'develop'))).toBe('Checkout in 2 repositories');
+    });
+
+    it('says plain Checkout for a branch one repository has', () => {
+      expect(checkoutTitle(entry([b], 'local', 'develop'))).toBe('Checkout');
+      const lone = on('/e', 'demo', ['demo', 'feature/x']);
+      expect(checkoutTitle(entry([a, lone], 'local', 'feature/x'))).toBe('Checkout');
+    });
+
+    it('leaves out, on a remote row, the repositories whose local branch of that name is checked out', () => {
+      const origin = entry([a, b, c], 'remote', 'origin/develop');
+      expect(roots(origin)).toEqual(['/b']);
+      expect(checkoutTitle(origin)).toBe('Checkout in b');
+      expect(quickActions(origin)).toEqual(['checkout', 'menu']);
+    });
+
+    it('offers no Checkout on a remote row whose click would check out nothing', () => {
+      // The host's Checkout applies nowhere here, so its click did nothing at all.
+      expect(quickActions(entry([a, c], 'remote', 'origin/develop'))).toEqual(['menu']);
+      expect(quickActions(entry([web], 'remote', 'origin/feature/login'))).toEqual(['menu']);
+      expect(quickActions(entry([web], 'remote', 'origin/main'))).toEqual(['checkout', 'menu']);
+    });
   });
 
   it('says ages short in a row and long in a card', () => {

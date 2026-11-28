@@ -383,7 +383,10 @@ picked; at first, on Recent while anything is recent, else Local.
     down to VS Code's narrowest sidebar. A narrow card leaves out who made the last commit
     and keeps when.
 * **Hovering a row** (or selecting it) shows **Checkout** (or **Update** and **Push…** on the
-  checked-out branch), the **star** and **`⋯`**. They come *before* the counts, the dots and
+  checked-out branch), the **star** and **`⋯`**. Checkout's tooltip says where it checks the
+  branch out, leaving out the repositories already on it: *Checkout in b*, *Checkout in 2
+  repositories*. A remote branch's row has none where its local branch is checked out in
+  every repository that has it. They come *before* the counts, the dots and
   the age, as VS Code puts a row's actions before its decorations: they take the free space,
   or the end of a long name, and nothing to their right moves.
 * **Right-click or `⋯`** shows every action, from the same registry as the popup and the log's

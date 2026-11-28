@@ -15,6 +15,17 @@ pre-release convention (odd minor = pre-release).
   goes for its remote row, and for a row in one repository that is already on the branch
   while another repository has it only on a remote.
 
+### Fixed — a branch row's hover Checkout says where it checks the branch out
+
+- **The tooltip leaves out the repositories already on the branch.** That `develop` row's
+  hover Checkout said *Checkout in 3 repositories*, yet clicking it switched only the third
+  one. It now says *Checkout in b*, naming the one repository it switches, or *Checkout in 2
+  repositories* when there are more.
+- **A remote branch's row has no hover Checkout where it would do nothing.** On
+  `origin/main`, with `main` checked out in every repository that has it, the button was
+  there and clicking it did nothing. With several repositories it said "Nothing to do".
+  Right-click never offered Checkout there.
+
 ## [0.2.0] — 2026-11-22
 
 The first **stable** release on the Visual Studio Marketplace. It is 0.1.1 as it was. With

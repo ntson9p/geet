@@ -2949,7 +2949,7 @@ POST-P14dd ✅ 2026-11-28 (branch `customer-fixes`, from `main`): **Checkout is 
   - the only change is the one repository the row stands for, whose own Checkout its menu already has.
 
   `branchMenu` and `cardButtons` pass the repositories the row stands for. The menu now says **Checkout in 1 of 3 repositories** and runs `checkoutAcross`, with its one summary and one local-changes question. The card says **Checkout in 1**.
-- **Not changed, noticed:** the row's hover Checkout says *Checkout in 3 repositories* (`quickTitle`, the row's repository count). It checks out in only the one that is not on the branch yet.
+- **Not changed, noticed:** the row's hover Checkout says *Checkout in 3 repositories* (`quickTitle`, the row's repository count). It checks out in only the one that is not on the branch yet. Fixed in POST-P14de.
 
 Gates: typecheck clean; lint clean on the changed files.
 
@@ -2958,3 +2958,24 @@ Testing (added, not run, by the owner's standing instruction):
   - the existing `acrossOffer` cases take the row's repositories;
   - new: the report's three repositories, local and remote row (1 of 3); a one-repository row whose change is another's (1 of 2); nothing to change, or the one to change busy (none).
 - **Integration**, branchPanel T4c: `gtp/shared` checked out in repoD only. The shared row's menu leads with *Checkout in 1 of 2 repositories* and the card with *Checkout in 1*. Running it puts repoE on the branch, and after that the menu offers no Checkout.
+
+POST-P14de ✅ 2026-11-28 (branch `customer-fixes`): **A branch row's hover Checkout says where it checks the branch out.** Found while fixing POST-P14dd; the owner asked to confirm it and fix it.
+
+- **Confirmed, by reading the code.** `quickTitle` in Rows.tsx said `Checkout in ${entry.presence.length} repositories`, which counts every repository that has the branch. The click sends `{ type: 'action', action: 'checkout' }` with the same repositories. The host's `runCommonAction` then keeps only those where the registry's Checkout applies (`branchActions.ts`), and `runAll` checks out in those alone. So in the report's setup, with `develop` checked out in A and C, the tooltip said *Checkout in 3 repositories* and the click switched B only. The Playwright mock shows it too: its `main` row says *Checkout in 3 repositories* while `shared` is on `main`, and branches.spec asserted exactly that.
+- **The same mistake on a remote row, worse.** `quickActions` always offered Checkout on a remote row. The registry's Checkout does not apply where the local branch of the same name is checked out (`checkedOutLocally`). On `origin/main`, with `main` checked out everywhere it exists, the click did nothing: with one repository `runPanel` returned silently, and with several it said "Nothing to do". The right-click menu never offered it.
+- **The fix, in the webview's model:**
+  - `checkoutIn(entry)` gives the repositories the click checks out in, by the host's rule: a local branch where it is not checked out; a remote branch where its local twin is not checked out. The webview's `current` and `remote` are the host's `isHead` and `remote` (`panelState.ts`), so the two agree.
+  - `checkoutTitle(entry)` says *Checkout in b* when one repository is left among several, *Checkout in 2 repositories* when more are, and plain *Checkout* for a branch one repository has.
+  - `quickActions` offers a remote row's Checkout only where `checkoutIn` has someone to check out. A local row's rule was already right: none when it is checked out everywhere.
+- **Left as it was:** a repository mid-merge or mid-rebase still counts, because the click does send it there. The run skips it and its summary says so, while the card and menu, which ask the host, leave it out.
+
+Gates: typecheck clean (both projects); lint clean on the changed files.
+
+Testing (added, not run, by the owner's standing instruction):
+- **Unit**, `branchPanelModel.test.ts`, "the row's Checkout says where it checks the branch out":
+  - the report's `develop` (*Checkout in b*);
+  - two left (*Checkout in 2 repositories*);
+  - a branch one repository has (*Checkout*);
+  - the remote row (*Checkout in b*);
+  - a remote row whose twin is checked out everywhere, which has no Checkout.
+- **Playwright**, branches.spec: the `main` row's hover button is now *Checkout in 2 repositories*, because `shared` is on `main`.

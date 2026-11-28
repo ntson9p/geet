@@ -19,6 +19,7 @@ import type {
   BranchPanelRepoDto,
 } from '../../../src/shared/protocol';
 import {
+  checkoutTitle,
   isCurrentEverywhere,
   longAge,
   quickActions,
@@ -606,10 +607,9 @@ export interface BranchRowProps {
 }
 
 function quickTitle(action: QuickAction, entry: BranchEntry): string {
-  const n = entry.presence.length;
   switch (action) {
     case 'checkout':
-      return n > 1 ? `Checkout in ${n} repositories` : 'Checkout';
+      return checkoutTitle(entry);
     case 'update':
       return 'Update';
     case 'push':

@@ -1159,15 +1159,46 @@ export function isPlausibleBranchName(name: string): boolean {
 export type QuickAction = 'checkout' | 'update' | 'push' | 'star' | 'menu';
 
 /**
+ * The repositories the row's own Checkout (its hover button) checks the branch
+ * out in: those where the host's Checkout applies (`branchActions.ts`), which
+ * its click runs in, skipping the rest. A repository already on the branch is
+ * not one of them; for a remote branch, neither is one whose local branch of
+ * the same name is checked out, since Checkout there would land where it is.
+ */
+export function checkoutIn(entry: BranchEntry): Presence[] {
+  return entry.presence.filter(({ repo, ref }) => {
+    if (entry.kind === 'local') return ref.current !== true;
+    if (entry.kind === 'tag' || ref.remote === undefined) return true;
+    const prefix = `${ref.remote}/`;
+    const local = ref.name.startsWith(prefix) ? ref.name.slice(prefix.length) : ref.name;
+    return !repo.locals.some((l) => l.name === local && l.current === true);
+  });
+}
+
+/**
+ * What the row's Checkout button says: where its click checks the branch out.
+ * The repositories already on it are left out: `develop`, checked out in `a`
+ * and `c` and not in `b`, says `Checkout in b`, not `Checkout in 3
+ * repositories`.
+ */
+export function checkoutTitle(entry: BranchEntry): string {
+  const where = checkoutIn(entry);
+  if (where.length > 1) return `Checkout in ${where.length} repositories`;
+  const only = where[0];
+  return only !== undefined && entry.presence.length > 1 ? `Checkout in ${only.repo.label}` : 'Checkout';
+}
+
+/**
  * The buttons a branch row shows under the pointer, decided without asking the
  * host so they appear the moment the pointer arrives. The card's buttons and
  * the menu come from the host, which knows every rule; these are the obvious
- * cases only.
+ * cases only. Checkout is there only where its click would check something
+ * out (`checkoutIn`).
  */
 export function quickActions(entry: BranchEntry): QuickAction[] {
   const out: QuickAction[] = [];
   const everywhere = isCurrentEverywhere(entry);
-  if (entry.kind === 'remote') out.push('checkout');
+  if (entry.kind === 'remote' && checkoutIn(entry).length > 0) out.push('checkout');
   if (entry.kind === 'local') {
     if (!everywhere) out.push('checkout');
     else {

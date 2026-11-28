@@ -189,7 +189,8 @@ test.describe('several repositories', () => {
     const at = { sync: await x('.gtp-sync'), dots: await x('.gtp-markers'), age: await x('.gtp-age') };
 
     await main.hover();
-    await expect(main.getByRole('button', { name: 'Checkout in 3 repositories' })).toBeVisible();
+    // In api and web: shared is on main already.
+    await expect(main.getByRole('button', { name: 'Checkout in 2 repositories' })).toBeVisible();
     expect({ sync: await x('.gtp-sync'), dots: await x('.gtp-markers'), age: await x('.gtp-age') }).toEqual(at);
     // The age stays in view: the buttons no longer take its place.
     await expect(main.locator('.gtp-age')).toBeVisible();
