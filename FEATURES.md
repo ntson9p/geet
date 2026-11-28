@@ -802,8 +802,15 @@ The `⚙` beside the action buttons opens the §2A popup inside the window:
 
 ### Commit Actions
 
-* `[Commit]` `[Commit and Push…]` in the bottom block; amend alone commits without a new
-  message; GPG sign toggle (`-S`) kept from P3.
+* `[Commit]` `[Commit and Push…]` in the bottom block; an empty message box with Amend keeps
+  the last commit's message; GPG sign toggle (`-S`) kept from P3.
+* **An Amend of the message alone** (POST-P14dg): with Amend on and nothing ticked (with
+  staging, nothing staged), Commit amends the last commit's message only. Whatever is staged
+  or changed stays out of it (changelists: `git commit --amend --only` with no path).
+  It used to stop at *No checked files to commit*, and staging asked to commit every tracked
+  change. With the last message again and no other change (an author, a sign-off, a
+  signature), it says *Nothing to amend* rather than give the commit a new date and hash,
+  which for a pushed commit would mean a force push for nothing.
 * **`Commit and Push…` opens the Push dialog** once its commits have landed — IntelliJ's
   *Show Push dialog for Commit and Push*, on by default (`geet.push.showDialogForCommitAndPush`)
   — for exactly the repositories it committed: one dialog when the commit spans several, and

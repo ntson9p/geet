@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scanAddedTodos } from '../../../src/commit/checks/todoScanner';
-import { buildCommitArgs } from '../../../src/commit/commitArgs';
+import { amendChangesNothing, buildCommitArgs, cleanedMessage } from '../../../src/commit/commitArgs';
 import { computeLineChanges } from '../../../src/core/patch/lineDiff';
 import { isValidAuthor } from '../../../src/shared/protocol';
 
@@ -140,6 +140,43 @@ describe('buildCommitArgs', () => {
       '-m',
       'msg',
     ]);
+  });
+
+  it('POST-P14dg: an Amend of the message alone with changelists is --only with no path', () => {
+    expect(buildCommitArgs('only', 'reworded', { amend: true, sign: false }, [])).toEqual([
+      'commit',
+      '--amend',
+      '-m',
+      'reworded',
+      '--only',
+      '--',
+    ]);
+  });
+});
+
+describe('cleanedMessage and amendChangesNothing (POST-P14dg)', () => {
+  const amend = { amend: true, sign: false };
+
+  it('reads a message as git keeps one given with -m', () => {
+    expect(cleanedMessage('Subject  \r\n\r\n\r\nBody\t\n\n')).toBe('Subject\n\nBody');
+    expect(cleanedMessage('\n\n  Subject')).toBe('  Subject');
+    expect(cleanedMessage('')).toBe('');
+  });
+
+  it('the last message again, or none typed (--no-edit), changes nothing', () => {
+    expect(amendChangesNothing('Fix the lexer', 'Fix the lexer\n', amend)).toBe(true);
+    expect(amendChangesNothing('', 'Fix the lexer\n', amend)).toBe(true);
+    expect(amendChangesNothing('Fix the lexer and parser', 'Fix the lexer\n', amend)).toBe(false);
+    // Case and inner spaces are the message's own.
+    expect(amendChangesNothing('fix the lexer', 'Fix the lexer\n', amend)).toBe(false);
+  });
+
+  it('an author, a sign-off or a signature is a change, whatever the message', () => {
+    expect(amendChangesNothing('Fix', 'Fix\n', { ...amend, author: 'A B <a@b.c>' })).toBe(false);
+    expect(amendChangesNothing('Fix', 'Fix\n', { ...amend, signoff: true })).toBe(false);
+    expect(amendChangesNothing('Fix', 'Fix\n', { ...amend, sign: true })).toBe(false);
+    // An empty author is none.
+    expect(amendChangesNothing('Fix', 'Fix\n', { ...amend, author: '' })).toBe(true);
   });
 });
 

@@ -7,7 +7,7 @@ import type { NotificationsRegistry } from '../../../src/ui/notify';
 import type { Phase03Registry } from '../../../src/commit/register';
 import type { RepoHandle } from '../../../src/core/core';
 import { makeRevUri } from '../../../src/core/vdocs/revContentProvider';
-import { activateGeet, gitWithRetry, waitFor, workspaceRepoC } from '../setup';
+import { activateGeet, gitWithRetry, waitFor, withAutoConfirm, workspaceRepoC } from '../setup';
 
 /** Phase 3 acceptance on workspace repoC (dedicated to this suite). */
 suite('P3 commit lifecycle', () => {
@@ -464,5 +464,118 @@ suite('P3 commit lifecycle', () => {
       git('rev-list', '--count', before).trim(),
       'amend must not add a commit',
     );
+  });
+
+  // ---- POST-P14dg · an Amend of the message alone ------------------------------------
+  //
+  // Amend with nothing ticked (with staging, nothing staged) amends the last
+  // commit's message alone. It stopped at "No checked files to commit." with
+  // changelists, and with staging asked to commit every tracked change.
+
+  suite('POST-P14dg an Amend of the message alone', () => {
+    let paradigmBefore: string;
+    const toParadigm = async (want: 'changelists' | 'staging'): Promise<void> => {
+      if (reg.paradigm.paradigm === want) return;
+      await reg.paradigm.switch();
+      await waitFor(() => reg.paradigm.paradigm === want, 10_000);
+    };
+    const subject = (): string => git('log', '-1', '--format=%s').trim();
+    const filesOfHead = (): string[] => git('show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort();
+    /** Nothing ticked anywhere: every list's files and the unversioned ones. */
+    const untickAll = (): void => {
+      const service = reg.changelistsFor(repo);
+      service.setChecked([...service.getLists().flatMap((l) => l.files), ...service.unversioned()], false);
+    };
+    /** Amend armed (a pushed HEAD's question answered yes), `message` typed, then Commit. */
+    const amendWith = async (message: string, answer: '0' | '1' = '1'): Promise<void> => {
+      if (!reg.commitService.isAmend(repo)) {
+        await withAutoConfirm('1', async () => {
+          await vscode.commands.executeCommand('geet.commit.toggleAmend', repoRoot);
+        });
+      }
+      messageBox.value = message;
+      process.env['GEET_TEST_CHECKS_CHOICE'] = 'anyway';
+      try {
+        // '0' declines any question the commit asks, so one asked shows as no commit.
+        await withAutoConfirm(answer, async () => {
+          await vscode.commands.executeCommand('geet.commit', repoRoot);
+        });
+      } finally {
+        delete process.env['GEET_TEST_CHECKS_CHOICE'];
+      }
+    };
+
+    suiteSetup(async function () {
+      this.timeout(60_000);
+      paradigmBefore = reg.paradigm.paradigm;
+      await toParadigm('changelists');
+      // A last commit of its own, then a change to it and a file staged beside it.
+      write('p14dg-changed.txt', 'one\n');
+      git('add', '--', 'p14dg-changed.txt');
+      git('-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'P14dg base');
+      write('p14dg-changed.txt', 'one\ntwo\n');
+      write('p14dg-staged.txt', 'staged\n');
+      git('add', '--', 'p14dg-staged.txt');
+      await refresh();
+      const service = reg.changelistsFor(repo);
+      await waitFor(() => service.getLists().some((l) => l.files.includes('p14dg-changed.txt')), 15_000);
+    });
+
+    suiteTeardown(async function () {
+      this.timeout(60_000);
+      if (reg.commitService.isAmend(repo)) await reg.commitService.toggleAmend(repo);
+      messageBox.value = '';
+      git('reset', '-q', '--', 'p14dg-staged.txt');
+      git('checkout', '--', 'p14dg-changed.txt');
+      fs.rmSync(path.join(repoRoot, 'p14dg-staged.txt'), { force: true });
+      if (reg.paradigm.paradigm !== paradigmBefore) {
+        await reg.paradigm.switch();
+        await waitFor(() => reg.paradigm.paradigm === paradigmBefore, 10_000);
+      }
+      await refresh();
+    });
+
+    test('POST-P14dg: changelists, nothing ticked: the message alone; the staged and the changed stay out', async function () {
+      this.timeout(90_000);
+      await toParadigm('changelists');
+      untickAll();
+      const parent = git('rev-parse', 'HEAD~1').trim();
+      await amendWith('P14dg base, reworded');
+      await waitFor(() => subject() === 'P14dg base, reworded', 20_000);
+      assert.strictEqual(git('rev-parse', 'HEAD~1').trim(), parent, 'amended, not a new commit');
+      assert.deepStrictEqual(filesOfHead(), ['p14dg-changed.txt'], 'the commit keeps its files and takes none');
+      const status = git('status', '--porcelain');
+      assert.ok(status.includes('A  p14dg-staged.txt'), `still staged, not committed:\n${status}`);
+      assert.ok(/^ M p14dg-changed\.txt$/mu.test(status), `still changed, not committed:\n${status}`);
+    });
+
+    test('POST-P14dg: the last message again, nothing ticked: nothing is amended', async function () {
+      this.timeout(90_000);
+      await toParadigm('changelists');
+      untickAll();
+      const head = git('rev-parse', 'HEAD').trim();
+      await amendWith(git('log', '-1', '--format=%B').trim());
+      // Long enough for a commit that was coming.
+      await new Promise((r) => setTimeout(r, 2_000));
+      assert.strictEqual(git('rev-parse', 'HEAD').trim(), head, 'no new date and hash for nothing');
+      // An empty box keeps the last message (--no-edit): the same, so nothing either.
+      await amendWith('');
+      await new Promise((r) => setTimeout(r, 2_000));
+      assert.strictEqual(git('rev-parse', 'HEAD').trim(), head);
+    });
+
+    test('POST-P14dg: staging, nothing staged: the message alone, and nothing asked', async function () {
+      this.timeout(90_000);
+      await toParadigm('staging');
+      git('reset', '-q', '--', 'p14dg-staged.txt');
+      await refresh();
+      const parent = git('rev-parse', 'HEAD~1').trim();
+      // Any question declined: the old "Commit all tracked changes?" would leave HEAD as it was.
+      await amendWith('P14dg base, reworded in staging', '0');
+      await waitFor(() => subject() === 'P14dg base, reworded in staging', 20_000);
+      assert.strictEqual(git('rev-parse', 'HEAD~1').trim(), parent);
+      assert.deepStrictEqual(filesOfHead(), ['p14dg-changed.txt']);
+      assert.ok(/^ M p14dg-changed\.txt$/mu.test(git('status', '--porcelain')), 'the tracked change stays out');
+    });
   });
 });

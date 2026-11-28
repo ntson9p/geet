@@ -3009,3 +3009,29 @@ Testing (written, **not run**, by the owner's standing instruction):
 - **Playwright** (`push.spec.ts`, +2 and a `rewritten` mock scenario): the warning, its icon, no reason line, Force Push as ever; no warning for a branch that replaced nothing.
 
 Found on the way, not changed (reported): **an Amend of the message alone does nothing in the changelists mode.** With nothing ticked, the Commit button is enabled with Amend on, as FEATURES says ("amend alone commits without a new message"), but `runCommitFlow` stops at *No checked files to commit.* (seen in step A's first try, and in the log). By the code, the staging mode commits it (all tracked changes, here none).
+
+POST-P14dg ✅ 2026-11-28 (branch `customer-fixes`): **Amend can change the last commit's message alone.** Found while verifying POST-P14df, and fixed at the owner's word ("Yes, please carefully fix the message-only Amend bug too").
+
+**The bug.** With Amend on and nothing ticked, the Commit window's Commit button is enabled (`canCommit`: `state.amend || checkedCount > 0`), and FEATURES said an Amend alone commits. But `runCommitFlow` found no target and, with changelists, stopped at *No checked files to commit.*: nothing amended. With staging and nothing staged it asked *Nothing is staged. Commit all tracked changes?*, which swept every tracked change into the amended commit, or, declined, amended nothing; with nothing changed at all it re-made the commit with the same message.
+
+**What changed** (`commitFlow.ts`, `commitArgs.ts`):
+- **An Amend with nothing to add amends the message alone.** Changelists commit `git commit --amend --only` with no path (`commitChangelist(repo, [], [], …)`), which leaves whatever is staged out, as Reword does; staging commits the index, which is HEAD's, with a plain `--amend`. Neither asks anything. Checked against real git first: `--amend --only` with no path, with or without the trailing `--`, changes the message and keeps a staged file staged and a changed one changed.
+- **An Amend that would change nothing says so instead** (`amendChangesNothing`): the message the box holds is the last commit's, as git keeps one given with `-m` (`cleanedMessage`: no trailing blanks, no blank lines at the ends, runs of blank lines as one), or the box is empty (`--no-edit`), and there is no author override, sign-off or signature. It would only give the commit a new date and hash, and a pushed one a force push for nothing (POST-P14df). *Nothing to amend: the message is the last commit's, and no change is ticked.* (staging: *… and nothing is staged.*) Amend stays on.
+- An Amend with files ticked is as it was; so is Ctrl+K's commit-all question with staging when nothing is staged and Amend is off.
+- **Words:** CHANGELOG, FEATURES (*Commit Actions*).
+
+**Verified in a real VS Code 1.146.0** (`scratchpad/forcepush/drive-amend.mjs`: a bare remote and the project on C:, the last commit pushed, a change to its file and a new file staged beside it), 8 of 8 checks:
+
+| Step | What happened |
+| --- | --- |
+| E | the counter's box unticks both changes (*0 of 2 files*); with Amend on the Commit button is enabled; Commit rewrites the message alone (the same parent, the commit still `login.txt` only); `login.txt` still changed and `staged.txt` still staged; the commit was pushed, so the force push is offered (POST-P14df) |
+| F | the same message again, nothing ticked: *Nothing to amend: …* (in Geet's log of its notices), HEAD as it was |
+| G | staging, nothing staged, a tracked change and a new file: the message alone, no question, both left out |
+
+The first two runs failed on the driver, not the fix: new changes start ticked with changelists (step E amended both files in), and the driver's git helper trimmed the first status line's leading space. Its step F, which did meet the message-only path, passed both times. The control is POST-P14df's own run, whose message-only Amend stopped at *No checked files to commit.*
+
+Gates: typecheck (root, webview, integration) clean; lint of every touched file clean; extension built.
+
+Testing (written, **not run**, by the owner's standing instruction):
+- **Unit:** `amendMessageOnly.test.ts` (new, real git, 3: changelists' argv keeps out the staged and the changed; staging's plain `--amend` with nothing staged; the message git keeps is the one compared). `checks.test.ts` (+1 `buildCommitArgs` for `--amend --only` with no path; +3 for `cleanedMessage` and `amendChangesNothing`).
+- **Integration:** `phase03.test.ts` (*POST-P14dg an Amend of the message alone*, 3: changelists, nothing ticked, the message alone with the staged and the changed left out; the last message again, and an empty box, amend nothing; staging, nothing staged, the message alone with any question declined).

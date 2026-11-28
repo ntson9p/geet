@@ -17,6 +17,7 @@ import { notifyInfo, notifySuccess } from '../ui/notify';
 import { repoLabels } from '../core/util/repoLabels';
 import { UNVERSIONED_ID, type ChangelistService } from './changelists/changelistService';
 import type { CheckPipeline } from './checks/pipeline';
+import { amendChangesNothing } from './commitArgs';
 import { CommitService, describeGpgFailure } from './commitService';
 import type { CommitMessageBox } from './messageBox';
 import type { MessageHistory } from './messageHistory';
@@ -206,6 +207,16 @@ async function headCommitSummary(core: Core, repo: RepoHandle): Promise<{ files:
   };
 }
 
+/** POST-P14dg: the last commit's message, as git keeps it; empty when there is none to read. */
+async function lastMessage(core: Core, repo: RepoHandle): Promise<string> {
+  const res = await core.git.exec(repo.root, ['log', '-1', '--format=%B', 'HEAD'], {
+    structured: true,
+    noOptionalLocks: true,
+    allowNonZeroExit: true,
+  });
+  return res.exitCode === 0 ? res.stdout : '';
+}
+
 export async function runCommitFlow(
   deps: CommitFlowDeps,
   repo: RepoHandle,
@@ -242,6 +253,23 @@ export async function runCommitFlow(
 
   let target = resolveTarget(deps, repo, options.listId);
   let commitAll = false;
+  /**
+   * POST-P14dg: Amend with nothing ticked (with staging, nothing staged): the
+   * last commit's message alone, which the Commit button offers, enabled with
+   * Amend on. Changelists commit `--only` with no path, which leaves out
+   * whatever is staged; staging commits the index, which is HEAD's. It used to
+   * stop at *No checked files to commit.*, and staging asked to commit every
+   * tracked change instead.
+   */
+  const messageOnly = target === undefined && amend;
+  if (messageOnly) {
+    target = {
+      relPaths: [],
+      untrackedRelPaths: [],
+      uris: [],
+      mode: deps.paradigm.paradigm === 'changelists' ? 'changelists' : 'staged',
+    };
+  }
   if (!target) {
     if (deps.paradigm.paradigm === 'changelists') {
       showInfo(vscode.l10n.t('No checked files to commit.'));
@@ -251,7 +279,7 @@ export async function runCommitFlow(
     const trackedDirty = repo.model.snapshot.statusEntries.filter(
       (e) => e.kind !== 'untracked' && e.kind !== 'ignored',
     );
-    if (trackedDirty.length === 0 && !amend) {
+    if (trackedDirty.length === 0) {
       showInfo(vscode.l10n.t('No changes to commit.'));
       return false;
     }
@@ -282,6 +310,15 @@ export async function runCommitFlow(
   const signoff = deps.options?.isSignoffEnabled() ?? false;
   const deferAdvanced = deps.options?.isDeferAdvancedEnabled() ?? false;
   const commitOptions = { amend, sign, signoff, ...(author !== undefined ? { author } : {}) };
+  if (messageOnly && amendChangesNothing(message, await lastMessage(deps.core, repo), commitOptions)) {
+    // A new date and hash for nothing, and for a pushed commit a force push.
+    showInfo(
+      deps.paradigm.paradigm === 'changelists'
+        ? vscode.l10n.t('Nothing to amend: the message is the last commit’s, and no change is ticked.')
+        : vscode.l10n.t('Nothing to amend: the message is the last commit’s, and nothing is staged.'),
+    );
+    return false;
+  }
   /** The commit an Amend replaced (POST-P14df). */
   let replaced: string | undefined;
 
@@ -308,7 +345,10 @@ export async function runCommitFlow(
 
         progress.report({ message: vscode.l10n.t('Running git commit') });
         try {
-          if (target.mode === 'changelists') {
+          if (messageOnly && target.mode === 'changelists') {
+            // POST-P14dg: `--amend --only`, no path: the message alone.
+            replaced = await deps.commitService.commitChangelist(repo, [], [], message, commitOptions);
+          } else if (target.mode === 'changelists') {
             // Built here, after the checks: reformat rewrites files and
             // renumbers every change, so a patch planned earlier would describe
             // lines that have since moved.

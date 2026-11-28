@@ -6,6 +6,17 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Fixed — Amend can change the last commit's message alone
+
+- **With Amend on and nothing ticked, Commit now amends the last commit's message.** The Commit
+  button was enabled, but pressing it only said *No checked files to commit*. Whatever is
+  staged or changed stays out of the amended commit.
+- **With staging, the same goes for nothing staged.** It used to ask to commit every tracked
+  change instead, which a message-only Amend never wants.
+- **The last message again, with nothing else changed, amends nothing** and says so (*Nothing to
+  amend*): the commit would only get a new date and hash, and a pushed one would then need a
+  force push for nothing. A new author, a sign-off or a signature still amends.
+
 ### Fixed — a pushed commit you amended or rebased is offered Force Push, not Merge or Rebase
 
 - **An Amend of a commit already pushed offers the force push**, as a Rebase or a Reword of it
