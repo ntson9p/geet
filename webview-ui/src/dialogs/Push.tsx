@@ -15,7 +15,10 @@
  * Clicking the target branch edits it (F2 does too; Enter applies, Escape
  * cancels); clicking the remote lists the remotes and `Define remote`. With
  * several repositories each row has a checkbox (Space toggles the selected
- * ones) and `Edit all targets` (Alt+F2) edits every target at once.
+ * ones) and `Edit all targets` (Alt+F2) edits every target listed at once.
+ * POST-P14di: with several, only the repositories with something to push are
+ * listed, and those named; `Show all repositories`, left of `Edit all
+ * targets`, lists the rest.
  *
  * The "will run" line is built with the same `buildPushArgs` and
  * `pushRefspec` the host executes — what the dialog shows is what runs.
@@ -35,6 +38,7 @@ import { buildPushArgs, type PushTagsMode } from '../../../src/scm/dialogs/pushA
 import {
   forcePushConfirmation,
   isBranchProtected,
+  listedAtFirst,
   pushRefspec,
   setsUpstream,
   shortHash,
@@ -86,6 +90,7 @@ import {
   repoStateOf,
   selectedCommits,
   toggledByKeyboard,
+  visibleRepos,
   type PushRow,
   type RepoState,
 } from './pushTree';
@@ -98,7 +103,7 @@ const PROTECTED_SETTING_HINT = 'Configure protected branches in the setting geet
 const DONT_SHOW_HINT =
   'From now on, Push pushes straight away what this dialog would push. ' +
   'The dialog still opens when a push needs it: a repository with no remote or no commits, ' +
-  'a commit on no branch, or no repository chosen. ' +
+  'a commit on no branch, or a branch that replaced commits it had pushed. ' +
   'Turn it back on with the setting geet.push.showDialog.';
 
 /** `Set upstream` counts only while it is shown: the target is not the upstream already. */
@@ -156,6 +161,10 @@ export function Push() {
   const [tagsMode, setTagsMode] = useState<'all' | 'follow'>('all');
   const [runHooks, setRunHooks] = useState(true);
   const [dontShowAgain, setDontShowAgain] = useState(false);
+  /** POST-P14di: `Show all repositories`, unticked as the dialog opens. */
+  const [showAll, setShowAll] = useState(false);
+  /** POST-P14di: the repositories listed when the dialog opened (`listedAtFirst`). */
+  const [listedFirst, setListedFirst] = useState<ReadonlySet<string>>(() => new Set());
 
   const [ui, setUi] = useState<PushDialogUiDto>(DEFAULT_UI);
   const [changeSets, setChangeSets] = useState<readonly RepoChanges[]>([]);
@@ -177,6 +186,8 @@ export function Push() {
     const states = p.repos.map(repoStateOf);
     setParams(p);
     setRepos(states);
+    setShowAll(p.showAll === true);
+    setListedFirst(new Set(p.repos.filter(listedAtFirst).map((r) => r.root)));
     // IntelliJ opens the checked repositories and leaves the others closed.
     setExpanded(new Set(states.filter((s) => s.checked).map((s) => s.dto.root)));
     const first = initialSelection(states, p.highlight);
@@ -189,7 +200,16 @@ export function Push() {
   }, [init]);
 
   const single = params?.single ?? true;
-  const rows = useMemo(() => buildRows(repos, expanded, single), [expanded, repos, single]);
+  const visible = useMemo(
+    () => visibleRepos(repos, { single, showAll, listedFirst }),
+    [listedFirst, repos, showAll, single],
+  );
+  /** How many `Show all repositories` would add: up to date, empty, or with no remote. */
+  const hiddenCount = useMemo(
+    () => repos.length - visibleRepos(repos, { single, showAll: false, listedFirst }).length,
+    [listedFirst, repos, single],
+  );
+  const rows = useMemo(() => buildRows(visible, expanded, single), [expanded, single, visible]);
   const keys = useMemo(() => rows.map((r) => r.key), [rows]);
   const order = useMemo(() => rowOrder(keys), [keys]);
   const selectedSet = useMemo(() => new Set(selection.shas), [selection]);
@@ -342,12 +362,16 @@ export function Push() {
     [byRoot, editable],
   );
 
-  /** `Edit all targets`: the selected repository when it can be edited, else the first that can. */
+  /**
+   * `Edit all targets`: the selected repository when it can be edited, else the
+   * first that can — of those listed: one behind `Show all repositories` is not
+   * retargeted, nor ticked by it, unseen (POST-P14di).
+   */
   const startSync = useCallback(() => {
     const leadRoot = lead !== undefined ? rows.find((r) => r.key === lead)?.root : undefined;
-    const first = editable(byRoot.get(leadRoot ?? '')) ? leadRoot : repos.find((r) => editable(r))?.dto.root;
+    const first = editable(byRoot.get(leadRoot ?? '')) ? leadRoot : visible.find((r) => editable(r))?.dto.root;
     if (first !== undefined) startEdit(first, true);
-  }, [byRoot, editable, lead, repos, rows, startEdit]);
+  }, [byRoot, editable, lead, rows, startEdit, visible]);
 
   /** `refocus`: back to the tree after Enter or Escape; not when the user clicked elsewhere. */
   const endEdit = useCallback((refocus = true) => {
@@ -365,7 +389,7 @@ export function Push() {
       setEditProblem(`Invalid destination branch name: ${name}`);
       return false;
     }
-    const roots = editing.sync ? repos.filter((r) => editable(r)).map((r) => r.dto.root) : [editing.root];
+    const roots = editing.sync ? visible.filter((r) => editable(r)).map((r) => r.dto.root) : [editing.root];
     for (const root of roots) {
       const repo = byRoot.get(root);
       if (!repo?.target) continue;
@@ -380,7 +404,7 @@ export function Push() {
     }
     endEdit(refocus);
     return true;
-  }, [byRoot, editRemote, editText, editUpstream, editable, editing, endEdit, patchRepo, repos, retarget]);
+  }, [byRoot, editRemote, editText, editUpstream, editable, editing, endEdit, patchRepo, retarget, visible]);
 
   /** Focus moved on: the edit is applied if it can be, else dropped — IntelliJ's interrupted edit. */
   const leaveEdit = useCallback(() => {
@@ -754,9 +778,32 @@ export function Push() {
       </div>
       {!single ? (
         <div className="gt-push-edit-all">
+          {hiddenCount > 0 || showAll ? (
+            <label
+              className="gt-checkbox gt-push-show-all"
+              title={
+                hiddenCount === 1
+                  ? 'Also list the 1 repository with nothing to push'
+                  : `Also list the ${hiddenCount} repositories with nothing to push`
+              }
+            >
+              <input
+                type="checkbox"
+                data-testid="push-show-all"
+                checked={showAll}
+                onChange={(e) => setShowAll(e.currentTarget.checked)}
+              />
+              <span className="gt-checkbox-body">
+                Show all repositories{' '}
+                <span className="gt-muted" data-testid="push-hidden-count">
+                  ({hiddenCount} more)
+                </span>
+              </span>
+            </label>
+          ) : null}
           <button
             type="button"
-            className="gt-push-link"
+            className="gt-push-link gt-push-edit-all-link"
             data-testid="push-edit-all"
             disabled={editing !== undefined}
             onClick={startSync}

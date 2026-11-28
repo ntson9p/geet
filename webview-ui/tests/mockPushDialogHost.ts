@@ -9,9 +9,10 @@
  * one, picks the dialog: `single` (default), `multi` (two repositories),
  * `noRemote`, `protected` (the target is `main`), `hooks` (a pre-push hook
  * exists), `many` (45 commits), `needed` (POST-P14cn: `geet.push.showDialog`
- * is off, and a Push of two repositories with neither named opened it),
+ * is off, and a Push opened it, its repository's commits not listed),
  * `rewritten` (POST-P14df: the branch replaced a commit it had pushed, and the
- * dialog warns of it).
+ * dialog warns of it), `project` (POST-P14di: three repositories, one with
+ * nothing to push).
  *
  * `pushDialog/retarget` recomputes host-side in the real thing; here it
  * returns a commit list that visibly differs for a new branch, which proves
@@ -80,8 +81,45 @@ export const mockPushDialogHostScript = `
         checked: false,
       },
     ];
-    // Nothing said which repository to push, so neither is ticked.
-    if (scenario === 'needed') repos = repos.map((r) => ({ ...r, checked: false }));
+    // demo-git's commits could not be listed, so it opens unticked, and the
+    // dialog opened to say so; lib-utils was not named.
+    if (scenario === 'needed') {
+      repos = repos.map((r) => ({ ...r, checked: false }));
+      repos[0] = { ...repos[0], commits: [], loadError: 'bad revision' };
+    }
+  } else if (scenario === 'project') {
+    // POST-P14di: the project's Push. demo-git has commits, docs-site a
+    // branch the remote does not have yet: both ticked. lib-utils is up to
+    // date, and waits behind Show all repositories.
+    repos = [
+      demo,
+      {
+        root: 'D:/repos/docs-site',
+        label: 'docs-site',
+        source: branchSource('draft'),
+        remotes: ['origin'],
+        target: { remote: 'origin', branch: 'draft', isNew: true, type: 'tracking' },
+        defaultTarget: { remote: 'origin', branch: 'draft', isNew: true, type: 'tracking' },
+        sourceTracks: false,
+        commits: [],
+        remoteBranches: [{ remote: 'origin', branch: 'main' }],
+        recentTargets: [],
+        checked: true,
+      },
+      {
+        root: 'D:/repos/lib-utils',
+        label: 'lib-utils',
+        source: branchSource('main'),
+        remotes: ['origin'],
+        target: tracking('origin', 'main'),
+        defaultTarget: tracking('origin', 'main'),
+        sourceTracks: true,
+        commits: [],
+        remoteBranches: [{ remote: 'origin', branch: 'main' }],
+        recentTargets: [],
+        checked: false,
+      },
+    ];
   } else if (scenario === 'noRemote') {
     repos = [{ ...demo, remotes: [], target: undefined, defaultTarget: undefined, sourceTracks: false, commits: [], remoteBranches: [], recentTargets: [] }];
     delete repos[0].target;
@@ -111,8 +149,9 @@ export const mockPushDialogHostScript = `
     colors: {},
     dontShowAgain: scenario === 'needed',
     ...(scenario === 'needed'
-      ? { openedBecause: 'Shown because nothing said which repository to push: tick the ones to push.' }
+      ? { openedBecause: 'Shown because the commits demo-git would push could not be listed.' }
       : {}),
+    ...(scenario === 'project' ? { highlight: 'D:/repos/demo-git' } : {}),
     ...(scenario === 'rewritten'
       ? {
           notice:

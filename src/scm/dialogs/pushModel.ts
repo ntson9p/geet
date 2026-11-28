@@ -387,15 +387,44 @@ export function pushDialogTitle(labels: readonly string[]): string {
 
 /**
  * `PushController.processRepositories`: which repositories start checked. In
- * a one-repository dialog, that one; otherwise the ones the caller named — or,
- * when it named none, the repository the user is in.
+ * a one-repository dialog, that one; otherwise the ones the caller named.
+ * POST-P14di: when it named none (the project's Push…), every repository with
+ * something to push, as IntelliJ's advanced setting *push all repositories
+ * with commits* (`vcs.push.all.with.commits`) has it. Before, it was the
+ * repository of the editor in front, and none without an editor.
  */
 export function initiallyChecked(
   root: string,
-  dialog: { single: boolean; preselected: ReadonlySet<string>; current?: string },
+  dialog: { single: boolean; preselected: ReadonlySet<string>; somethingToPush: boolean },
 ): boolean {
   if (dialog.single || dialog.preselected.has(root)) return true;
-  return dialog.preselected.size === 0 && dialog.current === root;
+  return dialog.preselected.size === 0 && dialog.somethingToPush;
+}
+
+/** What `hasSomethingToPush` and `listedAtFirst` read of a row. */
+export type PushRowContent = Pick<PushRepoDto, 'source' | 'target' | 'commits' | 'error'>;
+
+/**
+ * POST-P14di: IntelliJ's `PushController.hasCommitsToPush`: commits the push
+ * would send, or a branch the remote does not have yet (`New`), which the push
+ * publishes. A push-spec ref such as Gerrit's `refs/for/master` is new every
+ * time, so it counts only with commits; so does a commit on no branch, whose
+ * `detached` target is a made-up name.
+ */
+export function hasSomethingToPush(row: PushRowContent): boolean {
+  if (row.error !== undefined || row.target === undefined) return false;
+  if (row.commits.length > 0) return true;
+  return row.source.kind === 'branch' && row.target.isNew && row.target.special !== true;
+}
+
+/**
+ * POST-P14di: the rows the Push dialog lists until `Show all repositories` is
+ * ticked: each with something to push, each the caller named (it opens ticked),
+ * and each whose commits could not be listed, which may have some. A
+ * repository up to date, empty, or with no remote waits behind the checkbox.
+ */
+export function listedAtFirst(row: PushRowContent & Pick<PushRepoDto, 'checked' | 'loadError'>): boolean {
+  return row.checked || row.loadError !== undefined || hasSomethingToPush(row);
 }
 
 // ---- a Push without the dialog (POST-P14cn) ------------------------------------------
@@ -407,8 +436,6 @@ export function initiallyChecked(
  * cannot push (`GitPushAfterCommitDialog.shouldShow`: `!canPush`).
  */
 export type PushDialogNeed =
-  /** Several repositories, and nothing says which to push: none named, no editor's. */
-  | { readonly kind: 'nothingChosen' }
   /** No commit yet, so nothing a push could send. */
   | { readonly kind: 'emptyRepository'; readonly repo: string }
   /** No remote: the dialog's `Define remote`. */
@@ -439,7 +466,12 @@ export type PushRowFacts = Pick<PushRepoDto, 'root' | 'label' | 'source' | 'targ
 
 export type PushWithoutDialog =
   | { readonly kind: 'push'; readonly result: PushDialogResultDto }
-  | { readonly kind: 'dialog'; readonly need: PushDialogNeed };
+  | { readonly kind: 'dialog'; readonly need: PushDialogNeed }
+  /**
+   * POST-P14di: the project's Push, and no repository has anything to push.
+   * Named repositories always open ticked, so only the project's can come to this.
+   */
+  | { readonly kind: 'nothing' };
 
 /**
  * A Push without the dialog: what the dialog would post had Push been pressed
@@ -455,7 +487,7 @@ export type PushWithoutDialog =
  * pushed as it stands says why the dialog opens instead.
  */
 export function pushWithoutDialog(asked: readonly PushRowFacts[], tags: PushTagsMode): PushWithoutDialog {
-  if (asked.length === 0) return { kind: 'dialog', need: { kind: 'nothingChosen' } };
+  if (asked.length === 0) return { kind: 'nothing' };
   const repos: PushDialogResultDto['repos'] = [];
   for (const row of asked) {
     if (row.error !== undefined) return { kind: 'dialog', need: { kind: 'emptyRepository', repo: row.label } };

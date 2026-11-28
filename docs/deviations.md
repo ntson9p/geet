@@ -64,6 +64,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D47](#d47--date-format-is-in-the-logs-eye-menu) | The log's date format is chosen in its eye menu, not in a settings page; off Windows the "system" format is VS Code's display language's | Deliberate (owner's request); the second, a platform limit |
 | [D48](#d48--generate-commit-message-uses-a-model-vs-code-has) | Generate Commit Message is written by a language model VS Code has, chosen in Geet; its button is in the message box's corner and its prompt in a setting | Platform (an extension brings no model); the rest deliberate |
 | [D49](#d49--every-push-can-go-without-the-push-dialog) | Every Push can push straight away, without the Push dialog (`Don't show this dialog again`, `geet.push.showDialog`), not Commit and Push alone; the dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
+| [D50](#d50--the-push-dialog-lists-only-what-has-something-to-push) | The Push dialog lists only the repositories with something to push, and those named; *Show all repositories* lists the rest. The project's Push checks every repository with something to push | Deliberate (owner's request) |
 
 ---
 
@@ -1434,7 +1435,7 @@ source lacks (`shouldShow`; the remote is asked first, `GitPushDivergenceDetecto
 | --- | --- | --- |
 | Push… always opens the dialog | Every Push dialog has `Don't show this dialog again` (`geet.push.showDialog`). Ticked, Push…, a branch's Push…, Push All up to Here… and Commit and Push all push straight away, what the dialog would have pushed | The owner's request: some users do not want the list of commits every time, and want to push or publish at once |
 | Unticked after Commit and Push, the dialog still opens for a protected branch | Nothing singles out a protected branch | Asked for: push at once. A protected branch already refuses Force Push, the one push that rewrites it |
-| Opens anyway when the push is not possible | Opens anyway and says why at its top (*Shown because …*): a repository with no remote or no commits, a commit on no branch (its target would be a made-up `detached`), several repositories and nothing to say which | Each is settled in the dialog: Define remote, the target, the ticks |
+| Opens anyway when the push is not possible | Opens anyway and says why at its top (*Shown because …*): a repository with no remote or no commits, a commit on no branch (its target would be a made-up `detached`), commits that could not be listed. Several repositories and nothing named no longer opens it: the project's Push pushes each with something to push (D50) | Each is settled in the dialog: Define remote, the target, the ticks |
 | Opens anyway when the target has diverged on the remote | Opens anyway, saying why, when the branch replaced commits it had pushed (POST-P14df), told from the remote branch as last fetched; for new commits on the remote, pushes, and a rejected push asks Merge or Rebase and pushes again (POST-P14af) | A rewrite needs Force Push, which is in the dialog; the Merge or Rebase question would answer it wrongly. New commits on the remote are what that question settles. No remote is asked before the push |
 
 The box shows ticked in a dialog that opened anyway, and unticking it there (then Push) brings the
@@ -1456,3 +1457,27 @@ or publish at once, perhaps by ticking a checkbox (POST-P14cn).
 
 **Revisitable:** yes. IntelliJ's protected-only variant would be a third value of
 `geet.push.showDialog`; the rule is `pushWithoutDialog` in `src/scm/dialogs/pushModel.ts`.
+
+## D50 · The Push dialog lists only what has something to push
+
+**IntelliJ:** the Push dialog (`VcsPushDialog`) lists every repository of the project. It checks
+the ones the action named, else the repository of the editor in front
+(`PushController.processRepositories`). The advanced setting *push all repositories with commits*
+(`vcs.push.all.with.commits`, off by default) checks instead every repository with something to
+push: commits, or a new branch (`hasCommitsToPush`).
+**Geet:**
+
+| IntelliJ | Geet | Why |
+| --- | --- | --- |
+| Every repository listed | Listed: each with something to push (IntelliJ's `hasCommitsToPush`), each named, and each whose commits could not be listed. **Show all repositories** (`(31 more)`), left of `Edit all targets`, unticked as it opens, lists the rest | The owner's project has thirty-five repositories: the three with commits were lost among the thirty-two without |
+| Checked with none named: the editor's repository | Checked with none named (the project's Push): every repository with something to push, the advanced setting's rule | With the list cut to those, a Push with none of them checked is a dozen clicks; each checked one opens with its commits shown, so nothing goes unseen |
+| Opens with nothing to push | Says *Nothing to push: no repository has commits to push or a branch to publish.*; its `Show All Repositories` opens the dialog with every repository listed | An empty dialog to close; the button keeps tags and another target in reach |
+
+A repository ticked while all were listed stays when the box is unticked; one unticked stays in
+view, and `Edit all targets` edits only those listed. A Push without the dialog (D49) pushes what
+the dialog ticks, so the project's Push without it pushes every repository with something to push.
+
+Why: the owner's request (POST-P14di), with "Show all repositories" unticked by default, and, asked,
+"every one listed" checked.
+
+**Revisitable:** yes. `listedAtFirst` and `initiallyChecked` in `src/scm/dialogs/pushModel.ts`.

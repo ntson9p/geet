@@ -5,8 +5,10 @@ import {
   defaultPushTarget,
   defaultRemote,
   forcePushConfirmation,
+  hasSomethingToPush,
   initiallyChecked,
   isBranchProtected,
+  listedAtFirst,
   outgoingRange,
   pushDialogTitle,
   pushRefspec,
@@ -22,6 +24,7 @@ import {
   typedTarget,
   uniqueDetachedName,
   upstreamCheckboxBase,
+  type PushRowContent,
   type PushRowFacts,
   type PushTargetSpec,
   type RecentPushTarget,
@@ -320,13 +323,65 @@ describe('the dialog', () => {
     expect(pushDialogTitle(['a', 'b'])).toBe('Push Commits');
   });
 
-  it('checks the only repository, the ones asked for, else the one the user is in', () => {
+  it('checks the only repository, the ones asked for, else every one with something to push (POST-P14di)', () => {
     const asked = new Set(['/a']);
-    expect(initiallyChecked('/x', { single: true, preselected: new Set() })).toBe(true);
-    expect(initiallyChecked('/a', { single: false, preselected: asked })).toBe(true);
-    expect(initiallyChecked('/b', { single: false, preselected: asked, current: '/b' })).toBe(false);
-    expect(initiallyChecked('/b', { single: false, preselected: new Set(), current: '/b' })).toBe(true);
-    expect(initiallyChecked('/c', { single: false, preselected: new Set(), current: '/b' })).toBe(false);
+    const none = new Set<string>();
+    // The only one, and one asked for, whatever they have to push.
+    expect(initiallyChecked('/x', { single: true, preselected: none, somethingToPush: false })).toBe(true);
+    expect(initiallyChecked('/a', { single: false, preselected: asked, somethingToPush: false })).toBe(true);
+    // Others asked for: not another one, however much it has to push.
+    expect(initiallyChecked('/b', { single: false, preselected: asked, somethingToPush: true })).toBe(false);
+    // None asked for (the project's Push): each with something to push, and no other.
+    expect(initiallyChecked('/b', { single: false, preselected: none, somethingToPush: true })).toBe(true);
+    expect(initiallyChecked('/c', { single: false, preselected: none, somethingToPush: false })).toBe(false);
+  });
+});
+
+/**
+ * POST-P14di: the owner's project had thirty-five repositories, and the Push
+ * dialog listed every one, none ticked. Now it lists those with something to
+ * push — IntelliJ's own `hasCommitsToPush` — and those named; `Show all
+ * repositories` lists the rest.
+ */
+describe('what the Push dialog lists', () => {
+  const tracking: PushTargetSpec = { remote: 'origin', branch: 'main', isNew: false, type: 'tracking' };
+  const fresh: PushTargetSpec = { remote: 'origin', branch: 'feature/x', isNew: true, type: 'tracking' };
+  const commit = { sha: SHA, subject: 's', body: 's', authorName: 'A', authorEmail: 'a@x', authorTime: 1 };
+  const content = (over: Partial<PushRowContent> = {}): PushRowContent => ({
+    source: branchSource('main'),
+    target: tracking,
+    commits: [],
+    ...over,
+  });
+
+  it('has something to push: commits, or a branch the remote does not have yet', () => {
+    expect(hasSomethingToPush(content())).toBe(false);
+    expect(hasSomethingToPush(content({ commits: [commit] }))).toBe(true);
+    // Not yet published: `New`, with or without commits of its own.
+    expect(hasSomethingToPush(content({ source: branchSource('feature/x'), target: fresh }))).toBe(true);
+  });
+
+  it('has nothing to push with no remote, no commit yet, or a new name that is not a branch', () => {
+    const { target: _none, ...noRemote } = content({ commits: [commit] });
+    expect(hasSomethingToPush(noRemote)).toBe(false);
+    expect(hasSomethingToPush(content({ commits: [commit], error: 'Empty repository' }))).toBe(false);
+    // Gerrit's `refs/for/master` is new every time: only commits count.
+    const special: PushTargetSpec = { remote: 'origin', branch: 'refs/for/master', isNew: true, special: true, type: 'pushSpec' };
+    expect(hasSomethingToPush(content({ target: special }))).toBe(false);
+    expect(hasSomethingToPush(content({ target: special, commits: [commit] }))).toBe(true);
+    // A commit on no branch: its `detached` target is a made-up name.
+    const detached = { remote: 'origin', branch: 'detached', isNew: true, type: 'tracking' } as const;
+    expect(hasSomethingToPush(content({ source: revisionSource(SHA), target: detached }))).toBe(false);
+    expect(hasSomethingToPush(content({ source: revisionSource(SHA), target: detached, commits: [commit] }))).toBe(true);
+  });
+
+  it('lists at first what has something to push, what was named, and what could not be listed', () => {
+    expect(listedAtFirst({ ...content(), checked: false })).toBe(false);
+    expect(listedAtFirst({ ...content({ commits: [commit] }), checked: false })).toBe(true);
+    // Named: ticked, so listed, up to date or not.
+    expect(listedAtFirst({ ...content(), checked: true })).toBe(true);
+    // Its commits could not be listed: it may have some.
+    expect(listedAtFirst({ ...content(), checked: false, loadError: 'bad revision' })).toBe(true);
   });
 });
 
@@ -412,8 +467,10 @@ describe('a Push without the dialog', () => {
     ]);
   });
 
-  it('opens the dialog when nothing says which repository to push', () => {
-    expect(pushWithoutDialog([], 'none')).toEqual({ kind: 'dialog', need: { kind: 'nothingChosen' } });
+  it('says there is nothing to push when no repository is ticked: the project’s Push, nothing anywhere (POST-P14di)', () => {
+    // Before, the dialog opened to be told which; now the project's Push ticks
+    // every repository with something to push, so none ticked is none to push.
+    expect(pushWithoutDialog([], 'none')).toEqual({ kind: 'nothing' });
   });
 
   it('opens the dialog for an empty repository, one with no remote, and a commit on no branch', () => {

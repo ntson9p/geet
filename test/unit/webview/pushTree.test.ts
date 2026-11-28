@@ -13,6 +13,7 @@ import {
   repoStateOf,
   selectedCommits,
   toggledByKeyboard,
+  visibleRepos,
   type RepoState,
 } from '../../../webview-ui/src/dialogs/pushTree';
 
@@ -192,6 +193,37 @@ describe('Space on the tree', () => {
     const repos = [state(repo('/a'), { checked: false }), state(noRemote)];
     const rows = buildRows(repos, new Set(), false);
     expect([...toggledByKeyboard(rows, new Set([repoKey('/a'), repoKey('/b')]), repos)]).toEqual([['/a', true]]);
+  });
+});
+
+/**
+ * POST-P14di: with several repositories, those listed when the dialog opened
+ * (something to push, named, or commits not listed) and any ticked since, until
+ * `Show all repositories` is ticked.
+ */
+describe('visibleRepos', () => {
+  const upToDate = (root: string, over: Partial<PushRepoDto> = {}): PushRepoDto =>
+    repo(root, { commits: [], checked: false, ...over });
+
+  it('lists only those listed at first, until Show all repositories is ticked', () => {
+    const repos = [state(repo('/a')), state(upToDate('/b')), state(upToDate('/c'))];
+    const listedFirst = new Set(['/a']);
+    const roots = (showAll: boolean): string[] =>
+      visibleRepos(repos, { single: false, showAll, listedFirst }).map((r) => r.dto.root);
+    expect(roots(false)).toEqual(['/a']);
+    expect(roots(true)).toEqual(['/a', '/b', '/c']);
+  });
+
+  it('keeps one ticked while every repository was listed, and keeps one unticked in view', () => {
+    // `/b` ticked after Show all; `/a` unticked: neither leaves the list.
+    const repos = [state(repo('/a'), { checked: false }), state(upToDate('/b'), { checked: true }), state(upToDate('/c'))];
+    const shown = visibleRepos(repos, { single: false, showAll: false, listedFirst: new Set(['/a']) });
+    expect(shown.map((r) => r.dto.root)).toEqual(['/a', '/b']);
+  });
+
+  it('lists the only repository, whatever it has to push', () => {
+    const repos = [state(upToDate('/a'))];
+    expect(visibleRepos(repos, { single: true, showAll: false, listedFirst: new Set() })).toHaveLength(1);
   });
 });
 

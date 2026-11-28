@@ -32,6 +32,7 @@ import {
   planPushWithoutDialog,
   pushDialogHandlers,
   pushDialogNeedText,
+  sayNothingToPush,
   setPushDialogOn,
   setShowPushDialogForCommitAndPush,
   showPushDialog,
@@ -132,7 +133,7 @@ import { showInfo } from '../../ui/notices';
 
 export interface Phase13Registry {
   /** Test seam: the params the dialog would open with. */
-  buildPushParams: (request: PushDialogRequest) => ReturnType<typeof buildPushParams>;
+  buildPushParams: (request: PushDialogRequest, showAll?: boolean) => ReturnType<typeof buildPushParams>;
   /** Test seam: the accept half, driven with the payload the webview posts. */
   applyPushResult: (result: Parameters<typeof applyPushResult>[1]) => Promise<string[]>;
   /** Test seam: the request handlers the dialog registers, verbatim. */
@@ -164,6 +165,11 @@ export interface Phase13Registry {
   setPushDialogOn: typeof setPushDialogOn;
   /** POST-P14cn: what a Push without the dialog would do for `request`, without doing it. */
   planPushWithoutDialog: (request: PushDialogRequest) => ReturnType<typeof planPushWithoutDialog>;
+  /**
+   * POST-P14di: the dialog for `request` — with `GEET_TEST_PUSH_DIALOG=cancel`,
+   * recorded and closed — or *Nothing to push*; `showAll` lists every repository.
+   */
+  showPushDialog: (request: PushDialogRequest, showAll?: boolean) => Promise<boolean>;
   /** P13-T2 test seams. POST-P14ab: the question is a native modal now. */
   buildUpdatePrompt: (repo: RepoHandle) => Promise<UpdatePrompt | undefined>;
   /** POST-P14ae: the question and the run for a whole project. */
@@ -354,6 +360,11 @@ export function registerPhase13Dialogs(
       const plan = await planPushWithoutDialog(pushDeps, request);
       if (plan === undefined) {
         showInfo(vscode.l10n.t('There is no repository to push.'));
+        return false;
+      }
+      if (plan.kind === 'nothing') {
+        // POST-P14di: the project's Push, and nothing anywhere to push.
+        sayNothingToPush(pushDeps, request);
         return false;
       }
       if (plan.kind === 'dialog') return await dialog(pushDialogNeedText(plan.need));
@@ -697,7 +708,7 @@ export function registerPhase13Dialogs(
   });
 
   const registry: Phase13Registry = {
-    buildPushParams: (request) => buildPushParams(pushDeps, request),
+    buildPushParams: (request, showAll) => buildPushParams(pushDeps, request, new Map(), undefined, showAll),
     applyPushResult: (result) => applyPushResult(pushDeps, result),
     pushHandlers: () => pushDialogHandlers(pushDeps),
     lastPushRejectedPrompt,
@@ -711,6 +722,7 @@ export function registerPhase13Dialogs(
     setShowPushDialogForCommitAndPush,
     setPushDialogOn,
     planPushWithoutDialog: (request) => planPushWithoutDialog(pushDeps, request),
+    showPushDialog: (request, showAll) => showPushDialog(pushDeps, request, undefined, showAll),
     // The question as it would read against what was fetched last: the real
     // one is only ever built after a fetch. One repository's own, so titled by
     // it, as `showUpdateDialog` titles it (POST-P14bx).

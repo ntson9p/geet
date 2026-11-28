@@ -6,6 +6,24 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — the Push dialog lists only what has something to push
+
+- **The project's Push lists the repositories with something to push**: commits, or a branch
+  not yet on the remote, marked `New`. It listed every repository, so in a project of thirty
+  the few with commits were hard to find. Those you named (a Repositories row, the
+  repositories picked) are listed too.
+- **And ticks them all.** With nothing named (`Ctrl+Shift+K`, the Repositories panel's `⋯`
+  with nothing picked) it ticked only the repository of the editor in front, and none without
+  an editor. Each ticked one opens with its commits shown.
+- **Show all repositories**, left of *Edit all targets*, lists the rest: up to date, empty, or
+  with no remote.
+- **Nothing to push anywhere** is said in a notification, *Nothing to push: no repository has
+  commits to push or a branch to publish.*, instead of an empty dialog; its *Show All
+  Repositories* opens the dialog with every repository listed.
+- With `Don't show this dialog again` on, the project's Push pushes every repository with
+  something to push: what the dialog would tick. It pushed the editor's repository, or opened
+  the dialog when there was none.
+
 ### Changed — Update Project asks Merge or Rebase only when the answer matters
 
 - **No question when nothing of your own would be merged or rebased.** Merge and Rebase differ

@@ -251,7 +251,8 @@ three questions, top to bottom.
 
       Commit commits what is ticked in those repositories, with the message typed in the
       Commit window, one commit each; the Amend box applies only when its repository is among
-      them. Push opens the Push dialog with every repository listed and those ticked. They used
+      them. Push opens the Push dialog with those ticked, listed with every other repository
+      that has something to push (POST-P14di). They used
       to act on the project with two of four picked, and on the one picked under the project's
       words. They were the Branches panel's `⋯`'s until POST-P14cq: they act on the
       repositories, here beside the highlighted rows they mean, and the Branches panel keeps
@@ -1342,8 +1343,9 @@ IntelliJ drives its Git operations through **option-bearing dialogs**; before P1
     nothing is published (a new branch of its name, tracked from then on). A rejected push still
     asks Merge or Rebase, and the report is the same. The dialog still opens when a push cannot
     go ahead without it, with *Shown because …* at its top: a repository with no remote or no
-    commits, a commit on no branch, several repositories and nothing to say which, and
-    (POST-P14df) a branch that replaced commits it had pushed, which only Force Push settles.
+    commits, a commit on no branch, commits that could not be listed, and (POST-P14df) a
+    branch that replaced commits it had pushed, which only Force Push settles. The project's
+    Push pushes every repository with something to push (POST-P14di), what the dialog ticks.
     There the box is ticked; untick it and push to have the dialog back. It is kept on Push and
     Force Push, never on Cancel.
   - **A branch that replaced commits it had pushed** (an Amend, a Rebase, a Reword, an Undo
@@ -1361,10 +1363,19 @@ IntelliJ drives its Git operations through **option-bearing dialogs**; before P1
     (Gerrit's `HEAD:refs/for/master` included), else the branch's upstream, else a branch of
     its own name on `origin` (or the first remote). The commits are `<remote>/<branch>..<source>`,
     or for a new branch whatever that remote has nowhere.
-  - **Several repositories:** every repository is listed, each with a checkbox. The one asked
-    for is checked (a Repositories row, the repositories Commit and Push committed), or else
-    the one you are in. Checked rows are open and the others closed and faded. `Space`
+  - **Several repositories:** each with a checkbox. Those asked for are checked (a Repositories
+    row, the repositories Commit and Push committed). The project's Push (`Ctrl+Shift+K`, the
+    `⋯` with nothing picked) checks **every repository with something to push**: commits, or a
+    branch the remote does not have yet (`New`), IntelliJ's own test (POST-P14di; it checked
+    the one you were in). Checked rows are open and the others closed and faded. `Space`
     toggles the selected rows; the title is *Push Commits* rather than *Push Commits to X*.
+  - **Only what has something to push is listed** (POST-P14di), and those asked for. **Show
+    all repositories** (`(31 more)`), left of `Edit all targets`, lists the rest: up to date,
+    empty, or with no remote. It opens unticked. A repository ticked while all were listed
+    stays when the box is unticked again, and one unticked stays in view; `Edit all targets`
+    edits those listed. With nothing anywhere to push the dialog does not open: *Nothing to
+    push: no repository has commits to push or a branch to publish.*, whose **Show All
+    Repositories** opens it with every repository listed (to push tags, or to another branch).
   - **Changing the target:** click the branch (or `F2`) to type another. The field suggests
     the branches you recently pushed this one to (`recently pushed`), then every remote
     branch, `origin`'s first. Spaces become `_` and characters git refuses vanish as you

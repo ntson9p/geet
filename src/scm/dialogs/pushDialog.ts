@@ -60,8 +60,10 @@ import {
   defaultPushTarget,
   DEFAULT_PROTECTED_BRANCHES,
   forceTargetKey,
+  hasSomethingToPush,
   initiallyChecked,
   isBranchProtected,
+  listedAtFirst,
   MAX_OUTGOING_COMMITS,
   outgoingRange,
   pushDialogTitle,
@@ -298,12 +300,16 @@ function remoteBranchList(ctx: TargetContext): Array<{ remote: string; branch: s
   return out;
 }
 
+/**
+ * One repository's row. `ticked` says whether it opens ticked, from whether it
+ * has something to push (POST-P14di: the project's Push ticks those).
+ */
 async function buildRepoRow(
   deps: PushDialogDeps,
   repo: RepoHandle,
   source: PushSource,
   label: string,
-  checked: boolean,
+  ticked: (somethingToPush: boolean) => boolean,
   single: boolean,
 ): Promise<PushRepoDto> {
   const ctx = await targetContext(deps.core, repo, source);
@@ -335,6 +341,14 @@ async function buildRepoRow(
           (r) => r.sourceBranch === source.branch,
         )
       : [];
+  const checked = ticked(
+    hasSomethingToPush({
+      source,
+      ...(target !== undefined ? { target } : {}),
+      commits: loaded.commits,
+      ...(fresh ? { error: 'Empty repository' } : {}),
+    }),
+  );
   return {
     root: repo.root,
     label,
@@ -365,7 +379,9 @@ export type PushSources = Map<string, PushSource>;
 interface DialogRows {
   readonly rows: ReadonlyArray<{ readonly repo: RepoHandle; readonly source: PushSource }>;
   readonly single: boolean;
-  readonly ticked: (repo: RepoHandle) => boolean;
+  /** Ticked whatever it has to push: the only row, or one the caller named. */
+  readonly named: (repo: RepoHandle) => boolean;
+  readonly ticked: (repo: RepoHandle) => (somethingToPush: boolean) => boolean;
 }
 
 function dialogRows(request: PushDialogRequest): DialogRows {
@@ -379,16 +395,12 @@ function dialogRows(request: PushDialogRequest): DialogRows {
   });
   const single = rows.length === 1;
   const preselected = new Set(request.preselected.map((r) => r.root));
-  const current = request.current?.root;
   return {
     rows,
     single,
-    ticked: (repo) =>
-      initiallyChecked(repo.root, {
-        single,
-        preselected,
-        ...(current !== undefined ? { current } : {}),
-      }),
+    named: (repo) => single || preselected.has(repo.root),
+    ticked: (repo) => (somethingToPush) =>
+      initiallyChecked(repo.root, { single, preselected, somethingToPush }),
   };
 }
 
@@ -398,12 +410,17 @@ function tagsSetting(): PushTagsMode {
   return value === 'all' || value === 'follow' ? value : 'none';
 }
 
-/** `because`: why a Push that was to go straight away opened the dialog instead (POST-P14cn). */
+/**
+ * `because`: why a Push that was to go straight away opened the dialog instead
+ * (POST-P14cn). `showAll`: every repository listed from the start, `Show all
+ * repositories` ticked (POST-P14di).
+ */
 export async function buildPushParams(
   deps: PushDialogDeps,
   request: PushDialogRequest,
   sources: PushSources = new Map(),
   because?: string,
+  showAll = false,
 ): Promise<PushDialogParamsDto> {
   const { core } = deps;
   const cfg = vscode.workspace.getConfiguration('geet');
@@ -427,8 +444,10 @@ export async function buildPushParams(
   const hooks = await Promise.all(withSource.map(({ repo }) => hasPrePushHook(core, repo)));
   // IntelliJ selects the current repository's row first when nobody named
   // any; otherwise the dialog selects the first checked row with commits.
+  // POST-P14di: among the rows listed, so not one behind `Show all repositories`.
+  const listed = showAll || single ? rows : rows.filter(listedAtFirst);
   const highlight =
-    preselected.size === 0 ? (rows.find((r) => r.root === current) ?? rows[0])?.root : undefined;
+    preselected.size === 0 ? (listed.find((r) => r.root === current) ?? listed[0])?.root : undefined;
   const issue = issueConfig();
   const notice = rewrittenNotice(rows, because);
   return {
@@ -448,6 +467,7 @@ export async function buildPushParams(
     dontShowAgain: !isPushDialogOn(),
     ...(because !== undefined ? { openedBecause: because } : {}),
     ...(notice !== undefined ? { notice } : {}),
+    ...(showAll ? { showAll: true } : {}),
   };
 }
 
@@ -461,24 +481,39 @@ export async function planPushWithoutDialog(
   deps: PushDialogDeps,
   request: PushDialogRequest,
 ): Promise<PushWithoutDialog | undefined> {
-  const { rows, single, ticked } = dialogRows(request);
+  const { rows, single, named, ticked } = dialogRows(request);
   if (rows.length === 0) return undefined;
   const labels = repoLabels(deps.core.repos.map((r) => r.root));
-  const asked = await Promise.all(
+  // The repositories named are the ones the dialog would tick. With none
+  // named (the project's Push), it ticks each with something to push
+  // (POST-P14di), which only its row can tell: every row is read, as the
+  // dialog reads them, and those it would leave unticked are left out. One
+  // whose commits could not be listed stays in: it may have some, and the
+  // dialog opens to say so (`commitsUnlisted`) rather than skip it unseen.
+  const project = request.preselected.length === 0 && !single;
+  const built = await Promise.all(
     rows
-      .filter(({ repo }) => ticked(repo))
+      .filter(({ repo }) => project || named(repo))
       .map(({ repo, source }) =>
-        buildRepoRow(deps, repo, source, labels.get(repo.root) ?? path.basename(repo.root), true, single),
+        buildRepoRow(
+          deps,
+          repo,
+          source,
+          labels.get(repo.root) ?? path.basename(repo.root),
+          project ? ticked(repo) : () => true,
+          single,
+        ),
       ),
   );
-  return pushWithoutDialog(asked, tagsSetting());
+  return pushWithoutDialog(
+    project ? built.filter((r) => r.checked || r.loadError !== undefined) : built,
+    tagsSetting(),
+  );
 }
 
 /** What the dialog says at its top when it opened for a Push that was to go straight away. */
 export function pushDialogNeedText(need: PushDialogNeed): string {
   switch (need.kind) {
-    case 'nothingChosen':
-      return vscode.l10n.t('Shown because nothing said which repository to push: tick the ones to push.');
     case 'emptyRepository':
       return vscode.l10n.t('Shown because {0} has no commits yet.', need.repo);
     case 'noRemote':
@@ -664,7 +699,7 @@ async function defineRemote(
   }
   await repo.refresher.refreshNow();
   const label = repoLabels(core.repos.map((r) => r.root)).get(repo.root) ?? path.basename(repo.root);
-  return { ok: true, repo: await buildRepoRow(deps, repo, source, label, true, true) };
+  return { ok: true, repo: await buildRepoRow(deps, repo, source, label, () => true, true) };
 }
 
 /**
@@ -891,6 +926,10 @@ export interface PushDialogOpened {
   readonly source?: PushDialogRequest['source'];
   /** Why a Push that was to go straight away opened it instead (POST-P14cn). */
   readonly because?: string;
+  /** POST-P14di: it did not open — nothing to push — and *Nothing to push* was said. */
+  readonly nothingToPush?: boolean;
+  /** POST-P14di: it opened with every repository listed. */
+  readonly showAll?: boolean;
 }
 
 let lastRequest: PushDialogOpened | undefined;
@@ -911,13 +950,33 @@ export function clearLastPushDialogRequest(): void {
 }
 
 /**
+ * POST-P14di: the project's Push, and not one repository has commits to push
+ * or a branch to publish. Said rather than an empty dialog to close; `Show All
+ * Repositories` opens it with every repository listed, for a push of tags or
+ * to another branch.
+ */
+export function sayNothingToPush(deps: PushDialogDeps, request: PushDialogRequest): void {
+  const showAll = vscode.l10n.t('Show All Repositories');
+  void vscode.window
+    .showInformationMessage(
+      vscode.l10n.t('Nothing to push: no repository has commits to push or a branch to publish.'),
+      showAll,
+    )
+    .then((choice) => {
+      if (choice === showAll) void showPushDialog(deps, request, undefined, true);
+    });
+}
+
+/**
  * Opens the dialog; resolves true when at least one push ran. `because`: why
  * a Push that was to go straight away opens it instead, said at its top.
+ * `showAll`: with every repository listed (POST-P14di).
  */
 export async function showPushDialog(
   deps: PushDialogDeps,
   request: PushDialogRequest,
   because?: string,
+  showAll = false,
 ): Promise<boolean> {
   lastRequest = {
     repos: request.repos.map((r) => r.root),
@@ -931,6 +990,7 @@ export async function showPushDialog(
     ).map((r) => r.root),
     ...(request.source !== undefined ? { source: request.source } : {}),
     ...(because !== undefined ? { because } : {}),
+    ...(showAll ? { showAll: true } : {}),
   };
   // A webview dialog cannot be answered from an integration test:
   // `GEET_TEST_PUSH_DIALOG=cancel` closes it unanswered, as Escape would,
@@ -939,9 +999,16 @@ export async function showPushDialog(
   // by then, and a test restores the seam as soon as its command returns.
   const cancelledByTest = process.env['GEET_TEST_PUSH_DIALOG'] === 'cancel';
   const sources: PushSources = new Map();
-  const params = await buildPushParams(deps, request, sources, because);
+  const params = await buildPushParams(deps, request, sources, because, showAll);
   if (params.repos.length === 0) {
     showInfo(vscode.l10n.t('There is no repository to push.'));
+    return false;
+  }
+  // POST-P14di: nothing would be listed — the project's Push, with nothing to
+  // push anywhere (one named is always listed).
+  if (!params.single && !showAll && !params.repos.some(listedAtFirst)) {
+    if (lastRequest !== undefined) lastRequest = { ...lastRequest, nothingToPush: true };
+    sayNothingToPush(deps, request);
     return false;
   }
   if (cancelledByTest) return false;

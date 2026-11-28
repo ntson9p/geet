@@ -16,7 +16,16 @@ interface PostedMsg {
   params?: Record<string, unknown>;
 }
 
-type Scenario = 'single' | 'multi' | 'noRemote' | 'protected' | 'hooks' | 'many' | 'needed' | 'rewritten';
+type Scenario =
+  | 'single'
+  | 'multi'
+  | 'noRemote'
+  | 'protected'
+  | 'hooks'
+  | 'many'
+  | 'needed'
+  | 'rewritten'
+  | 'project';
 
 async function openPush(page: Page, scenario: Scenario = 'single'): Promise<void> {
   await page.addInitScript((s) => {
@@ -371,6 +380,91 @@ test.describe('push dialog — several repositories', () => {
 });
 
 /**
+ * POST-P14di: the owner's project had thirty-five repositories, every one
+ * listed and none ticked. The project's Push now lists those with something
+ * to push, all ticked; `Show all repositories` lists the rest.
+ */
+test.describe('push dialog — only what has something to push', () => {
+  const showAll = (page: Page) => page.getByTestId('push-show-all');
+
+  test('lists the repositories with commits or a new branch, ticked, the new one marked New', async ({ page }) => {
+    await openPush(page, 'project');
+    await expect(repoRow(page, 'demo-git')).toBeVisible();
+    await expect(repoRow(page, 'docs-site')).toBeVisible();
+    await expect(repoRow(page, 'lib-utils')).toHaveCount(0);
+    await expect(page.getByTestId('push-repo-demo-git')).toBeChecked();
+    await expect(page.getByTestId('push-repo-docs-site')).toBeChecked();
+    // Not yet published: IntelliJ's green `New` after the target.
+    await expect(page.getByTestId('push-badge-docs-site')).toHaveText('New');
+    await expect(repoRow(page, 'docs-site')).toContainText('draft → origin : draft');
+    // Both go: one push each.
+    await expect(page.getByTestId('push-command')).toContainText('refs/heads/feature/x:refs/heads/feature/x');
+    await expect(page.getByTestId('push-command')).toContainText('--set-upstream origin refs/heads/draft:refs/heads/draft');
+  });
+
+  test('Show all repositories, unticked, sits left of Edit all targets and says how many it hides', async ({ page }) => {
+    await openPush(page, 'project');
+    await expect(showAll(page)).not.toBeChecked();
+    const label = page.locator('label', { has: showAll(page) });
+    await expect(label).toHaveText('Show all repositories (1 more)');
+    await expect(label).toHaveAttribute('title', 'Also list the 1 repository with nothing to push');
+    const box = await label.boundingBox();
+    const link = await page.getByTestId('push-edit-all').boundingBox();
+    expect(box !== null && link !== null && box.x + box.width <= link.x).toBe(true);
+  });
+
+  test('ticked, it lists the rest, unticked and faded; unticked again, they go', async ({ page }) => {
+    await openPush(page, 'project');
+    await showAll(page).check();
+    await expect(repoRow(page, 'lib-utils')).toBeVisible();
+    await expect(page.getByTestId('push-repo-lib-utils')).not.toBeChecked();
+    await expect(repoRow(page, 'lib-utils')).toHaveClass(/gt-push-dim/);
+    // Nothing more is pushed for being listed.
+    await expect(page.getByTestId('push-command')).not.toContainText('refs/heads/main');
+    await showAll(page).uncheck();
+    await expect(repoRow(page, 'lib-utils')).toHaveCount(0);
+  });
+
+  test('one ticked while all were listed stays; one unticked stays in view', async ({ page }) => {
+    await openPush(page, 'project');
+    await showAll(page).check();
+    await page.getByTestId('push-repo-lib-utils').check();
+    await page.getByTestId('push-repo-demo-git').uncheck();
+    await showAll(page).uncheck();
+    await expect(repoRow(page, 'lib-utils')).toBeVisible();
+    await expect(repoRow(page, 'demo-git')).toBeVisible();
+    await pushButton(page).click();
+    await expect.poll(async () => acceptOf(await posted(page))).toBeTruthy();
+    const roots = (acceptOf(await posted(page))!['repos'] as Array<{ root: string }>).map((r) => r.root);
+    expect(roots).toEqual(['D:/repos/docs-site', 'D:/repos/lib-utils']);
+  });
+
+  test('Edit all targets edits those listed, not those behind the box', async ({ page }) => {
+    await openPush(page, 'project');
+    await page.getByTestId('push-edit-all').click();
+    const field = page.getByTestId('push-edit-branch');
+    await field.fill('release/2.0');
+    await field.press('Enter');
+    await expect
+      .poll(async () =>
+        (await posted(page))
+          .filter((m) => m.method === 'pushDialog/retarget')
+          .map((m) => m.params?.['root'])
+          .sort(),
+      )
+      .toEqual(['D:/repos/demo-git', 'D:/repos/docs-site']);
+    await showAll(page).check();
+    await expect(page.getByTestId('push-repo-lib-utils')).not.toBeChecked();
+  });
+
+  test('with nothing behind it, there is no box', async ({ page }) => {
+    await openPush(page, 'multi');
+    await expect(showAll(page)).toHaveCount(0);
+    await expect(page.getByTestId('push-edit-all')).toBeVisible();
+  });
+});
+
+/**
  * POST-P14cn: the owner asked for a way to push without this dialog. The
  * footer's checkbox is `geet.push.showDialog`, ticked when that is off; the
  * host writes it when Push is pressed, as IntelliJ keeps its own checkbox.
@@ -421,7 +515,7 @@ test.describe('push dialog — Don’t show this dialog again', () => {
   test('opened for a Push that was to go straight away: says why, ticked; unticked, Push turns the dialog back on', async ({ page }) => {
     await openPush(page, 'needed');
     await expect(page.getByTestId('push-opened-because')).toHaveText(
-      'Shown because nothing said which repository to push: tick the ones to push.',
+      'Shown because the commits demo-git would push could not be listed.',
     );
     await expect(page.getByTestId('push-opened-because')).toHaveAttribute('role', 'note');
     await expect(dontShow(page)).toBeChecked();

@@ -903,6 +903,12 @@ export interface PushDialogParamsDto {
    * ticked replaced commits it had pushed, so Push would be refused.
    */
   notice?: string;
+  /**
+   * POST-P14di: opened with `Show all repositories` ticked, every repository
+   * listed — from *Nothing to push*'s `Show All Repositories`. Otherwise only
+   * those with something to push are, and those named (`listedAtFirst`).
+   */
+  showAll?: boolean;
 }
 
 /** The outgoing commits for an edited target. */

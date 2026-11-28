@@ -74,6 +74,21 @@ export function buildRows(
   return rows;
 }
 
+/**
+ * POST-P14di: the repositories the tree lists. A dialog of one repository
+ * lists it. Otherwise, until `Show all repositories` is ticked, those listed
+ * when it opened (`listedAtFirst`: something to push, named, or commits that
+ * could not be listed) and any ticked since. One unticked stays in view: it
+ * leaves only when the box is unticked, never under the pointer.
+ */
+export function visibleRepos(
+  repos: readonly RepoState[],
+  view: { readonly single: boolean; readonly showAll: boolean; readonly listedFirst: ReadonlySet<string> },
+): RepoState[] {
+  if (view.single || view.showAll) return [...repos];
+  return repos.filter((r) => r.checked || view.listedFirst.has(r.dto.root));
+}
+
 /** A repository has rows under it to open. */
 export function hasChildren(repo: RepoState): boolean {
   return repo.loadError !== undefined || repo.commits.length > 0;

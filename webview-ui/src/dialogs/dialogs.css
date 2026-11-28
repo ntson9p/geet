@@ -253,8 +253,19 @@
 .gt-push-edit-all {
   flex: 0 0 auto;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
   padding: 2px 6px;
+}
+
+/* POST-P14di: `Show all repositories` on the left, `Edit all targets` kept on the right. */
+.gt-push-show-all {
+  min-width: 0;
+}
+
+.gt-push-edit-all-link {
+  margin-left: auto;
 }
 
 /* ---- the target editor ---- */

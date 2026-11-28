@@ -21,6 +21,7 @@ import * as vscode from 'vscode';
 import { repoLabels } from '../../../src/core/util/repoLabels';
 import type { RebaseViewController } from '../../../src/rewrite/rebase/rebaseView';
 import { EMPTY_REBASE_OPTIONS } from '../../../src/scm/dialogs/rebaseArgs';
+import { listedAtFirst } from '../../../src/scm/dialogs/pushModel';
 import {
   activateGeet,
   gitWithRetry,
@@ -2085,24 +2086,89 @@ suite('P13 dialogs', () => {
         );
       });
 
-      test('POST-P14cn: with several repositories and none to say which, the dialog opens to choose', async function () {
+      /**
+       * Another workspace repository level with the branch it tracks: nothing
+       * to push. `undefined` when none is, at this point of the run.
+       */
+      const levelElsewhere = (): RepoHandle | undefined =>
+        core.repos.find((r) => {
+          const snap = r.model.snapshot;
+          if (r === repo || snap.initial || snap.detached || snap.upstream === undefined) return false;
+          try {
+            return gitWithRetry(r.root, ['rev-list', '--count', `${snap.upstream}..HEAD`]).trim() === '0';
+          } catch {
+            return false; // its upstream is gone
+          }
+        });
+
+      test('POST-P14di: the project’s Push ticks every repository with something to push, and lists only those', async function () {
         this.timeout(90_000);
-        if (core.repos.length < 2) {
+        const level = levelElsewhere();
+        if (level === undefined) {
           this.skip();
           return;
         }
-        // No editor, so no repository the user is in.
-        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-        await waitFor(() => vscode.window.activeTextEditor === undefined, 10_000);
-        const before = remoteHead();
-        await withoutDialog(() => vscode.commands.executeCommand('geet.push.dialog'));
-        const opened = reg.lastPushDialogOpened();
-        assert.strictEqual(
-          opened?.because,
-          'Shown because nothing said which repository to push: tick the ones to push.',
+        localCommit('p13/p14di-project.txt', 'project\n', 'P14di project push');
+        await repo.refresher.refreshNow();
+        // None named, as the `⋯` menu with nothing picked and Ctrl+Shift+K have
+        // it; the editor's repository no longer decides (`current` is level).
+        const params = await reg.buildPushParams({ repos: [repo, level], preselected: [], current: level });
+        const row = (r: RepoHandle): PushRepoDto => params.repos.find((x) => x.root === r.root)!;
+        assert.strictEqual(params.single, false);
+        assert.strictEqual(row(repo).checked, true, 'a commit to push: ticked');
+        assert.strictEqual(row(level).checked, false, 'nothing to push: not ticked');
+        assert.strictEqual(listedAtFirst(row(repo)), true);
+        assert.strictEqual(listedAtFirst(row(level)), false, 'behind Show all repositories');
+        assert.strictEqual(params.highlight, repo.root, 'the row selected first is one listed');
+      });
+
+      test('POST-P14di: without the dialog, the project’s Push pushes what the dialog ticks', async function () {
+        this.timeout(90_000);
+        const level = levelElsewhere();
+        if (level === undefined) {
+          this.skip();
+          return;
+        }
+        localCommit('p13/p14di-plan.txt', 'plan\n', 'P14di project plan');
+        await repo.refresher.refreshNow();
+        // Planned, not run: the whole project's Push would push other suites' repositories too.
+        const plan = await reg.planPushWithoutDialog({ repos: [repo, level], preselected: [] });
+        assert.strictEqual(plan?.kind, 'push', JSON.stringify(plan));
+        if (plan?.kind !== 'push') return;
+        assert.deepStrictEqual(
+          plan.result.repos.map((r) => r.root),
+          [repo.root],
         );
-        assert.deepStrictEqual(opened?.preselected, []);
-        assert.strictEqual(remoteHead(), before);
+      });
+
+      test('POST-P14di: nothing to push anywhere is said, not shown; Show All Repositories lists them all', async function () {
+        this.timeout(90_000);
+        const level = levelElsewhere();
+        if (level === undefined) {
+          this.skip();
+          return;
+        }
+        const request = { repos: [repo, level], preselected: [] };
+        // `repo` is level with its remote too (the suite's setup).
+        assert.deepStrictEqual(await reg.planPushWithoutDialog(request), { kind: 'nothing' });
+        const saved = process.env['GEET_TEST_PUSH_DIALOG'];
+        process.env['GEET_TEST_PUSH_DIALOG'] = 'cancel';
+        try {
+          await reg.showPushDialog(request);
+          assert.strictEqual(reg.lastPushDialogOpened()?.nothingToPush, true, 'Nothing to push, no dialog');
+          reg.clearLastPushDialogRequest();
+          // The notification's button: the dialog, every repository listed.
+          await reg.showPushDialog(request, true);
+          const opened = reg.lastPushDialogOpened();
+          assert.strictEqual(opened?.nothingToPush, undefined, 'it opens');
+          assert.strictEqual(opened?.showAll, true);
+          const all = await reg.buildPushParams(request, true);
+          assert.strictEqual(all.showAll, true);
+          assert.strictEqual(all.repos.length, 2);
+        } finally {
+          if (saved === undefined) delete process.env['GEET_TEST_PUSH_DIALOG'];
+          else process.env['GEET_TEST_PUSH_DIALOG'] = saved;
+        }
       });
 
       test('POST-P14cn: Push with Don’t show this dialog again turns the dialog off; pressed unticked, back on', async function () {

@@ -602,7 +602,7 @@ Update all repositories: when a push is rejected and you choose Merge or Rebase,
 
 ### `geet.push.showDialog`
 
-Show the Push dialog: every Push (Push…, a branch's Push…, Push All up to Here… and Commit and Push) opens the Push dialog, so you can review the commits and where they go before anything leaves your machine — as IntelliJ's Push does. Off pushes straight away what the dialog would have pushed: each branch to the branch it tracks, and a branch that tracks nothing to a new branch of its name, which it then tracks (Publish). The dialog still opens when a push cannot go ahead without it: a repository with no remote or no commits, a commit on no branch, or no repository chosen. The dialog's "Don't show this dialog again" turns this off.
+Show the Push dialog: every Push (Push…, a branch's Push…, Push All up to Here… and Commit and Push) opens the Push dialog, so you can review the commits and where they go before anything leaves your machine — as IntelliJ's Push does. Off pushes straight away what the dialog would have pushed: each branch to the branch it tracks, and a branch that tracks nothing to a new branch of its name, which it then tracks (Publish). The dialog still opens when a push cannot go ahead without it: a repository with no remote or no commits, a commit on no branch, or a branch that replaced commits it had pushed. With no repository named, Push pushes every repository with something to push. The dialog's "Don't show this dialog again" turns this off.
 
 - Type: `boolean` · Default: `true`
 
