@@ -375,6 +375,26 @@
             "scope": "window",
             "description": "%geet.config.commit.paradigm.description%"
           },
+          "geet.commit.autoTick": {
+            "type": "string",
+            "enum": [
+              "all",
+              "tracked",
+              "none"
+            ],
+            "enumItemLabels": [
+              "%geet.config.commit.autoTick.all.label%",
+              "%geet.config.commit.autoTick.tracked.label%",
+              "%geet.config.commit.autoTick.none.label%"
+            ],
+            "enumDescriptions": [
+              "%geet.config.commit.autoTick.all%",
+              "%geet.config.commit.autoTick.tracked%",
+              "%geet.config.commit.autoTick.none%"
+            ],
+            "default": "all",
+            "description": "%geet.config.commit.autoTick.description%"
+          },
           "geet.commit.groupBy": {
             "type": "string",
             "enum": [

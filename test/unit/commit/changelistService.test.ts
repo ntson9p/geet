@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  autoTickModeOf,
   ChangelistService,
+  DEFAULT_AUTO_TICK,
   DEFAULT_LIST_ID,
   UNVERSIONED_ID,
+  type AutoTickMode,
   type ChangelistStorage,
 } from '../../../src/commit/changelists/changelistService';
 import { RepositoryModel } from '../../../src/core/model/repositoryModel';
@@ -15,10 +18,18 @@ const modified = (p: string): StatusEntry => entry(p, '.', 'M');
 const untracked = (p: string): StatusEntry => ({ kind: 'untracked', path: p, x: '.', y: '?', submodule: 'N...' });
 const conflicted = (p: string): StatusEntry => ({ kind: 'unmerged', path: p, x: 'U', y: 'U', submodule: 'N...' });
 
-function rig(initial: StatusEntry[] = []): {
+/**
+ * `mode` is `geet.commit.autoTick`. The tests before POST-P14dk were written
+ * for its `tracked` rule (untracked files start unticked), so it is theirs.
+ */
+function rig(
+  initial: StatusEntry[] = [],
+  mode: AutoTickMode | (() => AutoTickMode) = 'tracked',
+): {
   model: RepositoryModel;
   service: ChangelistService;
   stored: (key?: string) => unknown;
+  storage: ChangelistStorage;
 } {
   const backing = new Map<string, unknown>();
   const storage: ChangelistStorage = {
@@ -29,8 +40,8 @@ function rig(initial: StatusEntry[] = []): {
   };
   const model = new RepositoryModel('X:/repo');
   model.update({ statusEntries: initial });
-  const service = new ChangelistService(model, storage, 'test-key');
-  return { model, service, stored: (key = 'test-key') => backing.get(key) };
+  const service = new ChangelistService(model, storage, 'test-key', typeof mode === 'function' ? mode : () => mode);
+  return { model, service, stored: (key = 'test-key') => backing.get(key), storage };
 }
 
 describe('ChangelistService invariants', () => {
@@ -208,13 +219,13 @@ describe('ChangelistService reconciliation', () => {
     };
     const model = new RepositoryModel('X:/repo');
     model.update({ statusEntries: [modified('a.ts')] });
-    const s1 = new ChangelistService(model, storage, 'k');
+    const s1 = new ChangelistService(model, storage, 'k', () => 'tracked');
     const l2 = s1.create('Persisted', 'hello', true);
     s1.moveFiles(['a.ts'], l2.id);
     s1.setChecked(['a.ts'], false);
     s1.dispose();
 
-    const s2 = new ChangelistService(model, storage, 'k');
+    const s2 = new ChangelistService(model, storage, 'k', () => 'tracked');
     const restored = s2.getList(l2.id);
     expect(restored?.name).toBe('Persisted');
     expect(restored?.comment).toBe('hello');
@@ -227,5 +238,113 @@ describe('ChangelistService reconciliation', () => {
     const { service } = rig([modified('a.ts')]);
     expect(service.listOf('a.ts')?.id).toBe(DEFAULT_LIST_ID);
     expect(service.listOf('nope.ts')).toBeUndefined();
+  });
+});
+
+/**
+ * POST-P14dk: the owner found the ticks inconsistent, tracked changes ticked
+ * and new files not, and chose a setting, `geet.commit.autoTick`, every
+ * change ticked by default.
+ */
+describe('which changes start ticked (geet.commit.autoTick)', () => {
+  it('reads the setting; anything else is the default, every change', () => {
+    expect(DEFAULT_AUTO_TICK).toBe('all');
+    expect(autoTickModeOf('tracked')).toBe('tracked');
+    expect(autoTickModeOf('none')).toBe('none');
+    expect(autoTickModeOf('all')).toBe('all');
+    expect(autoTickModeOf(undefined)).toBe('all');
+    expect(autoTickModeOf('sometimes')).toBe('all');
+  });
+
+  it('all: tracked changes and new untracked files start ticked', () => {
+    const { service } = rig([modified('a.ts'), untracked('new.txt'), untracked('.env')], 'all');
+    expect(service.isChecked('a.ts')).toBe(true);
+    expect(service.unversionedCheckedPaths()).toEqual(['new.txt', '.env']);
+  });
+
+  it('all: an untracked file you untick stays unticked, through refreshes and a reload', () => {
+    const { model, service, storage } = rig([untracked('new.txt'), untracked('keep.txt')], 'all');
+    service.setChecked(['new.txt'], false);
+    model.update({ statusEntries: [untracked('new.txt'), untracked('keep.txt'), modified('a.ts')] });
+    expect(service.isChecked('new.txt')).toBe(false);
+    expect(service.isChecked('keep.txt')).toBe(true);
+    // A new one still starts ticked.
+    model.update({ statusEntries: [untracked('new.txt'), untracked('keep.txt'), untracked('later.txt')] });
+    expect(service.isChecked('later.txt')).toBe(true);
+    expect(service.isChecked('new.txt')).toBe(false);
+    service.dispose();
+    // Reopened: what was seen is remembered, so the untick holds.
+    const again = new ChangelistService(model, storage, 'test-key', () => 'all');
+    expect(again.isChecked('new.txt')).toBe(false);
+    expect(again.isChecked('later.txt')).toBe(true);
+  });
+
+  it('all: a file that stops being untracked and comes back is new again', () => {
+    const { model, service } = rig([untracked('new.txt')], 'all');
+    service.setChecked(['new.txt'], false);
+    model.update({ statusEntries: [] }); // committed elsewhere, or deleted
+    model.update({ statusEntries: [untracked('new.txt')] });
+    expect(service.isChecked('new.txt')).toBe(true);
+  });
+
+  it('tracked: changes to tracked files start ticked, new untracked files unticked (IntelliJ’s rule)', () => {
+    const added = entry('local.iml', 'A', '.');
+    const { service } = rig([modified('a.ts'), added, untracked('misc.xml')], 'tracked');
+    expect(service.isChecked('a.ts')).toBe(true);
+    // Added to Git already, so tracked: the owner's screenshot's `A`, ticked.
+    expect(service.isChecked('local.iml')).toBe(true);
+    expect(service.isChecked('misc.xml')).toBe(false);
+  });
+
+  it('none: nothing starts ticked, tracked or not; a tick you make stays', () => {
+    const { model, service } = rig([modified('a.ts'), untracked('new.txt')], 'none');
+    expect(service.isChecked('a.ts')).toBe(false);
+    expect(service.isChecked('new.txt')).toBe(false);
+    service.setChecked(['a.ts'], true);
+    model.update({ statusEntries: [modified('a.ts'), modified('b.ts'), untracked('new.txt')] });
+    expect(service.isChecked('a.ts')).toBe(true);
+    expect(service.isChecked('b.ts')).toBe(false);
+  });
+
+  it('reads the setting as each change appears: a change of it holds for the next ones', () => {
+    let mode: AutoTickMode = 'none';
+    const { model, service } = rig([modified('a.ts')], () => mode);
+    expect(service.isChecked('a.ts')).toBe(false);
+    mode = 'all';
+    model.update({ statusEntries: [modified('a.ts'), modified('b.ts'), untracked('new.txt')] });
+    expect(service.isChecked('b.ts')).toBe(true);
+    expect(service.isChecked('new.txt')).toBe(true);
+    // Not retold: a.ts keeps the tick it had.
+    expect(service.isChecked('a.ts')).toBe(false);
+  });
+
+  it('retick: the setting changed applies to every change listed, the user’s ticks giving way', () => {
+    let mode: AutoTickMode = 'all';
+    const { service } = rig([modified('a.ts'), modified('b.ts'), untracked('new.txt'), untracked('moved.txt')], () => mode);
+    service.moveFiles(['moved.txt'], DEFAULT_LIST_ID); // adopted into a list, still untracked
+    service.setChecked(['a.ts'], false);
+    let fired = 0;
+    const sub = service.onDidChange(() => fired++);
+
+    mode = 'tracked';
+    service.retick();
+    expect(['a.ts', 'b.ts', 'new.txt', 'moved.txt'].map((p) => service.isChecked(p))).toEqual([true, true, false, false]);
+    mode = 'none';
+    service.retick();
+    expect(['a.ts', 'b.ts', 'new.txt', 'moved.txt'].map((p) => service.isChecked(p))).toEqual([false, false, false, false]);
+    mode = 'all';
+    service.retick();
+    expect(['a.ts', 'b.ts', 'new.txt', 'moved.txt'].map((p) => service.isChecked(p))).toEqual([true, true, true, true]);
+    expect(fired).toBe(3);
+    sub.dispose();
+  });
+
+  it('moves a file no list knew yet as a new change starts: unticked with none', () => {
+    const { service } = rig([], 'none');
+    service.moveFiles(['ghost.ts'], DEFAULT_LIST_ID);
+    expect(service.isChecked('ghost.ts')).toBe(false);
+    const ticked = rig([], 'all').service;
+    ticked.moveFiles(['ghost.ts'], DEFAULT_LIST_ID);
+    expect(ticked.isChecked('ghost.ts')).toBe(true);
   });
 });

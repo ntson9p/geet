@@ -645,8 +645,15 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
   Unstage All Changes with staging), Expand All / Collapse All, Show All Repositories while
   narrowed, Refresh. The window's chrome (tabs, toolbar, Amend row) has no menu; the message box
   and the commit options' text fields keep Cut, Copy and Paste.
-* **Unversioned files are tickable** and start unticked; a ticked untracked file joins a
-  whole-repo commit but never a "commit this changelist".
+* **Which changes start ticked** is `geet.commit.autoTick` (POST-P14dk, D51): **All changes**,
+  the default, new files Git does not track yet among them; **Tracked files only**, IntelliJ's
+  rule and Geet's until then (a file added to Git, `A`, is tracked; a new one, `U`, starts
+  unticked); or **None**. It decides when a change first appears; a tick you change stays as you
+  leave it, through refreshes and reloads, and a file that comes back later is new again.
+  Changing the setting applies it again to every change listed, so the choice shows at once. A
+  move keeps the tick, Add to VCS's included. With staging, Staged and Unstaged decide instead.
+* **Unversioned files are tickable**; a ticked untracked file joins a whole-repo commit but never
+  a "commit this changelist".
 * **Per-change inclusion:** selecting one file with Preview Diff on shows its changes with an
   include checkbox each and an `N differences, M included` counter; the tree row says
   `M of N changes`. Excluding the last change unticks the file. Stale selections (the file

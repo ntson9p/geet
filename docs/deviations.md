@@ -65,6 +65,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D48](#d48--generate-commit-message-uses-a-model-vs-code-has) | Generate Commit Message is written by a language model VS Code has, chosen in Geet; its button is in the message box's corner and its prompt in a setting | Platform (an extension brings no model); the rest deliberate |
 | [D49](#d49--every-push-can-go-without-the-push-dialog) | A push of one repository goes straight away by default, without the Push dialog; the project's Push and a push of several open it. `geet.push.dialog`: *Always*, or *Never* (`Don't show this dialog again`). The dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
 | [D50](#d50--the-push-dialog-lists-only-what-has-something-to-push) | The Push dialog lists only the repositories with something to push, and those named; *Show all repositories* lists the rest. The project's Push checks every repository with something to push | Deliberate (owner's request) |
+| [D51](#d51--every-change-starts-ticked-in-the-commit-window) | Every change starts ticked in the Commit window, new untracked files too; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and none | Deliberate (owner's request) |
 
 ---
 
@@ -1494,3 +1495,29 @@ Why: the owner's request (POST-P14di), with "Show all repositories" unticked by 
 "every one listed" checked.
 
 **Revisitable:** yes. `listedAtFirst` and `initiallyChecked` in `src/scm/dialogs/pushModel.ts`.
+
+## D51 · Every change starts ticked in the Commit window
+
+**IntelliJ:** a change in a changelist is included in the commit; an unversioned file is not, and
+sits in its own *Unversioned Files* node until you tick it or add it to Git.
+**Geet:** `geet.commit.autoTick` says which changes start ticked:
+
+| Value | Starts ticked |
+| --- | --- |
+| `all` (**All changes**, the default) | Every change, new files Git does not track yet among them |
+| `tracked` (**Tracked files only**) | Changes to files Git tracks, a file added to it (`A`) among them; new untracked files (`U`) unticked. IntelliJ's rule, and Geet's until POST-P14dk |
+| `none` (**None**) | Nothing |
+
+It decides when a change first appears: a tick the user changes stays, through refreshes and
+reloads (the untracked files already seen are remembered), and a file that comes back later is
+new again. Changing the setting applies it again to every change listed, so a new choice shows at
+once. A move between lists keeps the tick. With staging (`geet.commit.paradigm`), Staged and
+Unstaged decide.
+
+Why: the owner found the ticks inconsistent. With no *Unversioned Files* node in Geet's default
+list (D44), tracked changes ticked and new files unticked looked random. Told that ticking new files
+risks committing build output or secrets, they chose every change ticked by default, with the
+rule before and none as the other choices (POST-P14dk).
+
+**Revisitable:** yes. `AutoTickMode` and `ChangelistService.reconcile`/`retick` in
+`src/commit/changelists/changelistService.ts`.

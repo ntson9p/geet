@@ -3123,3 +3123,32 @@ Testing (written, **not run**, by the owner's standing instruction):
 - **Unit:** `pushModel.test.ts` (*which Pushes open the dialog*, 2), `pushActivity.test.ts` (4, new), `repositoryMenu.test.ts` (1 new, others for `geet.push.now`), `branchMenu.test.ts` (the `when` evaluator reads `config.geet.push.dialog`; `Push` by default, 4 new for `Push…` with `always` and the Log's and Commit window's twins), `commitWindowMenus.test.ts` (`!=` read; `Push`, and `Push…` with `always`), `branchPanelModel.test.ts` (`Push Repository`, and `…` with `always`).
 - **Playwright** (`branches.spec.ts`): a repository's Push goes straight away and spins until the host is done; with `always` it says `Push…`; the `⋯` with one picked says `Push Repository`. `push.spec.ts`: the box's tooltip names `geet.push.dialog`.
 - **Integration** (`phase13.test.ts`): new, *a repository's Push pushes it straight away, its row, its menu and the ⋯ alike; the project's opens the dialog*, *a branch's Push and Push All up to Here, in one repository, go straight away*, *with geet.push.dialog always, a repository's Push opens the dialog*, *the old geet.push.showDialog off reads as never until geet.push.dialog is set, which clears it* (seam `pushDialogMode`). Changed: the seam `setPushDialogOn` is `setPushDialogMode`; T1, the Log's Push All up to Here (`phase12`) and the branch menu's Push (`phase14branchmenu`) set `always` to see their dialog; branch action lists say `Push` (`phase13branches`, `phase14branchmenu`).
+
+POST-P14dk ✅ 2026-11-28 (branch `customer-fixes`): **Every change starts ticked in the Commit window, and a setting says which.** The owner: some changes are ticked by themselves and some are not, which looks inconsistent; should that go? Told why it was so (a file Git tracks started ticked, a new one it did not track, `U`, unticked, IntelliJ's rule, whose *Unversioned Files* node Geet's default list lacks, D44) and offered four options, keeping the rule first, they chose instead to remove it and add a setting: tick all changes (the default), tracked files' changes, or none, and asked for the names.
+
+**Named:** `geet.commit.autoTick` (the Settings editor's *Commit: Auto Tick*, the owner's own words), `all` / `tracked` / `none`, shown as **All changes** / **Tracked files only** / **None**. `geet.commit.*` beside `geet.commit.paradigm`; *tick* is the Commit window's own word (Tick All, the counter's box).
+
+**What changed:**
+- **The rule** (`changelistService.ts`): `AutoTickMode`, `autoTickModeOf`, `DEFAULT_AUTO_TICK`. The service reads the setting as each change appears: a tracked change adopted into the active list starts unticked only with `none`; an untracked file not seen before starts ticked only with `all`. The untracked files seen are kept (`<key>.unversionedSeen`, persisted), so a file the user unticked stays so through refreshes and reloads; one that stops being untracked leaves the record and is new if it comes back. A file no list knew yet, moved into one, starts as a new change does.
+- **Changing the setting** applies it again to every change listed (`retick`, from `register.ts`'s configuration listener): the choice shows at once, the user's ticks giving way. An untracked file moved into a list counts as untracked.
+- **Upgrading:** nothing was recorded as seen, so every untracked file listed counts as new and starts as the setting says: ticked, by default.
+- Staging (`geet.commit.paradigm`) is untouched: Staged and Unstaged decide there.
+- **Words:** the setting's description and its three values (the default warns that a new file you did not mean to share goes in too); CHANGELOG; FEATURES; new D51; `docs/settings.md` regenerated.
+
+**Verified in a real VS Code 1.146.0** (`scratchpad/autotick/drive.mjs`: two repositories; app with a tracked change and two new files, `notes.md` and `.env`; lib with a file added to Git, `A`, and a new one), 9 of 9 checks:
+
+| Step | What happened |
+| --- | --- |
+| A | By default all five ticked, the new files too; *5 of 5 files* |
+| B | `.env` unticked by hand; a new `later.txt` starts ticked; `.env` stays unticked |
+| C | After *Developer: Reload Window*, `.env` still unticked, `later.txt` ticked |
+| D | *Tracked files only*: `main.ts` and `lib.iml` (`A`) ticked; `notes.md`, `.env`, `misc.xml`, `later.txt` not |
+| E | *None*: nothing ticked; *0 of 6 files* |
+| F | Back to the default: every change ticked |
+| G | The Settings editor: *Geet › Commit: Auto Tick*, *All changes* / *Tracked files only* / *None*, *All changes* chosen |
+
+Gates: typecheck (root, webview, integration) clean; lint of every touched file clean; extension built.
+
+Testing (written, **not run**, by the owner's standing instruction):
+- **Unit:** `changelistService.test.ts`, *which changes start ticked* (9): the setting read, the default; `all` ticks new files, an untick holds through refreshes and a reload, a file back again is new; `tracked` (a staged new file, `A`, ticked; `U` not); `none`, a tick made holding; the setting read as each change appears; `retick` for each value; a file no list knew, moved in. The tests before keep the `tracked` rule they were written for (`rig`'s mode).
+- **Integration:** the run pins `geet.commit.autoTick: tracked` in its workspace (`runTests.ts`): many suites leave a new file behind and commit after. Changing the setting would re-tick every repository the other suites hold, so `phase03`'s new test checks the default and the pin, and that a new file starts unticked under it.

@@ -6,6 +6,18 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — every change starts ticked in the Commit window, and a setting says which
+
+- **New files start ticked too.** A change to a file Git tracks started ticked, a new file Git
+  did not track yet (`U`) unticked, so the list looked ticked at random. Now every change
+  starts ticked.
+- **`geet.commit.autoTick`** says which: **All changes** (the default), **Tracked files only**
+  (the rule before, and IntelliJ's), or **None**. A tick you change stays as you leave it;
+  changing the setting applies it again to every change listed.
+- Look over the list before you commit: with **All changes**, a new file you did not mean to
+  share (build output, a `.env` file) goes in too unless you untick it or add it to
+  `.gitignore`.
+
 ### Changed — a push of one repository goes straight away
 
 - **A repository's Push pushes it at once**, as VS Code's Push does: its row's push button and

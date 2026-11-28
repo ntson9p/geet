@@ -10,7 +10,13 @@ import { literalPathspecs } from '../core/git/pathspec';
 import { isStaged, isUnstaged, isUntracked } from '../core/model/statusEntry';
 import { canonicalKey } from '../core/repoDiscovery';
 import { confirmModal } from '../ui/confirm';
-import { ChangelistService, DEFAULT_LIST_ID, UNVERSIONED_ID } from './changelists/changelistService';
+import {
+  autoTickModeOf,
+  ChangelistService,
+  DEFAULT_LIST_ID,
+  UNVERSIONED_ID,
+  type AutoTickMode,
+} from './changelists/changelistService';
 import {
   chunked,
   listIdFor,
@@ -70,11 +76,14 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
 
   // Changelist services per repo.
   const services = new Map<string, ChangelistService>();
+  // POST-P14dk: which changes start ticked, read as each appears.
+  const autoTick = (): AutoTickMode =>
+    autoTickModeOf(vscode.workspace.getConfiguration('geet.commit').get<unknown>('autoTick'));
   const changelistsFor = (repo: RepoHandle): ChangelistService => {
     const key = canonicalKey(repo.root);
     let s = services.get(key);
     if (!s) {
-      s = new ChangelistService(repo.model, context.workspaceState, `geet.changelists.${key}`);
+      s = new ChangelistService(repo.model, context.workspaceState, `geet.changelists.${key}`, autoTick);
       services.set(key, s);
       repo.disposables.add(s);
       repo.disposables.add({ dispose: () => services.delete(key) });
@@ -84,6 +93,13 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
   for (const repo of core.repos) changelistsFor(repo);
   const addSub = core.onDidAddRepo((repo) => void changelistsFor(repo));
   context.subscriptions.push(new vscode.Disposable(() => addSub.dispose()));
+  // POST-P14dk: a new choice shows at once, on every change listed.
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration('geet.commit.autoTick')) return;
+      for (const service of services.values()) service.retick();
+    }),
+  );
 
   // P14-T2: the changelists tree view is gone. The commit window's change tree
   // renders the same model with folder rows and tri-state checkboxes the tree

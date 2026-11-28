@@ -50,6 +50,12 @@ async function main(): Promise<void> {
           { path: repoD.root },
           { path: repoE.root },
         ],
+        settings: {
+          // POST-P14dk: every change now starts ticked by default. The suites
+          // were written for the rule before it, new untracked files unticked:
+          // many leave one behind and commit after, so they keep that rule.
+          'geet.commit.autoTick': 'tracked',
+        },
       },
       null,
       2,

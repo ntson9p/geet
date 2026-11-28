@@ -578,4 +578,29 @@ suite('P3 commit lifecycle', () => {
       assert.ok(/^ M p14dg-changed\.txt$/mu.test(git('status', '--porcelain')), 'the tracked change stays out');
     });
   });
+
+  /**
+   * POST-P14dk: `geet.commit.autoTick`, every change ticked by default. The
+   * run pins the rule before it (runTests.ts); changing the setting here would
+   * re-tick every change in every repository the other suites hold, so the
+   * choices are the unit tests' and the real-window run's.
+   */
+  suite('POST-P14dk which changes start ticked', () => {
+    test('POST-P14dk: every change by default; this run keeps new untracked files unticked', async function () {
+      this.timeout(60_000);
+      const info = vscode.workspace.getConfiguration('geet.commit').inspect<string>('autoTick');
+      assert.strictEqual(info?.defaultValue, 'all');
+      assert.strictEqual(info?.workspaceValue, 'tracked', 'pinned for the suites written before it');
+      const service = reg.changelistsFor(repo);
+      write('p14dk-new.txt', 'new\n');
+      try {
+        await refresh();
+        await waitFor(() => service.unversioned().includes('p14dk-new.txt'), 15_000);
+        assert.strictEqual(service.isChecked('p14dk-new.txt'), false);
+      } finally {
+        fs.rmSync(path.join(repoRoot, 'p14dk-new.txt'), { force: true });
+        await refresh();
+      }
+    });
+  });
 });

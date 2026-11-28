@@ -357,8 +357,8 @@ export class CommitWindowViewProvider implements vscode.WebviewViewProvider, vsc
 
     const unversioned = service.unversioned();
     if (unversioned.length > 0) {
-      // P11-T3: untracked files are tickable. They start unticked, as in
-      // IntelliJ — a new file joins a commit only when you say so.
+      // P11-T3: untracked files are tickable. A new one starts ticked or not as
+      // geet.commit.autoTick says (POST-P14dk): by default ticked, unlike IntelliJ.
       const ticked = new Set(service.unversionedCheckedPaths());
       groups.push({
         id: UNVERSIONED_ID,

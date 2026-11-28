@@ -4,7 +4,8 @@
  * belongs to exactly one list; new dirty files land in the ACTIVE list;
  * untracked files live in the virtual "Unversioned Files" bucket until moved
  * into a real list. Membership + checkbox state persist in workspaceState
- * and reconcile against every status refresh.
+ * and reconcile against every status refresh. POST-P14dk: a change starts
+ * ticked or not as `geet.commit.autoTick` says (`AutoTickMode`).
  *
  * vscode-free (storage injected) — unit-tested against a plain model.
  * Hunk-granularity moves are out of scope v1 (documented deviation).
@@ -41,6 +42,23 @@ export interface Changelist {
   checked: string[];
 }
 
+/**
+ * POST-P14dk: `geet.commit.autoTick`, which changes start ticked for commit
+ * when they appear. A tick the user changes is theirs from then on.
+ * - `all`, the default: every change, new files Git does not track yet too.
+ * - `tracked`: changes to files Git tracks (a staged new file is one); new
+ *   untracked files start unticked. IntelliJ's rule, Geet's until POST-P14dk.
+ * - `none`: nothing; each commit is ticked by hand.
+ */
+export type AutoTickMode = 'all' | 'tracked' | 'none';
+
+export const DEFAULT_AUTO_TICK: AutoTickMode = 'all';
+
+/** The setting's value as a mode; anything else is the default. */
+export function autoTickModeOf(value: unknown): AutoTickMode {
+  return value === 'all' || value === 'tracked' || value === 'none' ? value : DEFAULT_AUTO_TICK;
+}
+
 export const DEFAULT_LIST_ID = 'default';
 /** One literal, shared with the webview — see protocol.UNVERSIONED_GROUP_ID. */
 export const UNVERSIONED_ID: string = UNVERSIONED_GROUP_ID;
@@ -51,21 +69,32 @@ export class ChangelistService implements Disposable {
    * P11-T3: untracked files ticked for commit. Unversioned Files is a virtual
    * bucket with no PersistedList behind it, so its checkbox state lives here,
    * under its own storage key — widening the list shape would have broken every
-   * already-persisted workspace. Default is unticked, as in IntelliJ: an
-   * untracked file joins a commit only when you say so.
+   * already-persisted workspace. A new one starts ticked or not as
+   * `geet.commit.autoTick` says (POST-P14dk; it was always unticked, as in
+   * IntelliJ).
    */
   private unversionedChecked: string[] = [];
+  /**
+   * POST-P14dk: the untracked files whose tick has been decided, so a new one
+   * is told from one the user unticked. Persisted beside the ticks: without
+   * it, every reload would make each untracked file new again. One that stops
+   * being untracked leaves it, and is new if it comes back.
+   */
+  private unversionedSeen: string[] = [];
   private readonly _onDidChange = new Emitter<void>();
   readonly onDidChange: Event<void> = this._onDidChange.event;
   private readonly modelSub: Disposable;
 
+  /** `autoTick`: `geet.commit.autoTick` as it is now, read whenever a change appears. */
   constructor(
     private readonly model: RepositoryModel,
     private readonly storage: ChangelistStorage,
     private readonly storageKey: string,
+    private readonly autoTick: () => AutoTickMode,
   ) {
     this.lists = this.load();
     this.unversionedChecked = this.storage.get<string[]>(this.unversionedKey) ?? [];
+    this.unversionedSeen = this.storage.get<string[]>(this.unversionedSeenKey) ?? [];
     this.reconcile(false);
     this.modelSub = model.onDidChange((sections) => {
       if (sections.has('status')) this.reconcile(true);
@@ -74,6 +103,10 @@ export class ChangelistService implements Disposable {
 
   private get unversionedKey(): string {
     return `${this.storageKey}.unversionedChecked`;
+  }
+
+  private get unversionedSeenKey(): string {
+    return `${this.storageKey}.unversionedSeen`;
   }
 
   private load(): PersistedList[] {
@@ -94,6 +127,7 @@ export class ChangelistService implements Disposable {
   private persist(): void {
     void this.storage.update(this.storageKey, this.lists);
     void this.storage.update(this.unversionedKey, this.unversionedChecked);
+    void this.storage.update(this.unversionedSeenKey, this.unversionedSeen);
   }
 
   /** Tracked, dirty, non-conflicted entries — the changelist universe. */
@@ -126,9 +160,12 @@ export class ChangelistService implements Disposable {
 
   /**
    * Reconciliation (P3-T2 step 2): drop vanished files, adopt new tracked
-   * dirty files into the active list (checked by default).
+   * dirty files into the active list. A new change, tracked or not, starts
+   * ticked as `geet.commit.autoTick` says (POST-P14dk; tracked ones were
+   * always ticked, untracked ones never).
    */
   reconcile(fire: boolean): void {
+    const mode = this.autoTick();
     const universe = this.trackedDirtyPaths();
     const untracked = new Set(
       this.model.snapshot.statusEntries.filter((e) => isUntracked(e)).map((e) => e.path),
@@ -152,16 +189,30 @@ export class ChangelistService implements Disposable {
     for (const p of universe) {
       if (!seen.has(p)) {
         active.files.push(p);
+        if (mode === 'none') active.unchecked.push(p);
         seen.add(p);
         changed = true;
       }
     }
     // A ticked unversioned file that got committed, deleted or adopted into a
     // list is no longer ours to tick.
-    const stillUnversioned = new Set(this.unversioned());
+    const nowUnversioned = this.unversioned();
+    const stillUnversioned = new Set(nowUnversioned);
     const keptTicks = this.unversionedChecked.filter((p) => stillUnversioned.has(p));
     if (keptTicks.length !== this.unversionedChecked.length) {
       this.unversionedChecked = keptTicks;
+      changed = true;
+    }
+    // POST-P14dk: an untracked file not seen before starts as the setting says;
+    // one already seen keeps the tick it has, the user's own.
+    const known = new Set(this.unversionedSeen);
+    const fresh = nowUnversioned.filter((p) => !known.has(p));
+    if (mode === 'all') {
+      const ticked = new Set(this.unversionedChecked);
+      for (const p of fresh) if (!ticked.has(p)) this.unversionedChecked.push(p);
+    }
+    if (fresh.length > 0 || this.unversionedSeen.length !== nowUnversioned.length - fresh.length) {
+      this.unversionedSeen = nowUnversioned;
       changed = true;
     }
     if (changed) {
@@ -253,7 +304,8 @@ export class ChangelistService implements Disposable {
    * A file keeps its tick across the move (POST-QA): one unticked in its old
    * list, or unticked in Unversioned Files, stays out of the commit. It used to
    * arrive ticked, so the next Commit took a file the user had left out. A file
-   * no list knew yet is ticked, as a new change in a list is.
+   * no list knew yet starts as a new change in a list does: ticked, unless
+   * `geet.commit.autoTick` is `none` (POST-P14dk).
    */
   moveFiles(relPaths: readonly string[], targetId: string): void {
     const target = this.lists.find((l) => l.id === targetId);
@@ -263,7 +315,8 @@ export class ChangelistService implements Disposable {
       relPaths.filter((p) => {
         const owner = this.lists.find((l) => l.files.includes(p));
         if (owner) return owner.unchecked.includes(p);
-        return unversioned.has(p) && !this.unversionedChecked.includes(p);
+        if (unversioned.has(p)) return !this.unversionedChecked.includes(p);
+        return this.autoTick() === 'none';
       }),
     );
     for (const list of this.lists) {
@@ -330,6 +383,27 @@ export class ChangelistService implements Disposable {
       this.persist();
       this._onDidChange.fire();
     }
+  }
+
+  /**
+   * POST-P14dk: `geet.commit.autoTick` changed. Every change listed now is
+   * ticked as it says, as if each had just appeared, so the new choice shows at
+   * once; the ticks the user had set give way to it. An untracked file moved
+   * into a list counts as untracked: Git does not track it until the commit.
+   */
+  retick(): void {
+    const mode = this.autoTick();
+    const untracked = new Set(
+      this.model.snapshot.statusEntries.filter((e) => isUntracked(e)).map((e) => e.path),
+    );
+    for (const list of this.lists) {
+      list.unchecked = list.files.filter((p) => mode === 'none' || (mode === 'tracked' && untracked.has(p)));
+    }
+    const unversioned = this.unversioned();
+    this.unversionedChecked = mode === 'all' ? unversioned : [];
+    this.unversionedSeen = unversioned;
+    this.persist();
+    this._onDidChange.fire();
   }
 
   setListChecked(id: string, checked: boolean): void {
