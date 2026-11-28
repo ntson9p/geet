@@ -185,6 +185,37 @@ suite('new-way-4 Branches panel', () => {
     assert.ok(!PANEL_COMMANDS.has('geet.discardAll'));
   });
 
+  test('T4c a branch checked out in one of the two still offers Checkout in the other, from the row they share', async function () {
+    // A customer report: develop checked out in two repositories of three, and a
+    // local branch in the third. Its row's menu had no Checkout at all, nor its card.
+    this.timeout(60_000);
+    const both = [repoD.root, repoE.root];
+    const target: BranchPanelTargetDto = { kind: 'local', name: 'gtp/shared', roots: both };
+    git(repoD, 'checkout', 'gtp/shared');
+    await refresh();
+    await waitFor(() => repoD.model.snapshot.headRef === 'gtp/shared', 10_000);
+    try {
+      const items = await panel.menu({ target, scope: both });
+      const first = items[0];
+      assert.ok(first?.kind === 'item' && first.run.type === 'checkoutAcross', JSON.stringify(first));
+      assert.strictEqual(first.label, 'Checkout in 1 of 2 repositories');
+      const details = await panel.details(target, both);
+      assert.strictEqual(details.buttons[0]?.label, 'Checkout in 1');
+
+      await panel.run(first.run);
+      await refresh();
+      await waitFor(() => repoE.model.snapshot.headRef === 'gtp/shared', 10_000);
+      assert.strictEqual(repoD.model.snapshot.headRef, 'gtp/shared', 'already there, and left so');
+      // Checked out in both now: nothing is left to offer.
+      const after = await panel.menu({ target, scope: both });
+      const labels = after.flatMap((i) => (i.kind === 'item' || i.kind === 'submenu' ? [i.label] : []));
+      assert.ok(!labels.some((l) => l.startsWith('Checkout in')), labels.join(' | '));
+    } finally {
+      for (const repo of [repoD, repoE]) git(repo, 'checkout', 'main');
+      await refresh();
+    }
+  });
+
   test("T5 a card says how a branch stands against what is checked out, and who made it", async function () {
     this.timeout(60_000);
     git(repoD, 'checkout', '-b', 'gtp/ahead');

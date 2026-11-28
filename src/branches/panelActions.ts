@@ -226,12 +226,15 @@ function acrossTarget(core: Core, target: BranchPanelTargetDto): CheckoutTarget 
  * POST-P14ax: Checkout in every repository in view, not only those the row
  * stands for. `release/2.0` is a local branch in one repository and only on
  * `origin` in three more; the local row's Checkout there would leave the three
- * behind. Undefined unless it would change at least two repositories.
+ * behind. Undefined when it would change nothing, or only the one repository
+ * the row stands for (`rowRoots`), whose own Checkout its menu has
+ * (`acrossOffer`).
  */
 function acrossRun(
   deps: PanelActionDeps,
   target: BranchPanelTargetDto,
   scope: readonly string[] | undefined,
+  rowRoots: readonly string[],
 ): { readonly label: string; readonly changes: number; readonly run: BranchPanelRunDto } | undefined {
   const wanted = acrossTarget(deps.core, target);
   if (wanted === undefined) return undefined;
@@ -239,6 +242,7 @@ function acrossRun(
   const offer = acrossOffer(
     repos.map((repo) => refStateOf(repo, deps.labelOf(repo.root))),
     wanted,
+    rowRoots,
   );
   if (offer === undefined) return undefined;
   return {
@@ -272,7 +276,7 @@ export function branchMenu(
   const pairs = pairsOf(deps.core, target);
   const only = pairs[0];
   if (only === undefined) return [];
-  const across = acrossRun(deps, target, scope);
+  const across = acrossRun(deps, target, scope, pairs.map((p) => p.repo.root));
   if (pairs.length === 1) {
     const own = repoRefMenu(deps, only.repo, only.ctx, target, false);
     if (across === undefined) return own;
@@ -293,7 +297,8 @@ export function branchMenu(
     pairs.map((p) => p.ctx),
   );
   for (const { spec, appliesIn } of offer) {
-    // A branch's Checkout is the one across every repository in view, above.
+    // A branch's Checkout is the one across every repository in view, above:
+    // there whenever it would change any of them, even one.
     if (spec.id === 'checkout' && target.kind !== 'tag') continue;
     items.push({
       kind: 'item',
@@ -461,7 +466,7 @@ export function cardButtons(
     contexts,
   );
   const out: BranchPanelButtonDto[] = [];
-  const across = acrossRun(deps, target, scope);
+  const across = acrossRun(deps, target, scope, pairs.map((p) => p.repo.root));
   for (const id of wanted) {
     if (out.length === 2) break;
     if (id === 'checkout' && target.kind !== 'tag') {

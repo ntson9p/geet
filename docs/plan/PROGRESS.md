@@ -2938,3 +2938,23 @@ POST-P14dc ✅ 2026-11-22 (branch `release-0.2.0`, from `main`): **0.2.0, the fi
 - README: the note at the top said "**Pre-release.** 0.1 is Geet's first public build"; it now says 0.2 is the first stable release.
 
 Gates: typecheck clean; lint clean; the docs and release unit suites pass; `npm run package`: a stable `geet-0.2.0.vsix`.
+
+POST-P14dd ✅ 2026-11-28 (branch `customer-fixes`, from `main`): **Checkout is offered for a branch only one repository still has to switch to.** A customer report: repositories A, B and C; A and C on `develop`, B on `demo` with a local `develop` too. The `develop` row (found by searching, though the search plays no part) had no Checkout in its right-click menu.
+
+- **Reproduced by reading the code, on `main` and in 0.2.0.** The row stands for all three, so `branchMenu` takes the several-repositories path. That path drops the registry's common Checkout for a branch (`spec.id === 'checkout'`) in favour of POST-P14ax's Checkout across the repositories in view (`acrossRun`). `acrossOffer` offered that one only when it would change **at least two** repositories, on the reasoning that one is the single repository's own Checkout. Here it changes one, B, so neither Checkout was there: only B's own submenu under *In one repository* had it. The card's buttons lost it the same way. The remote row `origin/develop` did too, and so did a row in one repository already on the branch while another repository had it only on a remote.
+- **The cause:** the "at least two" rule, since POST-P14ax (`73dff65`). Before that, the common Checkout said *Checkout in 1 of 3 repositories*. docs/deviations.md keeps that rule: Checkout stays offered "exactly when you want to bring the stragglers across".
+- **The fix:** `acrossOffer(states, target, rowRoots)` offers any change at all. It still offers nothing when:
+  - one repository is in view;
+  - nothing would change;
+  - the only change is the one repository the row stands for, whose own Checkout its menu already has.
+
+  `branchMenu` and `cardButtons` pass the repositories the row stands for. The menu now says **Checkout in 1 of 3 repositories** and runs `checkoutAcross`, with its one summary and one local-changes question. The card says **Checkout in 1**.
+- **Not changed, noticed:** the row's hover Checkout says *Checkout in 3 repositories* (`quickTitle`, the row's repository count). It checks out in only the one that is not on the branch yet.
+
+Gates: typecheck clean; lint clean on the changed files.
+
+Testing (added, not run, by the owner's standing instruction):
+- **Unit**, `checkoutAcrossModel.test.ts`:
+  - the existing `acrossOffer` cases take the row's repositories;
+  - new: the report's three repositories, local and remote row (1 of 3); a one-repository row whose change is another's (1 of 2); nothing to change, or the one to change busy (none).
+- **Integration**, branchPanel T4c: `gtp/shared` checked out in repoD only. The shared row's menu leads with *Checkout in 1 of 2 repositories* and the card with *Checkout in 1*. Running it puts repoE on the branch, and after that the menu offers no Checkout.

@@ -112,16 +112,29 @@ export function checkoutArgs(step: CheckoutStep, force = false): string[] {
 
 /**
  * A branch Checkout across repositories offers: in how many it would change
- * something, of how many in view. Undefined unless it would change at least two —
- * one is the single repository's own Checkout.
+ * something, of how many in view. `rowRoots` are the repositories the row stands
+ * for, the ones that have the ref it shows.
+ *
+ * Undefined with one repository in view, where the row's menu is that
+ * repository's own; when it would change nothing; and when all it would change
+ * is the one repository the row stands for, whose own Checkout the menu
+ * already has.
+ *
+ * One repository to change is offered otherwise. A row several repositories
+ * share has no other Checkout: `develop`, checked out in two of three and not
+ * in the third, offers Checkout in 1 of 3. It used to need two, and that row
+ * offered no Checkout at all.
  */
 export function acrossOffer(
   states: readonly RepoRefState[],
   target: CheckoutTarget,
+  rowRoots: readonly string[],
 ): { readonly changes: number; readonly of: number } | undefined {
   if (states.length < 2) return undefined;
-  const n = changes(planCheckout(states, target)).length;
-  return n >= 2 ? { changes: n, of: states.length } : undefined;
+  const changed = changes(planCheckout(states, target));
+  if (changed.length === 0) return undefined;
+  const onlyTheRowsOwn = changed.length === 1 && rowRoots.length === 1 && changed[0]!.root === rowRoots[0];
+  return onlyTheRowsOwn ? undefined : { changes: changed.length, of: states.length };
 }
 
 /** `a`, `a and b`, `a, b and c`; past `max`, `a, b, c and 2 more`. */

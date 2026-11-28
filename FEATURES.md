@@ -406,7 +406,9 @@ picked; at first, on Recent while anything is recent, else Local.
     three more: its row offers **Checkout in 4 of 5 repositories**, the local branch where
     there is one and a new one tracking the remote branch where not. A remote row does the
     same. A repository with no such branch stays where it is, and one in the middle of a merge
-    or with conflicts to resolve is skipped; the result says which.
+    or with conflicts to resolve is skipped; the result says which. One repository left to
+    switch is offered too: `develop`, checked out in two repositories of three, offers
+    **Checkout in 1 of 3 repositories**.
   - **Show in New Log Tab** opens the branch's graph in a Log tab of its own in the Geet panel
     (`Log: release/2.0`), so the tabs already open keep their filters; a tab already showing it
     comes forward instead. It leads the group that looks at a branch, after the checkout group

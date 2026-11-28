@@ -6,6 +6,15 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Fixed — Checkout is offered for a branch that only one repository still has to switch to
+
+- **A branch row several repositories share offers Checkout even when only one of them would
+  change.** With `develop` checked out in two repositories of three and the third on another
+  branch, its row's menu and card had no Checkout at all, only the third repository's own
+  menu under *In one repository*. It now offers **Checkout in 1 of 3 repositories**. The same
+  goes for its remote row, and for a row in one repository that is already on the branch
+  while another repository has it only on a remote.
+
 ## [0.2.0] — 2026-11-22
 
 The first **stable** release on the Visual Studio Marketplace. It is 0.1.1 as it was. With

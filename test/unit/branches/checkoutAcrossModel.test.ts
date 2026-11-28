@@ -133,13 +133,45 @@ describe('planCheckout and acrossOffer', () => {
     expect(changes(planCheckout([api, web, docs, infra], release))).toHaveLength(3);
   });
 
-  it('offers Checkout across repositories when it would change at least two', () => {
-    expect(acrossOffer([api, web, docs, infra], release)).toEqual({ changes: 3, of: 4 });
+  it('offers Checkout across repositories when it would change several', () => {
+    expect(acrossOffer([api, web, docs, infra], release, [api.root])).toEqual({ changes: 3, of: 4 });
   });
 
-  it('leaves one repository to its own Checkout', () => {
-    expect(acrossOffer([api], release)).toBeUndefined();
-    expect(acrossOffer([api, infra], release)).toBeUndefined();
+  it("leaves one repository to its own Checkout: the only one in view, or the row's own and the only one to change", () => {
+    expect(acrossOffer([api], release, [api.root])).toBeUndefined();
+    expect(acrossOffer([api, infra], release, [api.root])).toBeUndefined();
+  });
+
+  describe('one repository to change (a customer report)', () => {
+    // A and C are on develop; B is on demo and has develop too.
+    const DEVELOP = { name: 'origin/develop', remote: 'origin' };
+    const withDevelop = (label: string, head: string, locals: string[]): RepoRefState =>
+      repo(label, { head, locals, remotes: [{ name: 'origin/main', remote: 'origin' }, DEVELOP] });
+    const a = withDevelop('a', 'develop', ['main', 'develop']);
+    const b = withDevelop('b', 'demo', ['main', 'demo', 'develop']);
+    const c = withDevelop('c', 'develop', ['main', 'develop']);
+    const develop = { kind: 'branch', name: 'develop' } as const;
+    const all = [a.root, b.root, c.root];
+
+    it('offers Checkout in 1 of 3 on the row the three share, which has no other Checkout', () => {
+      expect(planCheckout([a, b, c], develop).map((s) => s.kind)).toEqual(['already', 'switch', 'already']);
+      expect(acrossOffer([a, b, c], develop, all)).toEqual({ changes: 1, of: 3 });
+    });
+
+    it('offers it on their remote row, origin/develop, too', () => {
+      expect(acrossOffer([a, b, c], { ...develop, remote: 'origin' }, all)).toEqual({ changes: 1, of: 3 });
+    });
+
+    it("offers it from a row in one repository when the one to change is another's", () => {
+      // The local develop row is a's alone; web has develop only on origin.
+      const web2 = repo('web2', { remotes: [{ name: 'origin/main', remote: 'origin' }, DEVELOP] });
+      expect(acrossOffer([a, web2], develop, [a.root])).toEqual({ changes: 1, of: 2 });
+    });
+
+    it('offers nothing when nothing would change', () => {
+      expect(acrossOffer([a, c], develop, [a.root, c.root])).toBeUndefined();
+      expect(acrossOffer([a, { ...b, busy: 'a rebase is in progress' }, c], develop, all)).toBeUndefined();
+    });
   });
 });
 
