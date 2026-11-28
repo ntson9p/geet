@@ -245,7 +245,8 @@ three questions, top to bottom.
         Without Fetching…**, **Commit…**, **Push…**, as `Ctrl+T`, `Ctrl+K` and `Ctrl+Shift+K`
         (the keys are shown beside them under the IntelliJ keymap, and only then);
       - with one picked: **Update Repository…**, **Commit Repository…**, **Push
-        Repository…**;
+        Repository** (straight away, POST-P14dj; **Push Repository…** with `geet.push.dialog`
+        *Always*);
       - with two: **Update 2 Repositories…**, **Commit 2 Repositories…**, **Push 2
         Repositories…**.
 
@@ -261,8 +262,9 @@ three questions, top to bottom.
       (their `↓ ↑`). It is one setting with the Branches panel's, so either menu changes both.
   - A name on the Commit window's filter bar whose row the filter hides clears the filter, so
     the row can take the keyboard.
-* Every repository row has **Update Repository…**, **Push…**, **Fetch** (that repository
-  alone; it spins while it runs) and **`⋯`** on hover. Right-click or `⋯` gives the
+* Every repository row has **Update Repository…**, **Push** (straight away, spinning while it
+  runs; POST-P14dj), **Fetch** (that repository alone; it spins while it runs) and **`⋯`** on
+  hover. Right-click or `⋯` gives the
   repository's menu, whose update is **Update Repository…** and **Update Repository Without
   Fetching…** too (POST-P14bx; it said *Update Project…*, which everywhere else updates every
   repository). With one repository, the current-branch row has the same buttons, and there the
@@ -365,7 +367,8 @@ picked; at first, on Recent while anything is recent, else Local.
   - the actions its state makes likely:
     - **Checkout** and **Merge into `<current>`** for a branch with work of its own;
     - **Checkout** and **Delete** for one that is merged or whose remote branch is gone;
-    - **Update** and **Push…** (and **New Branch…**) for the checked-out one;
+    - **Update** and **Push** (and **New Branch…**) for the checked-out one; across several
+      repositories, **Push…** (POST-P14dj: one repository's goes straight away);
     - **Checkout** and **New Branch…** for a tag.
   - With several repositories in view, **repositories that say the same about the branch are
     one line**: the group's dots, then its repositories named (up to three: *api, web*) or
@@ -383,8 +386,8 @@ picked; at first, on Recent while anything is recent, else Local.
     letter: the first keeps its own longest, then they are icons, each named on its hover,
     down to VS Code's narrowest sidebar. A narrow card leaves out who made the last commit
     and keeps when.
-* **Hovering a row** (or selecting it) shows **Checkout** (or **Update** and **Push…** on the
-  checked-out branch), the **star** and **`⋯`**. Checkout's tooltip says where it checks the
+* **Hovering a row** (or selecting it) shows **Checkout** (or **Update** and **Push** on the
+  checked-out branch, **Push…** when it is in several repositories), the **star** and **`⋯`**. Checkout's tooltip says where it checks the
   branch out, leaving out the repositories already on it: *Checkout in b*, *Checkout in 2
   repositories*. A remote branch's row has none where its local branch is checked out in
   every repository that has it. They come *before* the counts, the dots and
@@ -816,8 +819,9 @@ The `⚙` beside the action buttons opens the §2A popup inside the window:
   *Show Push dialog for Commit and Push*, on by default (`geet.push.showDialogForCommitAndPush`)
   — for exactly the repositories it committed: one dialog when the commit spans several, and
   nothing pushed until you press Push. The commit window does not wait on the dialog, so it is
-  ready for the next commit while the dialog is open. Off — or with the Push dialog off
-  altogether (`geet.push.showDialog`, POST-P14cn) — it pushes straight away what the dialog
+  ready for the next commit while the dialog is open, one repository committed or several
+  (POST-P14dj: unlike a Push of one repository). Off — or with `geet.push.dialog` *Never*
+  (POST-P14cn's `Don't show this dialog again`) — it pushes straight away what the dialog
   would have pushed, publishing a branch that tracks nothing, through the same Push Rejected
   handling as every push.
 * **Multi-root commit (IntelliJ's behaviour):** the tree spans every repository, so `Commit`
@@ -1331,23 +1335,38 @@ IntelliJ drives its Git operations through **option-bearing dialogs**; before P1
   remote branch**, as IntelliJ's *Update all repositories* does (`geet.push.updateAllRepositoriesIfRejected`,
   on by default); the question names them, and nothing is pushed again unless every update went
   through.
-* **Push, as IntelliJ's dialog** (`VcsPushDialog`), and **every Push opens it**: `Push…`
-  (`Ctrl+Shift+K`, the popup's verb, a Repositories row), a branch's `Push…` (that branch;
-  a branch common to several repositories opens one dialog for all of them), the log's
-  `Push All up to Here…` (that commit and everything before it, from the branch it is on) and
-  `Commit and Push…`. Nothing is pushed until you press Push.
+* **Push, as IntelliJ's dialog** (`VcsPushDialog`): the project's `Push…` (`Ctrl+Shift+K`,
+  the popup's verb, the Repositories panel's `⋯` with nothing picked) opens it, as does a push
+  of several repositories (some picked, a branch common to several: one dialog for all of
+  them) and `Commit and Push…`. Nothing is pushed until you press Push.
+  - **A push of one repository goes straight away** (POST-P14dj, D49), as VS Code's Push
+    does: a Repositories row's push button or right-click **Push**, the `⋯` with it alone
+    picked, a branch's **Push** in one repository, and the log's **Push All up to Here** (that
+    commit and everything before it, from the branch it is on). Their items have no `…`. It
+    pushes what the dialog would have pushed had Push been pressed the moment it opened. While
+    it runs the row's push button spins, in sight; the status bar (and past two seconds a
+    notification) says *Push develop in api*, or *Publish …* for a new branch; the result
+    names the repository, *api: Pushed 1 commit to origin/develop.* In a workspace of one
+    repository the project's `Push…` still opens the dialog, so it is always one click away.
+  - **`geet.push.dialog`** says which Pushes open it: *For the project and several
+    repositories* (the default), *Always* (every Push, one repository's too; its items say
+    `Push…`), or *Never*. It replaced the on/off `geet.push.showDialog` (POST-P14cn), whose off
+    still counts as *Never* until the new setting is set. *Show Push dialog for Commit and
+    Push* (`geet.push.showDialogForCommitAndPush`) still decides for Commit and Push, one
+    repository committed or several, unless this is *Never*.
   - **Or none of them does** (POST-P14cn, D49): `Don't show this dialog again` in its footer
-    (`geet.push.showDialog`) makes every one of those push straight away what the dialog
+    sets `geet.push.dialog` to *Never*: every Push pushes straight away what the dialog
     would have pushed had Push been pressed the moment it opened: the repositories it would
     tick, each to the target it would show, tags as last chosen, hooks run. A branch that tracks
     nothing is published (a new branch of its name, tracked from then on). A rejected push still
     asks Merge or Rebase, and the report is the same. The dialog still opens when a push cannot
     go ahead without it, with *Shown because …* at its top: a repository with no remote or no
     commits, a commit on no branch, commits that could not be listed, and (POST-P14df) a
-    branch that replaced commits it had pushed, which only Force Push settles. The project's
-    Push pushes every repository with something to push (POST-P14di), what the dialog ticks.
-    There the box is ticked; untick it and push to have the dialog back. It is kept on Push and
-    Force Push, never on Cancel.
+    branch that replaced commits it had pushed, which only Force Push settles. These open it
+    for a push of one repository by default too. The project's Push pushes every repository
+    with something to push (POST-P14di), what the dialog ticks. There the box is ticked;
+    untick it and push to have the default back. It is kept on Push and Force Push, never on
+    Cancel.
   - **A branch that replaced commits it had pushed** (an Amend, a Rebase, a Reword, an Undo
     of them; POST-P14df): the dialog warns at its top that Push will be refused and Force Push
     replaces them, or, for a protected branch, that it cannot be force-pushed. Geet tells it

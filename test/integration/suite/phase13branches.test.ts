@@ -178,7 +178,8 @@ suite('P13 branches hub', () => {
       `Rebase '${branch}' onto 'p13flat'`,
       `Merge 'p13flat' into '${branch}'`,
       "New Worktree from 'p13flat'…",
-      'Push…',
+      // POST-P14dj: one repository's push goes straight away, so no `…`.
+      'Push',
       'Rename…',
       'Delete',
     ]) {
@@ -215,6 +216,7 @@ suite('P13 branches hub', () => {
     assert.ok(!remote.includes('Rename…'));
     assert.ok(!remote.includes('Delete'));
     assert.ok(!remote.includes('Push…'));
+    assert.ok(!remote.includes('Push'));
 
     // A tag: no rebase/merge verbs that assume a branch.
     const tag = labelsFor({ repo, name: 'v1.0', type: 'tag', isCurrent: false });

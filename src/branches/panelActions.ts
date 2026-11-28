@@ -40,6 +40,7 @@ import { acrossOffer, branchOfRemote, type CheckoutTarget } from './checkoutAcro
 import { oneRepositoryItems } from './oneRepository';
 import { REPOSITORY_MENU, repositoryMenuFor } from './repositoryMenu';
 import { showInfo } from '../ui/notices';
+import { pushOneOpensDialog } from '../scm/dialogs/pushDialogMode';
 
 export interface PanelActionDeps {
   readonly core: Core;
@@ -352,7 +353,7 @@ export function branchMenu(
 export function repositoryMenu(root: string, repoCount: number): BranchPanelMenuItemDto[] {
   const items: BranchPanelMenuItemDto[] = [];
   let lastGroup: string | undefined;
-  for (const entry of repositoryMenuFor(repoCount)) {
+  for (const entry of repositoryMenuFor(repoCount, pushOneOpensDialog())) {
     if (lastGroup !== undefined && entry.group !== lastGroup) items.push({ kind: 'separator' });
     lastGroup = entry.group;
     const run: BranchPanelRunDto =
@@ -388,7 +389,8 @@ function shortLabel(id: string, head: string): string {
     case 'update':
       return vscode.l10n.t('Update');
     case 'push':
-      return vscode.l10n.t('Push…');
+      // One repository's: straight away unless `geet.push.dialog` is `always` (POST-P14dj).
+      return pushOneOpensDialog() ? vscode.l10n.t('Push…') : vscode.l10n.t('Push');
     case 'delete':
       return vscode.l10n.t('Delete');
     case 'newFrom':
@@ -486,7 +488,11 @@ export function cardButtons(
     out.push({
       label:
         id === 'push'
-          ? vscode.l10n.t('Push…')
+          ? // Several repositories open the dialog; where it applies in one, that
+            // one goes straight away unless `geet.push.dialog` is `always` (POST-P14dj).
+            found.appliesIn === 1 && !pushOneOpensDialog()
+            ? vscode.l10n.t('Push')
+            : vscode.l10n.t('Push…')
           : vscode.l10n.t('{0} in {1}', commonShort(id), found.appliesIn),
       title: commonActionLabel(found.spec.verb, found.appliesIn, pairs.length),
       icon: ACTION_ICON[id] ?? 'circle-small',

@@ -427,6 +427,47 @@ export function listedAtFirst(row: PushRowContent & Pick<PushRepoDto, 'checked' 
   return row.checked || row.loadError !== undefined || hasSomethingToPush(row);
 }
 
+// ---- when a Push opens the dialog (POST-P14dj) ------------------------------------------
+
+/**
+ * `geet.push.dialog`: which Pushes open the Push dialog.
+ * - `always`: every Push, as IntelliJ's do.
+ * - `exceptOneRepository`, the default: every Push but one of a single
+ *   repository named (its row's ↑ or right-click Push, the `⋯` with it alone
+ *   picked, a branch's Push in it, Push All up to Here), which pushes straight
+ *   away, as VS Code's Push does. The project's Push (`Ctrl+Shift+K`, the `⋯`
+ *   with nothing picked) opens it, in a workspace of one repository too, so it
+ *   is always in reach.
+ * - `never`: none; each pushes straight away what the dialog would have pushed
+ *   (POST-P14cn's `Don't show this dialog again`).
+ *
+ * In each, a push that cannot go ahead as it stands opens the dialog after
+ * all, saying why (`PushDialogNeed`). Commit and Push keeps its own switch,
+ * `geet.push.showDialogForCommitAndPush`, which counts unless this is `never`.
+ */
+export type PushDialogMode = 'always' | 'exceptOneRepository' | 'never';
+
+export const DEFAULT_PUSH_DIALOG_MODE: PushDialogMode = 'exceptOneRepository';
+
+/**
+ * The mode, from `geet.push.dialog` where it is set, else from POST-P14cn's
+ * on/off `geet.push.showDialog`, whose off is `never`. Anything else is the
+ * default: the old on was every Push opening the dialog only because that was
+ * then the default.
+ */
+export function resolvePushDialogMode(dialog: unknown, legacyShowDialog: unknown): PushDialogMode {
+  if (dialog === 'always' || dialog === 'exceptOneRepository' || dialog === 'never') return dialog;
+  return legacyShowDialog === false ? 'never' : DEFAULT_PUSH_DIALOG_MODE;
+}
+
+/**
+ * Whether a Push opens the dialog in `mode`. `oneNamed`: it names one
+ * repository and no other. The project's Push names none.
+ */
+export function opensPushDialog(mode: PushDialogMode, oneNamed: boolean): boolean {
+  return mode === 'always' || (mode === 'exceptOneRepository' && !oneNamed);
+}
+
 // ---- a Push without the dialog (POST-P14cn) ------------------------------------------
 
 /**

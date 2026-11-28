@@ -48,6 +48,9 @@ function shown(section: string, keys: Record<string, string | boolean>): string[
     if (re) return new RegExp(re[2]!, 'u').test(String(keys[re[1]!] ?? ''));
     const eq = /^(\S+)\s*==\s*'?([^']*)'?$/u.exec(t);
     if (eq) return String(keys[eq[1]!] ?? '') === eq[2];
+    // POST-P14dj: `config.geet.push.dialog != 'always'`, Push straight away.
+    const ne = /^(\S+)\s*!=\s*'?([^']*)'?$/u.exec(t);
+    if (ne) return String(keys[ne[1]!] ?? '') !== ne[2];
     return keys[t] === true;
   };
   return menu(section)
@@ -124,7 +127,8 @@ describe('the Commit window menus (POST-P14bf)', () => {
       'Show in New Log Tab',
       'Update Repository…',
       'Update Repository Without Fetching…',
-      'Push…',
+      // POST-P14dj: one repository's push goes straight away.
+      'Push',
       'Fetch',
       'New Branch…',
       'Checkout Tag or Revision…',
@@ -133,6 +137,9 @@ describe('the Commit window menus (POST-P14bf)', () => {
       'Manage Remotes…',
     ]);
     expect(shown('commitRepository', { ...repository, repoHasUnversioned: false })).not.toContain('Add to VCS');
+    // With `geet.push.dialog` `always`, the dialog follows: Push…, in Push's place.
+    const always = shown('commitRepository', { ...repository, 'config.geet.push.dialog': 'always' });
+    expect(always.filter((t) => t.startsWith('Push'))).toEqual(['Push…']);
   });
 
   it("ends a repository row's menu with the Repositories panel's menu for it, in its order, without its Commit (POST-P14cb)", () => {

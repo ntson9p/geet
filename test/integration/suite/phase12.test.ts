@@ -494,9 +494,12 @@ suite('P12 git tool window', () => {
       const saved = process.env['GEET_TEST_PUSH_DIALOG'];
       process.env['GEET_TEST_PUSH_DIALOG'] = 'cancel';
       p13.clearLastPushDialogRequest();
+      // POST-P14dj: one repository's push opens the dialog only with `always`.
+      await p13.setPushDialogMode('always');
       try {
         await vscode.commands.executeCommand('geet.log.pushAllUpToHere', { sha: mid });
       } finally {
+        await p13.setPushDialogMode(undefined);
         if (saved === undefined) delete process.env['GEET_TEST_PUSH_DIALOG'];
         else process.env['GEET_TEST_PUSH_DIALOG'] = saved;
       }

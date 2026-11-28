@@ -26,20 +26,21 @@ import {
   applyPushResult,
   buildPushParams,
   clearLastPushDialogRequest,
-  isPushDialogOn,
   lastPushDialogOpened,
   lastPushDialogRequest,
   planPushWithoutDialog,
   pushDialogHandlers,
   pushDialogNeedText,
   sayNothingToPush,
-  setPushDialogOn,
   setShowPushDialogForCommitAndPush,
   showPushDialog,
   showPushDialogForCommitAndPush,
   type PushDialogDeps,
   type PushDialogRequest,
 } from './pushDialog';
+import { whilePushing } from './pushActivity';
+import { pushDialogMode, setPushDialogMode } from './pushDialogMode';
+import { opensPushDialog } from './pushModel';
 import {
   clearLastPushRejectedPrompt,
   lastPushRejectedPrompt,
@@ -161,8 +162,13 @@ export interface Phase13Registry {
   clearLastPushDialogRequest: typeof clearLastPushDialogRequest;
   /** IntelliJ's *Show Push dialog for Commit and Push*. */
   setShowPushDialogForCommitAndPush: typeof setShowPushDialogForCommitAndPush;
-  /** POST-P14cn: `geet.push.showDialog`, what the footer's `Don't show this dialog again` writes. */
-  setPushDialogOn: typeof setPushDialogOn;
+  /**
+   * POST-P14dj: `geet.push.dialog`, what the footer's `Don't show this dialog
+   * again` writes (`never`); `undefined` puts the default back.
+   */
+  setPushDialogMode: typeof setPushDialogMode;
+  /** POST-P14dj: the mode as Geet reads it, the old on/off included. */
+  pushDialogMode: typeof pushDialogMode;
   /** POST-P14cn: what a Push without the dialog would do for `request`, without doing it. */
   planPushWithoutDialog: (request: PushDialogRequest) => ReturnType<typeof planPushWithoutDialog>;
   /**
@@ -305,7 +311,8 @@ export function registerPhase13Dialogs(
   };
 
   // P13-T1: Push — IntelliJ's `VcsPushDialog`, which every Push of Geet
-  // opens (POST-P14ao), unless `geet.push.showDialog` is off (POST-P14cn).
+  // opened (POST-P14ao). `geet.push.dialog` says which do now (POST-P14cn,
+  // POST-P14dj): by default all but a push of one repository named.
   // `geet.push` (P1) stays registered, hidden from the palette, for a
   // keybinding; Geet itself no longer calls it. Sync pushes its own way.
   /** The commit's branch, as `GitPushUpToCommitAction` picks it. */
@@ -340,8 +347,8 @@ export function registerPhase13Dialogs(
       return false;
     });
   /**
-   * POST-P14cn: a Push as `geet.push.showDialog` says. On, the dialog. Off,
-   * straight away: what the dialog would push had Push been pressed at once,
+   * POST-P14cn: a Push with the dialog (`options.dialog`), or straight away:
+   * what the dialog would push had Push been pressed at once,
    * reported as a push of the branch to its upstream is. The dialog opens
    * after all, saying why, for a push that cannot go ahead without it. Resolves
    * true when a push ran; with `waitForDialog` false (Commit and Push) it does
@@ -356,8 +363,12 @@ export function registerPhase13Dialogs(
       return options.waitForDialog ? shown : Promise.resolve(false);
     };
     if (options.dialog) return dialog();
+    // POST-P14dj: the repositories named show as being pushed from the moment
+    // the push is taken: reading what it would push comes first. Not while a
+    // dialog it opens after all is up; each push marks its own as it runs.
+    const marked = request.preselected.map((r) => r.root);
     try {
-      const plan = await planPushWithoutDialog(pushDeps, request);
+      const plan = await whilePushing(marked, () => planPushWithoutDialog(pushDeps, request));
       if (plan === undefined) {
         showInfo(vscode.l10n.t('There is no repository to push.'));
         return false;
@@ -368,9 +379,11 @@ export function registerPhase13Dialogs(
         return false;
       }
       if (plan.kind === 'dialog') return await dialog(pushDialogNeedText(plan.need));
-      const outcomes = await applyPushResult(pushDeps, plan.result, {
-        presentFailure: (err) => presentGitError(context, core, err),
-      });
+      const outcomes = await whilePushing(marked, () =>
+        applyPushResult(pushDeps, plan.result, {
+          presentFailure: (err) => presentGitError(context, core, err),
+        }),
+      );
       return outcomes.length > 0;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -379,33 +392,57 @@ export function registerPhase13Dialogs(
       return false;
     }
   };
-  /** Every Push but Commit and Push's: the dialog unless the setting is off. */
-  const push = (request: PushDialogRequest): Promise<boolean> =>
-    pushAsSet(request, { dialog: isPushDialogOn(), waitForDialog: true });
-  context.subscriptions.push(
-    vscode.commands.registerCommand('geet.push.dialog', async (arg?: unknown) => {
-      // POST-P14by: a list, the Branches panel's `⋯` with some repositories
-      // in view: every repository listed still, as IntelliJ's dialog lists them,
-      // and those checked.
-      const several = namedRepos(core, arg);
-      if (several !== undefined) {
-        if (several.length === 0) {
-          showInfo(vscode.l10n.t('Nothing to push: those repositories are no longer open.'));
-          return;
-        }
-        await push({ repos: core.repos, preselected: several, current: several[0]! });
+  /**
+   * Every Push but Commit and Push's, as `geet.push.dialog` says
+   * (`opensPushDialog`, POST-P14dj): `oneNamed`, it names one repository and
+   * no other, which by default pushes straight away.
+   */
+  const push = (request: PushDialogRequest, oneNamed: boolean): Promise<boolean> =>
+    pushAsSet(request, { dialog: opensPushDialog(pushDialogMode(), oneNamed), waitForDialog: true });
+  /**
+   * IntelliJ's `Push…`. A list (POST-P14by: the Repositories panel's `⋯` with
+   * some picked) checks those; one root (a repository's row, its menu) checks
+   * that one; nothing is the project's Push, which names none. One named
+   * pushes straight away unless `geet.push.dialog` is `always` (POST-P14dj).
+   */
+  const pushCommand = async (arg?: unknown): Promise<void> => {
+    const several = namedRepos(core, arg);
+    if (several !== undefined) {
+      if (several.length === 0) {
+        showInfo(vscode.l10n.t('Nothing to push: those repositories are no longer open.'));
         return;
       }
-      // IntelliJ's `Push…`: every repository listed; the one named — a
-      // Repositories row — checked, else the one the user is in.
-      const named = namedRepo(core, arg);
-      const current = resolveRepo(core, arg);
-      await push({
+      await push({ repos: core.repos, preselected: several, current: several[0]! }, several.length === 1);
+      return;
+    }
+    const named = namedRepo(core, arg);
+    const current = resolveRepo(core, arg);
+    await push(
+      {
         repos: core.repos,
         preselected: named !== undefined ? [named] : [],
         ...(current !== undefined ? { current } : {}),
-      });
-    }),
+      },
+      named !== undefined,
+    );
+  };
+  context.subscriptions.push(
+    vscode.commands.registerCommand('geet.push.dialog', pushCommand),
+    // POST-P14dj: the same, titled `Push` with no `…`: the menus of one
+    // repository show it while a push of one goes straight away
+    // (`geet.push.dialog` is not `always`), and `Push…` otherwise.
+    vscode.commands.registerCommand('geet.push.now', pushCommand),
+    ...(
+      [
+        ['geet.branches.pushNow', 'geet.branches.push'],
+        ['geet.log.branch.pushNow', 'geet.log.branch.push'],
+        ['geet.log.pushAllUpToHereNow', 'geet.log.pushAllUpToHere'],
+      ] as const
+    ).map(([twin, command]) =>
+      vscode.commands.registerCommand(twin, (...args: unknown[]) =>
+        vscode.commands.executeCommand(command, ...args),
+      ),
+    ),
     // A branch's `Push…` (IntelliJ's `GitPushBranchAction`): that branch, in
     // the repositories named — one, or every one a common branch is in.
     // Internal, called by the branch rows. Resolves once the dialog closes, or
@@ -420,7 +457,10 @@ export function registerPhase13Dialogs(
         if (repos.length === 0 || typeof branchArg !== 'string' || branchArg.length === 0) {
           return false;
         }
-        return push({ repos, preselected: repos, source: { kind: 'branch', branch: branchArg } });
+        return push(
+          { repos, preselected: repos, source: { kind: 'branch', branch: branchArg } },
+          repos.length === 1,
+        );
       },
     ),
     // `Push All up to Here…` (IntelliJ's `GitPushUpToCommitAction`): the commit
@@ -431,12 +471,15 @@ export function registerPhase13Dialogs(
         const repo = namedRepo(core, arg);
         if (!repo || typeof shaArg !== 'string' || shaArg.length === 0) return false;
         const branch = await branchHolding(repo, shaArg);
-        return push({
-          repos: [repo],
-          preselected: [repo],
-          current: repo,
-          source: { kind: 'revision', sha: shaArg, ...(branch !== undefined ? { branch } : {}) },
-        });
+        return push(
+          {
+            repos: [repo],
+            preselected: [repo],
+            current: repo,
+            source: { kind: 'revision', sha: shaArg, ...(branch !== undefined ? { branch } : {}) },
+          },
+          true,
+        );
       },
     ),
     // POST-P14af: a tracked branch pushed to its upstream, the IntelliJ way —
@@ -457,8 +500,10 @@ export function registerPhase13Dialogs(
     // POST-P14ah: `Commit and Push…` once its commits have landed — IntelliJ's
     // push-after-commit. With *Show Push dialog for Commit and Push* on (its
     // default) that is the Push dialog, for the repositories just committed;
-    // off — or with `geet.push.showDialog` off (POST-P14cn) — they are
-    // pushed straight away, as a Push without the dialog pushes. Internal: the
+    // off — or with `geet.push.dialog` `never` (POST-P14cn, POST-P14dj) — they
+    // are pushed straight away, as a Push without the dialog pushes. One
+    // repository committed is not singled out: Commit and Push keeps its own
+    // switch (POST-P14dj). Internal: the
     // commit flow is the only caller, and hands over every repository it
     // committed at once, so a commit spanning several opens one dialog, or
     // runs one push, not one each.
@@ -475,7 +520,10 @@ export function registerPhase13Dialogs(
       // are the ones checked, and the ones pushed without the dialog.
       await pushAsSet(
         { repos: core.repos, preselected: repos, current: repos[0]! },
-        { dialog: isPushDialogOn() && showPushDialogForCommitAndPush(), waitForDialog: false },
+        {
+          dialog: pushDialogMode() !== 'never' && showPushDialogForCommitAndPush(),
+          waitForDialog: false,
+        },
       );
     }),
   );
@@ -720,7 +768,8 @@ export function registerPhase13Dialogs(
     lastPushDialogOpened,
     clearLastPushDialogRequest,
     setShowPushDialogForCommitAndPush,
-    setPushDialogOn,
+    setPushDialogMode,
+    pushDialogMode,
     planPushWithoutDialog: (request) => planPushWithoutDialog(pushDeps, request),
     showPushDialog: (request, showAll) => showPushDialog(pushDeps, request, undefined, showAll),
     // The question as it would read against what was fetched last: the real

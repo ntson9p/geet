@@ -1907,6 +1907,11 @@ export interface BranchPanelRepoDto {
   readonly operation?: BranchPanelOperationDto;
   /** A fetch Geet started is running here. */
   readonly fetching: boolean;
+  /**
+   * POST-P14dj: a push is running here, or being prepared: the row's push
+   * button spins. A push of one repository has no dialog to show it was taken.
+   */
+  readonly pushing?: boolean;
   readonly locals: readonly BranchPanelRefDto[];
   readonly remotes: readonly BranchPanelRefDto[];
   readonly tags: readonly BranchPanelRefDto[];
@@ -1938,6 +1943,12 @@ export interface BranchPanelStateDto {
   readonly palette: 'default' | 'colorBlind';
   /** `geet.keymap.intellij`: Ctrl+T, Ctrl+K and Ctrl+Shift+K are bound, so the menu names them. */
   readonly intellijKeymap?: boolean;
+  /**
+   * POST-P14dj: a push of one repository opens the Push dialog
+   * (`geet.push.dialog` `always`), so its items say `Push…`; otherwise it goes
+   * straight away, and they say `Push`.
+   */
+  readonly pushOneOpensDialog?: boolean;
   /**
    * POST-P14ce: the repositories picked, kept by the host since the Commit
    * window follows them too; none for every repository.

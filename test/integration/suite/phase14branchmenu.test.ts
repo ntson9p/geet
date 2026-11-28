@@ -193,7 +193,8 @@ suite('P14 branch menu parity', () => {
       `New Branch from '${current}'…`,
       'Show Diff with Working Tree',
       `New Worktree from '${current}'…`,
-      'Push…',
+      // POST-P14dj: one repository's push goes straight away, so no `…`.
+      'Push',
       'Rename…',
       'Toggle Favorite',
     ]) {
@@ -326,9 +327,12 @@ suite('P14 branch menu parity', () => {
     const savedDialog = process.env['GEET_TEST_PUSH_DIALOG'];
     process.env['GEET_TEST_PUSH_DIALOG'] = 'cancel';
     reg13.clearLastPushDialogRequest();
+    // POST-P14dj: one repository's push opens the dialog only with `always`.
+    await reg13.setPushDialogMode('always');
     try {
       await push.run(ctx);
     } finally {
+      await reg13.setPushDialogMode(undefined);
       if (savedDialog === undefined) delete process.env['GEET_TEST_PUSH_DIALOG'];
       else process.env['GEET_TEST_PUSH_DIALOG'] = savedDialog;
     }

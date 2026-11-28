@@ -165,9 +165,12 @@ suite('P13 dialogs', () => {
     const saved = process.env['GEET_TEST_PUSH_DIALOG'];
     process.env['GEET_TEST_PUSH_DIALOG'] = 'cancel';
     reg.clearLastPushDialogRequest();
+    // POST-P14dj: one repository's push opens the dialog only with `always`.
+    await reg.setPushDialogMode('always');
     try {
       await vscode.commands.executeCommand('geet.push.dialog', repo.root);
     } finally {
+      await reg.setPushDialogMode(undefined);
       if (saved === undefined) delete process.env['GEET_TEST_PUSH_DIALOG'];
       else process.env['GEET_TEST_PUSH_DIALOG'] = saved;
     }
@@ -1861,16 +1864,16 @@ suite('P13 dialogs', () => {
         assert.strictEqual(remoteHead(), git('rev-parse', 'HEAD').trim(), 'the commit reached the remote');
       });
 
-      test('POST-P14cn: with geet.push.showDialog off, Commit and Push pushes straight away too', async function () {
+      test('POST-P14cn: with geet.push.dialog never, Commit and Push pushes straight away too', async function () {
         this.timeout(90_000);
         // *Show Push dialog for Commit and Push* stays on: the general switch wins.
-        await reg.setPushDialogOn(false);
+        await reg.setPushDialogMode('never');
         try {
           await commitAndPushRepoC('P14cn commit and push, no dialog');
         } finally {
-          await reg.setPushDialogOn(undefined);
+          await reg.setPushDialogMode(undefined);
         }
-        assert.strictEqual(reg.lastPushDialogRequest(), undefined, 'no dialog with geet.push.showDialog off');
+        assert.strictEqual(reg.lastPushDialogRequest(), undefined, 'no dialog with geet.push.dialog never');
         assert.strictEqual(remoteHead(), git('rev-parse', 'HEAD').trim(), 'the commit reached the remote');
       });
     });
@@ -1878,23 +1881,24 @@ suite('P13 dialogs', () => {
     // ---- POST-P14cn · Push without the dialog ------------------------------------------
 
     suite('POST-P14cn push without the dialog', () => {
-      const showDialog = (): boolean | undefined =>
-        vscode.workspace.getConfiguration('geet').get<boolean>('push.showDialog');
+      /** POST-P14dj: `geet.push.dialog` as Geet reads it, the old on/off included. */
+      const dialogMode = (): string => reg.pushDialogMode();
       const labelOf = (r: RepoHandle): string =>
         repoLabels(core.repos.map((x) => x.root)).get(r.root) ?? path.basename(r.root);
 
       /**
-       * `fn` with `geet.push.showDialog` off, and the dialog's test seam on:
-       * a dialog that opens anyway records why and closes unanswered.
+       * `fn` with `geet.push.dialog` `never` (POST-P14cn's off), and the
+       * dialog's test seam on: a dialog that opens anyway records why and
+       * closes unanswered.
        */
       const withoutDialog = async <T>(fn: () => Thenable<T> | Promise<T>): Promise<T> => {
         const saved = process.env['GEET_TEST_PUSH_DIALOG'];
         process.env['GEET_TEST_PUSH_DIALOG'] = 'cancel';
-        await reg.setPushDialogOn(false);
+        await reg.setPushDialogMode('never');
         try {
           return await fn();
         } finally {
-          await reg.setPushDialogOn(undefined);
+          await reg.setPushDialogMode(undefined);
           if (saved === undefined) delete process.env['GEET_TEST_PUSH_DIALOG'];
           else process.env['GEET_TEST_PUSH_DIALOG'] = saved;
         }
@@ -1941,12 +1945,102 @@ suite('P13 dialogs', () => {
 
       suiteTeardown(async function () {
         this.timeout(30_000);
-        await reg.setPushDialogOn(undefined);
+        await reg.setPushDialogMode(undefined);
         await reg.setUpdateAllRepositoriesIfRejected(undefined);
       });
 
-      test('POST-P14cn: the dialog is on by default', () => {
-        assert.strictEqual(showDialog(), true);
+      test('POST-P14dj: by default the dialog opens for the project and several, not for one repository', () => {
+        assert.strictEqual(dialogMode(), 'exceptOneRepository');
+      });
+
+      /** `fn` with the dialog's test seam on: a dialog that opens records what for, and closes unanswered. */
+      const dialogCancelled = async <T>(fn: () => Thenable<T> | Promise<T>): Promise<T> => {
+        const saved = process.env['GEET_TEST_PUSH_DIALOG'];
+        process.env['GEET_TEST_PUSH_DIALOG'] = 'cancel';
+        try {
+          return await fn();
+        } finally {
+          if (saved === undefined) delete process.env['GEET_TEST_PUSH_DIALOG'];
+          else process.env['GEET_TEST_PUSH_DIALOG'] = saved;
+        }
+      };
+
+      test('POST-P14dj: a repository’s Push pushes it straight away, its row, its menu and the ⋯ alike; the project’s opens the dialog', async function () {
+        this.timeout(120_000);
+        await dialogCancelled(async () => {
+          // A Repositories row's push button and right-click Push.
+          const one = localCommit('p13/p14dj-row.txt', 'row\n', 'P14dj a row');
+          await repo.refresher.refreshNow();
+          await vscode.commands.executeCommand('geet.push.dialog', repo.root);
+          assert.strictEqual(reg.lastPushDialogOpened(), undefined, 'one repository: no dialog');
+          assert.strictEqual(remoteHead(), one, 'pushed straight away');
+          // The menus' twin, titled Push.
+          const two = localCommit('p13/p14dj-now.txt', 'now\n', 'P14dj the menu');
+          await repo.refresher.refreshNow();
+          await vscode.commands.executeCommand('geet.push.now', repo.root);
+          assert.strictEqual(remoteHead(), two);
+          // A list of one: the Repositories panel's ⋯ with it alone picked.
+          const three = localCommit('p13/p14dj-list.txt', 'list\n', 'P14dj a list of one');
+          await repo.refresher.refreshNow();
+          await vscode.commands.executeCommand('geet.push.dialog', [repo.root]);
+          assert.strictEqual(remoteHead(), three);
+          assert.strictEqual(reg.lastPushDialogOpened(), undefined);
+          // The project's Push (Ctrl+Shift+K, the ⋯ with nothing picked): the dialog.
+          const four = localCommit('p13/p14dj-project.txt', 'project\n', 'P14dj the project');
+          await repo.refresher.refreshNow();
+          await vscode.commands.executeCommand('geet.push.dialog');
+          const opened = reg.lastPushDialogOpened();
+          assert.ok(opened !== undefined && opened.nothingToPush !== true, 'the project’s Push opens the dialog');
+          assert.notStrictEqual(remoteHead(), four, 'nothing pushed before the dialog says so');
+        });
+      });
+
+      test('POST-P14dj: a branch’s Push and Push All up to Here, in one repository, go straight away', async function () {
+        this.timeout(120_000);
+        const first = localCommit('p13/p14dj-a.txt', 'a\n', 'P14dj up to here');
+        const second = localCommit('p13/p14dj-b.txt', 'b\n', 'P14dj the branch');
+        await repo.refresher.refreshNow();
+        await dialogCancelled(async () => {
+          assert.strictEqual(await vscode.commands.executeCommand<boolean>('geet.push.upTo', repo.root, first), true);
+          assert.strictEqual(remoteHead(), first, 'that commit and what came before it');
+          assert.strictEqual(
+            await vscode.commands.executeCommand<boolean>('geet.push.branch', [repo.root], branch),
+            true,
+          );
+          assert.strictEqual(remoteHead(), second);
+        });
+        assert.strictEqual(reg.lastPushDialogOpened(), undefined, 'no dialog for either');
+      });
+
+      test('POST-P14dj: with geet.push.dialog always, a repository’s Push opens the dialog', async function () {
+        this.timeout(90_000);
+        localCommit('p13/p14dj-always.txt', 'always\n', 'P14dj always');
+        await repo.refresher.refreshNow();
+        const before = remoteHead();
+        await reg.setPushDialogMode('always');
+        try {
+          await dialogCancelled(() => vscode.commands.executeCommand('geet.push.dialog', repo.root));
+        } finally {
+          await reg.setPushDialogMode(undefined);
+        }
+        assert.deepStrictEqual(reg.lastPushDialogOpened()?.preselected, [repo.root]);
+        assert.strictEqual(remoteHead(), before, 'nothing pushed before the dialog says so');
+      });
+
+      test('POST-P14dj: the old geet.push.showDialog off reads as never until geet.push.dialog is set, which clears it', async function () {
+        this.timeout(30_000);
+        const cfg = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('geet');
+        await cfg().update('push.showDialog', false, vscode.ConfigurationTarget.Global);
+        try {
+          assert.strictEqual(dialogMode(), 'never', 'POST-P14cn’s off carries over');
+          await reg.setPushDialogMode('always');
+          assert.strictEqual(dialogMode(), 'always', 'the new setting, once set, decides');
+          assert.strictEqual(cfg().inspect('push.showDialog')?.globalValue, undefined, 'and the old one is gone');
+        } finally {
+          await cfg().update('push.showDialog', undefined, vscode.ConfigurationTarget.Global);
+          await reg.setPushDialogMode(undefined);
+        }
+        assert.strictEqual(dialogMode(), 'exceptOneRepository');
       });
 
       test('POST-P14cn: without the dialog, Push posts what the dialog would: its rows, as they open', async function () {
@@ -2178,18 +2272,18 @@ suite('P13 dialogs', () => {
           await repo.refresher.refreshNow();
           const off = await reg.applyPushResult({ ...fromDialog(branch), dontShowAgain: true });
           assert.match(off[0]!, /pushed/, off.join(' · '));
-          assert.strictEqual(showDialog(), false, 'ticked: every Push goes straight through');
+          assert.strictEqual(dialogMode(), 'never', 'ticked: every Push goes straight through');
           // The dialog that opened anyway, pressed with the box unticked.
           await reg.applyPushResult({ ...fromDialog(branch), dontShowAgain: false });
-          assert.strictEqual(showDialog(), true, 'unticked: the dialog is back');
+          assert.strictEqual(dialogMode(), 'exceptOneRepository', 'unticked: the default is back');
           // A payload without it changes nothing.
-          await reg.setPushDialogOn(false);
+          await reg.setPushDialogMode('never');
           await reg.applyPushResult(fromDialog(branch));
-          assert.strictEqual(showDialog(), false);
+          assert.strictEqual(dialogMode(), 'never');
         } finally {
-          await reg.setPushDialogOn(undefined);
+          await reg.setPushDialogMode(undefined);
         }
-        assert.strictEqual(showDialog(), true);
+        assert.strictEqual(dialogMode(), 'exceptOneRepository');
       });
 
       test('POST-P14cn: a push the remote turns away still asks Merge or Rebase, then pushes again', async function () {

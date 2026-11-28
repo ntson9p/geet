@@ -8,6 +8,7 @@
 import * as vscode from 'vscode';
 import type { RepoHandle } from '../core/core';
 import type { RefInfo } from '../core/model/refs';
+import { pushOneOpensDialog } from '../scm/dialogs/pushDialogMode';
 import type { BranchOps } from './branchOps';
 import { branchOfRemote } from './checkoutAcrossModel';
 import type { RefService } from './refService';
@@ -302,9 +303,12 @@ export function createBranchActions(deps: BranchActionDeps): BranchAction[] {
     {
       id: 'push',
       group: 'push',
-      label: () => vscode.l10n.t('Push…'),
+      // `Push` when it goes straight away, as one repository's does unless
+      // `geet.push.dialog` is `always` (POST-P14dj); `Push…` with the dialog.
+      label: () => (pushOneOpensDialog() ? vscode.l10n.t('Push…') : vscode.l10n.t('Push')),
       applies: (ctx) => isLocalBranch(ctx),
-      // The Push dialog for this branch (POST-P14ao), which reports for itself.
+      // The Push dialog for this branch (POST-P14ao), or straight away
+      // (POST-P14dj); either reports for itself.
       run: async (ctx) => {
         await deps.ops.pushBranch(ctx.repo, ctx.name);
       },

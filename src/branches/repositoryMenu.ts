@@ -27,7 +27,10 @@ export const REPOSITORY_MENU: readonly RepositoryMenuEntry[] = [
   { command: 'geet.update.repository', label: 'Update Repository…', group: 'update' },
   // From each remote branch as last fetched: instant, and offline.
   { command: 'geet.update.repositoryWithoutFetch', label: 'Update Repository Without Fetching…', group: 'update' },
-  { command: 'geet.push.dialog', label: 'Push…', group: 'update' },
+  // POST-P14dj: one repository's Push goes straight away, so `Push`; with
+  // `geet.push.dialog` `always` it is `Push…` (`repositoryMenuFor`), as the
+  // Repositories section's own menu switches on that setting.
+  { command: 'geet.push.now', label: 'Push', group: 'update' },
   { command: 'geet.fetch', label: 'Fetch', group: 'update' },
   { command: 'geet.commit', label: 'Commit', group: 'commit' },
   { command: 'geet.branch.new', label: 'New Branch…', group: 'branch' },
@@ -59,9 +62,26 @@ const AS_PROJECT: Readonly<Record<string, RepositoryMenuEntry>> = {
   },
 };
 
-/** A repository's menu in a workspace of `repoCount` repositories: `REPOSITORY_MENU`, or with one, `AS_PROJECT`'s. */
-export function repositoryMenuFor(repoCount: number): readonly RepositoryMenuEntry[] {
-  return repoCount > 1 ? REPOSITORY_MENU : REPOSITORY_MENU.map((entry) => AS_PROJECT[entry.command] ?? entry);
+/** POST-P14dj: Push as it reads while a push of one repository opens the dialog (`geet.push.dialog` `always`). */
+const PUSH_WITH_DIALOG: RepositoryMenuEntry = { command: 'geet.push.dialog', label: 'Push…', group: 'update' };
+
+/**
+ * A repository's menu in a workspace of `repoCount` repositories:
+ * `REPOSITORY_MENU`, or with one, `AS_PROJECT`'s. `pushOpensDialog`: a push of
+ * one repository opens the Push dialog, so its entry is `Push…` (POST-P14dj).
+ */
+export function repositoryMenuFor(
+  repoCount: number,
+  pushOpensDialog = false,
+): readonly RepositoryMenuEntry[] {
+  if (repoCount > 1 && !pushOpensDialog) return REPOSITORY_MENU;
+  return REPOSITORY_MENU.map((entry) =>
+    pushOpensDialog && entry.command === 'geet.push.now'
+      ? PUSH_WITH_DIALOG
+      : repoCount > 1
+        ? entry
+        : (AS_PROJECT[entry.command] ?? entry),
+  );
 }
 
 /** The menu as the view draws it: ids are the commands, a rule before each new group. */

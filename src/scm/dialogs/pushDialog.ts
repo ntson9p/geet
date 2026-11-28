@@ -8,10 +8,12 @@
  * Every Push of Geet opens it, as every Push of IntelliJ does: `Push…`
  * (Ctrl+Shift+K) for the workspace, a branch's `Push…` for that branch, `Push
  * All up to Here…` for a commit, and `Commit and Push…` once its commits land.
- * POST-P14cn: with `geet.push.showDialog` off (its footer's `Don't show this
+ * POST-P14cn: with `geet.push.dialog` `never` (its footer's `Don't show this
  * dialog again`) each of them pushes straight away instead, what the dialog
  * would push had Push been pressed at once, and the dialog opens only for a
  * push that cannot go ahead without it (`pushModel.pushWithoutDialog`).
+ * POST-P14dj: by default a push of one repository named does so too; the
+ * project's Push and a push of several open the dialog (`opensPushDialog`).
  * POST-P14df: one is a branch that replaced commits it had pushed (an Amend,
  * a Rebase, a Reword of them), which only Force Push settles; open for any
  * Push, the dialog warns of it at its top.
@@ -84,6 +86,7 @@ import {
 import type { PushTagsMode } from './pushArgs';
 import { pushAndReport, pushOutcomeLine, type PushReportOptions, type PushTarget } from './pushRun';
 import { showInfo } from '../../ui/notices';
+import { pushDialogMode, setPushDialogMode } from './pushDialogMode';
 import { replacesPushedCommits } from '../../rewrite/pushNeed';
 
 export interface PushDialogDeps {
@@ -464,7 +467,7 @@ export async function buildPushParams(
     ui: uiOf(deps.state),
     colors: statusColorOverrides(),
     ...(issue !== undefined ? { issue } : {}),
-    dontShowAgain: !isPushDialogOn(),
+    dontShowAgain: pushDialogMode() === 'never',
     ...(because !== undefined ? { openedBecause: because } : {}),
     ...(notice !== undefined ? { notice } : {}),
     ...(showAll ? { showAll: true } : {}),
@@ -472,7 +475,7 @@ export async function buildPushParams(
 }
 
 /**
- * POST-P14cn: a Push with `geet.push.showDialog` off. What the dialog would
+ * POST-P14cn: a Push without the dialog (`opensPushDialog`). What the dialog would
  * push had Push been pressed the moment it opened (`pushWithoutDialog`), read
  * as the dialog reads it, for the repositories it would tick and no others.
  * `undefined` when there is no repository to push at all.
@@ -807,15 +810,18 @@ export async function applyPushResult(
   const remembered: Array<{ repo: RepoHandle; entry: RecentPushTarget }> = [];
 
   // `Don't show this dialog again`, as IntelliJ keeps its checkbox: on Push,
-  // not on Cancel, and before the push runs.
-  if (result.dontShowAgain !== undefined && result.dontShowAgain === isPushDialogOn()) {
-    await setPushDialogOn(!result.dontShowAgain);
+  // not on Cancel, and before the push runs. Ticked is `never`; unticked
+  // where it showed ticked puts the default back (POST-P14dj).
+  if (result.dontShowAgain !== undefined && result.dontShowAgain !== (pushDialogMode() === 'never')) {
+    await setPushDialogMode(result.dontShowAgain ? 'never' : undefined);
     showInfo(
       result.dontShowAgain
         ? vscode.l10n.t(
-            'Push now pushes straight away, without the Push dialog. To see it again, turn on the setting geet.push.showDialog.',
+            'Push now pushes straight away, without the Push dialog. To see it again, change the setting geet.push.dialog.',
           )
-        : vscode.l10n.t('The Push dialog opens for every push again.'),
+        : vscode.l10n.t(
+            "The Push dialog opens again for the project's Push and for several repositories. A push of one repository goes straight away.",
+          ),
     );
   }
 
@@ -885,26 +891,11 @@ export async function applyPushResult(
 }
 
 /**
- * POST-P14cn: every Push opens this dialog, the default. Off (the footer's
- * `Don't show this dialog again`), every Push pushes straight away, Commit and
- * Push included, and the dialog opens only for a push that needs it.
- */
-const SHOW_DIALOG = 'push.showDialog';
-
-export function isPushDialogOn(): boolean {
-  return vscode.workspace.getConfiguration('geet').get<boolean>(SHOW_DIALOG, true);
-}
-
-/** What the checkbox writes; also a test seam, where `undefined` puts the default back. */
-export async function setPushDialogOn(value: boolean | undefined): Promise<void> {
-  await writeSetting('geet', SHOW_DIALOG, value);
-}
-
-/**
  * IntelliJ's *Show Push dialog for Commit and Push* (POST-P14ah), on by
  * default as it is there: `Commit and Push…` opens this dialog for the
  * repositories it just committed. Off, it pushes them straight away. It counts
- * only while `geet.push.showDialog` is on: off, no Push opens the dialog.
+ * unless `geet.push.dialog` is `never` (POST-P14dj; before, while
+ * `geet.push.showDialog` was on): then no Push opens the dialog.
  */
 const SHOW_FOR_COMMIT_AND_PUSH = 'push.showDialogForCommitAndPush';
 

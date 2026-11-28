@@ -4,16 +4,19 @@ import {
   branchSource,
   defaultPushTarget,
   defaultRemote,
+  DEFAULT_PUSH_DIALOG_MODE,
   forcePushConfirmation,
   hasSomethingToPush,
   initiallyChecked,
   isBranchProtected,
   listedAtFirst,
+  opensPushDialog,
   outgoingRange,
   pushDialogTitle,
   pushRefspec,
   pushWithoutDialog,
   remembersTarget,
+  resolvePushDialogMode,
   revisionSource,
   RECENT_PUSH_TARGETS_LIMIT,
   setsUpstream,
@@ -382,6 +385,38 @@ describe('what the Push dialog lists', () => {
     expect(listedAtFirst({ ...content(), checked: true })).toBe(true);
     // Its commits could not be listed: it may have some.
     expect(listedAtFirst({ ...content(), checked: false, loadError: 'bad revision' })).toBe(true);
+  });
+});
+
+/**
+ * POST-P14dj: the owner asked that a push of one repository go straight away,
+ * as VS Code's does, with a setting to show the dialog anyway; asked, they
+ * chose one setting of three choices over a second on/off beside POST-P14cn's.
+ */
+describe('which Pushes open the dialog (geet.push.dialog)', () => {
+  it('reads the setting where it is set, else the old on/off: off is never', () => {
+    expect(DEFAULT_PUSH_DIALOG_MODE).toBe('exceptOneRepository');
+    for (const mode of ['always', 'exceptOneRepository', 'never'] as const) {
+      // Set, it wins over the old on/off either way.
+      expect(resolvePushDialogMode(mode, false)).toBe(mode);
+      expect(resolvePushDialogMode(mode, true)).toBe(mode);
+    }
+    expect(resolvePushDialogMode(undefined, false)).toBe('never');
+    // The old on was every Push with the dialog only because that was the default.
+    expect(resolvePushDialogMode(undefined, true)).toBe('exceptOneRepository');
+    expect(resolvePushDialogMode(undefined, undefined)).toBe('exceptOneRepository');
+    // A value no version wrote is the default, not a guess.
+    expect(resolvePushDialogMode('sometimes', false)).toBe('never');
+    expect(resolvePushDialogMode('sometimes', true)).toBe('exceptOneRepository');
+  });
+
+  it('opens it for the project and several by default, not for one repository named', () => {
+    expect(opensPushDialog('exceptOneRepository', true)).toBe(false);
+    expect(opensPushDialog('exceptOneRepository', false)).toBe(true);
+    expect(opensPushDialog('always', true)).toBe(true);
+    expect(opensPushDialog('always', false)).toBe(true);
+    expect(opensPushDialog('never', true)).toBe(false);
+    expect(opensPushDialog('never', false)).toBe(false);
   });
 });
 

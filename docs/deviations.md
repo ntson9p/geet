@@ -63,7 +63,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D46](#d46--the-commit-windows-counter-ticks-every-change-and-its-blank-space-has-a-menu) | The Commit window's counter is a box that ticks every change, and the list's blank space has a menu of its own | Deliberate (owner's request) |
 | [D47](#d47--date-format-is-in-the-logs-eye-menu) | The log's date format is chosen in its eye menu, not in a settings page; off Windows the "system" format is VS Code's display language's | Deliberate (owner's request); the second, a platform limit |
 | [D48](#d48--generate-commit-message-uses-a-model-vs-code-has) | Generate Commit Message is written by a language model VS Code has, chosen in Geet; its button is in the message box's corner and its prompt in a setting | Platform (an extension brings no model); the rest deliberate |
-| [D49](#d49--every-push-can-go-without-the-push-dialog) | Every Push can push straight away, without the Push dialog (`Don't show this dialog again`, `geet.push.showDialog`), not Commit and Push alone; the dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
+| [D49](#d49--every-push-can-go-without-the-push-dialog) | A push of one repository goes straight away by default, without the Push dialog; the project's Push and a push of several open it. `geet.push.dialog`: *Always*, or *Never* (`Don't show this dialog again`). The dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
 | [D50](#d50--the-push-dialog-lists-only-what-has-something-to-push) | The Push dialog lists only the repositories with something to push, and those named; *Show all repositories* lists the rest. The project's Push checks every repository with something to push | Deliberate (owner's request) |
 
 ---
@@ -1433,7 +1433,8 @@ source lacks (`shouldShow`; the remote is asked first, `GitPushDivergenceDetecto
 
 | IntelliJ | Geet | Why |
 | --- | --- | --- |
-| Push… always opens the dialog | Every Push dialog has `Don't show this dialog again` (`geet.push.showDialog`). Ticked, Push…, a branch's Push…, Push All up to Here… and Commit and Push all push straight away, what the dialog would have pushed | The owner's request: some users do not want the list of commits every time, and want to push or publish at once |
+| Push… always opens the dialog | By default (POST-P14dj) a push of one repository goes straight away, what the dialog would have pushed: a Repositories row's Push, the `⋯` with it alone picked, a branch's Push in one repository, Push All up to Here; their items lose the `…`. The project's `Push…` and a push of several open the dialog, in a workspace of one repository too. `geet.push.dialog` *Always* is IntelliJ's way | The owner's request: as VS Code's Push, with a setting to show the dialog anyway |
+| Only Commit and Push can do without it | Every Push dialog has `Don't show this dialog again`: `geet.push.dialog` *Never* (POST-P14cn; the on/off `geet.push.showDialog` until POST-P14dj). Push…, a branch's Push…, Push All up to Here… and Commit and Push then all push straight away | The owner's request: some users do not want the list of commits every time, and want to push or publish at once |
 | Unticked after Commit and Push, the dialog still opens for a protected branch | Nothing singles out a protected branch | Asked for: push at once. A protected branch already refuses Force Push, the one push that rewrites it |
 | Opens anyway when the push is not possible | Opens anyway and says why at its top (*Shown because …*): a repository with no remote or no commits, a commit on no branch (its target would be a made-up `detached`), commits that could not be listed. Several repositories and nothing named no longer opens it: the project's Push pushes each with something to push (D50) | Each is settled in the dialog: Define remote, the target, the ticks |
 | Opens anyway when the target has diverged on the remote | Opens anyway, saying why, when the branch replaced commits it had pushed (POST-P14df), told from the remote branch as last fetched; for new commits on the remote, pushes, and a rejected push asks Merge or Rebase and pushes again (POST-P14af) | A rewrite needs Force Push, which is in the dialog; the Merge or Rebase question would answer it wrongly. New commits on the remote are what that question settles. No remote is asked before the push |
@@ -1450,13 +1451,25 @@ any Push warns of it at its top. New commits from someone else are left to the M
 question, where a Force Push would take them away. The same gap was open after an Amend, which,
 unlike a Rebase or a Reword, offered no force push: it now offers one.
 *Show Push dialog for Commit and Push* (`geet.push.showDialogForCommitAndPush`) still turns the
-dialog off for Commit and Push alone, while this one is on.
+dialog off for Commit and Push alone, while this one is not *Never*; it decides for one repository
+committed as for several.
+
+**One repository straight away** (POST-P14dj). The owner asked that a push of one repository go
+at once, as VS Code's does, with a setting to show the dialog anyway. Asked, they chose one setting
+of three choices over a second on/off beside the first, which could have contradicted it. The
+project's `Push…` keeps the dialog even with one repository, so that Force Push, another target and
+the tags stay one click away without changing a setting. With no dialog to show the push was taken,
+the row's push button spins while it runs, and the progress and the result name the repository.
+The old on/off is still read: off is *Never* until `geet.push.dialog` is set, and setting it clears
+the old one.
 
 Why: the owner asked for a way to turn off the list of commits shown before a push, and to push
-or publish at once, perhaps by ticking a checkbox (POST-P14cn).
+or publish at once, perhaps by ticking a checkbox (POST-P14cn); then for one repository's push to
+go at once by default, with a setting to show the dialog anyway (POST-P14dj).
 
-**Revisitable:** yes. IntelliJ's protected-only variant would be a third value of
-`geet.push.showDialog`; the rule is `pushWithoutDialog` in `src/scm/dialogs/pushModel.ts`.
+**Revisitable:** yes. IntelliJ's protected-only variant would be a fourth value of
+`geet.push.dialog`; the rules are `opensPushDialog` and `pushWithoutDialog` in
+`src/scm/dialogs/pushModel.ts`.
 
 ## D50 · The Push dialog lists only what has something to push
 

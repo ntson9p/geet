@@ -207,6 +207,8 @@ export interface RepoPanelInput {
   readonly mainBranch?: string;
   readonly merged: readonly string[];
   readonly fetching: boolean;
+  /** POST-P14dj: a push is running here. */
+  readonly pushing?: boolean;
 }
 
 /** One repository, as the panel's first row and every branch row it owns read it. */
@@ -231,6 +233,7 @@ export function buildRepoDto(input: RepoPanelInput): BranchPanelRepoDto {
     changes: changeCount(snap),
     ...(operation !== undefined ? { operation } : {}),
     fetching: input.fetching,
+    ...(input.pushing === true ? { pushing: true } : {}),
     locals: locals.map(toRefDto),
     remotes: snap.refs
       .filter((r) => r.type === 'remote' && r.symrefTarget === undefined)

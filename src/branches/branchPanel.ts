@@ -50,6 +50,8 @@ import {
   type BranchPanelTargetDto,
 } from '../shared/protocol';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
+import { isPushing, onDidChangePushing } from '../scm/dialogs/pushActivity';
+import { pushOneOpensDialog } from '../scm/dialogs/pushDialogMode';
 import type { BranchAction } from './branchActions';
 import { createBranches } from './createBranches';
 import {
@@ -172,11 +174,15 @@ export class BranchPanelProvider {
           }
         }),
       ),
+      // POST-P14dj: a repository's push button spins while it is pushed.
+      toDisposable(onDidChangePushing(() => this.schedulePush())),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (
           e.affectsConfiguration('geet.branches') ||
           e.affectsConfiguration('geet.log.graphPalette') ||
-          e.affectsConfiguration(`geet.${INTELLIJ_KEYMAP_SETTING}`)
+          e.affectsConfiguration(`geet.${INTELLIJ_KEYMAP_SETTING}`) ||
+          e.affectsConfiguration('geet.push.dialog') ||
+          e.affectsConfiguration('geet.push.showDialog')
         ) {
           this.schedulePush();
         }
@@ -306,6 +312,7 @@ export class BranchPanelProvider {
           ...(merged.main !== undefined ? { mainBranch: merged.main } : {}),
           merged: merged.names,
           fetching: this.fetching.has(canonicalKey(root)),
+          pushing: isPushing(root),
         });
       }),
     );
@@ -323,6 +330,7 @@ export class BranchPanelProvider {
           ? 'colorBlind'
           : 'default',
       intellijKeymap: vscode.workspace.getConfiguration('geet').get<boolean>(INTELLIJ_KEYMAP_SETTING, false),
+      pushOneOpensDialog: pushOneOpensDialog(),
       // Read once the awaits above are over, so a push built across a pick
       // carries the pick as it is when it is sent, never as it was.
       scope: this.deps.reposInView.picked,

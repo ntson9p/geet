@@ -726,7 +726,7 @@ export function App() {
       const verbs: MenuItem[] =
         repositoryActionsPanel(state.repos.length) === 'branches'
           ? [
-              ...inViewItems(item, viewActions(state.repos, model.scopeRepos), state.intellijKeymap === true, run),
+              ...inViewItems(item, viewActions(state.repos, model.scopeRepos, state.pushOneOpensDialog === true), state.intellijKeymap === true, run),
               { kind: 'separator', id: 's1' },
             ]
           : [];
@@ -806,7 +806,7 @@ export function App() {
       const verbs: MenuItem[] =
         repositoryActionsPanel(state.repos.length) === 'repositories'
           ? [
-              ...inViewItems(item, viewActions(state.repos, model.scopeRepos), state.intellijKeymap === true, run),
+              ...inViewItems(item, viewActions(state.repos, model.scopeRepos, state.pushOneOpensDialog === true), state.intellijKeymap === true, run),
               { kind: 'separator', id: 's1' },
             ]
           : [];
@@ -1070,6 +1070,8 @@ export function App() {
    */
   const repoButtons = (repo: BranchPanelRepoDto, project: boolean) => ({
     updateTitle: project ? 'Update Project…' : 'Update Repository…',
+    // POST-P14dj: one repository's push goes straight away unless `geet.push.dialog` is `always`.
+    pushTitle: state.pushOneOpensDialog === true ? 'Push…' : 'Push',
     onUpdate: () => runCommand(project ? 'geet.update.dialog' : 'geet.update.repository', repo.root),
     onPush: () => runCommand('geet.push.dialog', repo.root),
     onFetch: () => runCommand('geet.fetch', repo.root),
@@ -1223,6 +1225,7 @@ export function App() {
               row={row}
               now={state.now}
               showInOut={state.showInOut}
+              pushOneOpensDialog={state.pushOneOpensDialog === true}
               markers={dotsShown}
               scopeRepos={model.scopeRepos}
               colorOf={colorOf}

@@ -8,7 +8,7 @@
  * a single selected commit, its details below. Footer: `? · [ ] Push tags:
  * [All ▾] · [x] Run Git hooks` (only when a pre-push hook exists) · `[ ] Don't
  * show this dialog again` (POST-P14cn: from then on every Push pushes straight
- * away) and `[Push ▾] [Cancel]`, `Force Push` in the split. Opened for a Push
+ * away; `geet.push.dialog` `never` since POST-P14dj) and `[Push ▾] [Cancel]`, `Force Push` in the split. Opened for a Push
  * that was to go straight away, it says why at its top; and it warns there
  * of a branch that replaced commits it had pushed (POST-P14df).
  *
@@ -104,7 +104,7 @@ const DONT_SHOW_HINT =
   'From now on, Push pushes straight away what this dialog would push. ' +
   'The dialog still opens when a push needs it: a repository with no remote or no commits, ' +
   'a commit on no branch, or a branch that replaced commits it had pushed. ' +
-  'Turn it back on with the setting geet.push.showDialog.';
+  'Change it back with the setting geet.push.dialog.';
 
 /** `Set upstream` counts only while it is shown: the target is not the upstream already. */
 function explicitUpstream(r: RepoState): boolean {
@@ -793,10 +793,13 @@ export function Push() {
                 checked={showAll}
                 onChange={(e) => setShowAll(e.currentTarget.checked)}
               />
+              {/* One line: the body stacks its children, as a caption goes under its label. */}
               <span className="gt-checkbox-body">
-                Show all repositories{' '}
-                <span className="gt-muted" data-testid="push-hidden-count">
-                  ({hiddenCount} more)
+                <span>
+                  Show all repositories{' '}
+                  <span className="gt-muted" data-testid="push-hidden-count">
+                    ({hiddenCount} more)
+                  </span>
                 </span>
               </span>
             </label>

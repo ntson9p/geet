@@ -600,15 +600,27 @@ Update all repositories: when a push is rejected and you choose Merge or Rebase,
 
 - Type: `boolean` · Default: `true`
 
+### `geet.push.dialog`
+
+Which Pushes open the Push dialog, where you review the commits and where they go before anything leaves your machine. By default a push of one repository goes straight away, as VS Code's Push does: its row's push button or right-click Push, the Repositories panel's ⋯ with it alone picked, a branch's Push, and Push All up to Here. The project's Push… (Ctrl+Shift+K, or the ⋯ with nothing picked) and a push of several repositories open the dialog, so it is always one click away. Whatever the choice, the dialog opens when a push cannot go ahead without it, and says why: a repository with no remote or no commits, a commit on no branch, commits that could not be listed, or a branch that replaced commits it had pushed. Commit and Push keeps its own switch, geet.push.showDialogForCommitAndPush. A push without the dialog pushes what the dialog would have pushed: each branch to the branch it tracks, and a branch that tracks nothing to a new branch of its name, which it then tracks (Publish).
+
+- Type: `string` · Default: `"exceptOneRepository"`
+- Values:
+  - `always` — Every Push opens the Push dialog, as IntelliJ's does, a push of one repository too; menus say Push….
+  - `exceptOneRepository` — The project's Push… and a push of several repositories open the dialog; a push of one repository goes straight away, and menus say Push.
+  - `never` — No Push opens the dialog: each pushes straight away, the project's Push every repository with something to push. The dialog's "Don't show this dialog again" sets this.
+
 ### `geet.push.showDialog`
 
-Show the Push dialog: every Push (Push…, a branch's Push…, Push All up to Here… and Commit and Push) opens the Push dialog, so you can review the commits and where they go before anything leaves your machine — as IntelliJ's Push does. Off pushes straight away what the dialog would have pushed: each branch to the branch it tracks, and a branch that tracks nothing to a new branch of its name, which it then tracks (Publish). The dialog still opens when a push cannot go ahead without it: a repository with no remote or no commits, a commit on no branch, or a branch that replaced commits it had pushed. With no repository named, Push pushes every repository with something to push. The dialog's "Don't show this dialog again" turns this off.
+Replaced by geet.push.dialog. Off made every Push push straight away; it is read as Never until geet.push.dialog is set.
+
+**Deprecated:** Replaced by `#geet.push.dialog#`. Off still counts as **Never** until that is set.
 
 - Type: `boolean` · Default: `true`
 
 ### `geet.push.showDialogForCommitAndPush`
 
-Show Push dialog for Commit and Push: once Commit and Push has committed, open the Push dialog for the repositories it committed, so you can review the commits and their target before anything leaves your machine — as IntelliJ does by default. Off pushes them straight away. It counts only while geet.push.showDialog is on: off, Commit and Push pushes straight away too.
+Show Push dialog for Commit and Push: once Commit and Push has committed, open the Push dialog for the repositories it committed, so you can review the commits and their target before anything leaves your machine — as IntelliJ does by default. Off pushes them straight away. It counts unless geet.push.dialog is Never: then Commit and Push pushes straight away too. It counts for one repository committed as for several.
 
 - Type: `boolean` · Default: `true`
 

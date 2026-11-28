@@ -25,6 +25,7 @@ import type { Core, RepoHandle } from '../../core/core';
 import { GitError } from '../../core/git/errors';
 import { repoLabels } from '../../core/util/repoLabels';
 import { formatGitCommands } from './commandLine';
+import { whilePushing } from './pushActivity';
 import { splitUpstream } from './pushArgs';
 import {
   canUpdateAndRetry,
@@ -197,12 +198,32 @@ async function countOutgoing(
   return { commits: res.exitCode === 0 ? Number(res.stdout.trim()) || 0 : 0, newBranch };
 }
 
+/**
+ * What the status bar's spinner, and past two seconds the notification, say
+ * while the push runs: `Publish` for a branch new to the remote, and the
+ * repository's name when there are several (POST-P14dj: with no dialog to show
+ * which push was taken, `Push main` alone named none of thirty).
+ */
+function pushProgressLabel(core: Core, target: PushTarget, newBranch: boolean): string {
+  if (core.repos.length > 1) {
+    const name = labelsFor(core)(target.repo);
+    return newBranch
+      ? vscode.l10n.t('Publish {0} in {1}', target.branch, name)
+      : vscode.l10n.t('Push {0} in {1}', target.branch, name);
+  }
+  return newBranch ? vscode.l10n.t('Publish {0}', target.branch) : vscode.l10n.t('Push {0}', target.branch);
+}
+
 async function pushOnce(core: Core, target: PushTarget): Promise<PushResult> {
+  return whilePushing(target.repo.root, () => pushOnceMarked(core, target));
+}
+
+async function pushOnceMarked(core: Core, target: PushTarget): Promise<PushResult> {
   const { repo } = target;
   const outgoing = await countOutgoing(core, target);
   try {
     await repo.queue.enqueue({
-      label: vscode.l10n.t('Push {0}', target.branch),
+      label: pushProgressLabel(core, target, outgoing.newBranch),
       kind: 'mutate',
       run: async (git, token) => {
         await git.exec(repo.root, [...target.args], { token });
@@ -762,7 +783,10 @@ export function reportPushes(core: Core, run: PushRun, options: PushReportOption
     const said = describeAlsoUpdated(outcome);
     return said.length > 0 ? [{ repo, outcome, said }] : [];
   });
-  const named = results.length + others.length > 1;
+  // Each named when there are several, and in a workspace of several
+  // (POST-P14dj): a push of one goes straight away, and *Pushed 1 commit to
+  // origin/main* alone did not say which of thirty repositories.
+  const named = results.length + others.length > 1 || core.repos.length > 1;
   const sentences = [
     ...results.map((r) =>
       named ? `${label(r.target.repo)}: ${describePush(r, label)}` : describePush(r, label),

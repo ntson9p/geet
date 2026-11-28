@@ -40,8 +40,21 @@ const entries = pkg.contributes.menus['view/item/context']!.filter((m) =>
   String(m.when ?? '').includes('view == geet.branches'),
 );
 
+/**
+ * POST-P14dj: a clause may end `&& config.geet.push.dialog == 'always'` (or
+ * `!=`): Push… with the dialog, or Push straight away. `mode` is the setting.
+ */
+function pushDialogClause(when: string, mode: string): { rest: string; holds: boolean } {
+  const m = /\s*&&\s*config\.geet\.push\.dialog\s*(==|!=)\s*'(\w+)'$/u.exec(when);
+  if (!m) return { rest: when, holds: true };
+  const [, op, value] = m as unknown as [string, string, string];
+  return { rest: when.slice(0, m.index), holds: op === '==' ? mode === value : mode !== value };
+}
+
 /** The `viewItem <op> <value>` half of a when clause, as VS Code reads it. */
-function matches(when: string, viewItem: string): boolean {
+function matches(clause: string, viewItem: string, mode = 'exceptOneRepository'): boolean {
+  const { rest: when, holds } = pushDialogClause(clause, mode);
+  if (!holds) return false;
   const m = /viewItem\s*(==|=~)\s*(\S+)$/u.exec(when.trim());
   if (!m) throw new Error(`unparsed when clause: ${when}`);
   const [, op, value] = m as unknown as [string, string, string];
@@ -51,9 +64,9 @@ function matches(when: string, viewItem: string): boolean {
   return new RegExp(literal[1] as string).test(viewItem);
 }
 
-const menuFor = (viewItem: string, inline = false): string[] =>
+const menuFor = (viewItem: string, inline = false, mode = 'exceptOneRepository'): string[] =>
   entries
-    .filter((e) => matches(e.when as string, viewItem))
+    .filter((e) => matches(e.when as string, viewItem, mode))
     .filter((e) => String(e.group ?? '').startsWith('inline') === inline)
     .sort((a, b) => String(a.group).localeCompare(String(b.group)))
     .map((e) => (e.submenu ? submenuLabels.get(e.submenu)! : titles.get(e.command!)!));
@@ -68,7 +81,7 @@ describe('the Branches tree context menu', () => {
       'Show Diff with Working Tree',
       'New Worktree from Branch…',
       'Update',
-      'Push…',
+      'Push',
       'Tracked Branch ▸',
       'Stop Tracking',
       'Rename…',
@@ -87,7 +100,7 @@ describe('the Branches tree context menu', () => {
       'New Branch from Selected…',
       'Show Diff with Working Tree',
       'New Worktree from Branch…',
-      'Push…',
+      'Push',
       'Rename…',
       'Toggle Favorite',
     ]);
@@ -120,7 +133,7 @@ describe('the Branches tree context menu', () => {
       'Merge Branch into Current',
       'New Worktree from Branch…',
       'Update',
-      'Push…',
+      'Push',
       'Tracked Branch ▸',
       'Stop Tracking',
       'Rename…',
@@ -145,8 +158,20 @@ describe('the Branches tree context menu', () => {
     expect(remote).toContain('Pull into Current Using Merge');
     expect(remote).toContain('Pull into Current Using Rebase');
     expect(remote).toContain('Delete Branch on Remote…');
-    for (const absent of ['Rename…', 'Delete…', 'Push…', 'Update', 'Tracked Branch ▸', 'Stop Tracking']) {
+    for (const absent of ['Rename…', 'Delete…', 'Push…', 'Push', 'Update', 'Tracked Branch ▸', 'Stop Tracking']) {
       expect(remote).not.toContain(absent);
+    }
+  });
+
+  it('says Push… only while a push of one repository opens the dialog (POST-P14dj)', () => {
+    // `geet.push.dialog` `always`: the dialog follows, and the row says so.
+    for (const viewItem of ['branch:current:tracked', 'branch:local', 'branch:current:gone']) {
+      const always = menuFor(viewItem, false, 'always');
+      expect(always).toContain('Push…');
+      expect(always).not.toContain('Push');
+      // The same rows in the same places otherwise.
+      expect(always.map((l) => (l === 'Push…' ? 'Push' : l))).toEqual(menuFor(viewItem));
+      expect(menuFor(viewItem, false, 'never')).toEqual(menuFor(viewItem));
     }
   });
 
@@ -169,7 +194,7 @@ describe('the Branches tree context menu', () => {
 
   it('resolves every title and submenu label it contributes', () => {
     for (const e of entries) {
-      expect(e.when).toContain('viewItem');
+      expect(pushDialogClause(String(e.when), 'always').rest).toMatch(/viewItem\s*(==|=~)\s*\S+$/u);
       if (e.submenu) expect(submenuLabels.get(e.submenu)).toBeTypeOf('string');
       else expect(titles.get(e.command!)).toBeTypeOf('string');
     }
@@ -246,9 +271,13 @@ describe("the log's Branches pane menu", () => {
 });
 
 describe('the Repositories row context menu', () => {
-  const repoEntries = pkg.contributes.menus['view/item/context']!.filter((m) =>
+  const everyEntry = pkg.contributes.menus['view/item/context']!.filter((m) =>
     String(m.when ?? '').includes('view == geet.repositories'),
   );
+  /** As VS Code draws it with `geet.push.dialog` at `mode` (POST-P14dj); by default, not `always`. */
+  const entriesAt = (mode: string) =>
+    everyEntry.filter((m) => pushDialogClause(String(m.when), mode).holds);
+  const repoEntries = entriesAt('exceptOneRepository');
 
   it('covers the same ground as VS Code’s own repository ⋯ menu, in Geet’s words', () => {
     // VS Code's `scm/repository` is Pull · Push · Clone · Checkout to… · Fetch,
@@ -256,7 +285,8 @@ describe('the Repositories row context menu', () => {
     // Show Git Output. This is the same ground named the way the rest of
     // Geet names it: an update rather than Pull. Update Repository, not
     // Update Project (POST-P14bx): it updates this repository, and Update
-    // Project is every repository everywhere else.
+    // Project is every repository everywhere else. Push, not Push…: one
+    // repository's goes straight away (POST-P14dj).
     expect(
       repoEntries
         .sort((a, b) => String(a.group).localeCompare(String(b.group)))
@@ -265,7 +295,7 @@ describe('the Repositories row context menu', () => {
       'Show in New Log Tab',
       'Update Repository…',
       'Update Repository Without Fetching…',
-      'Push…',
+      'Push',
       'Fetch',
       'Commit',
       'Checkout Branch…',
@@ -286,6 +316,7 @@ describe('the Repositories row context menu', () => {
       'geet.update.repository',
       'geet.update.repositoryWithoutFetch',
       'geet.push.dialog',
+      'geet.push.now',
       'geet.fetch',
       'geet.commit',
       'geet.branches.open',
@@ -295,7 +326,26 @@ describe('the Repositories row context menu', () => {
       'geet.unstash.dialog',
       'geet.remotes.manage',
     ]);
-    for (const e of repoEntries) expect(repoScoped.has(e.command!)).toBe(true);
+    for (const e of everyEntry) expect(repoScoped.has(e.command!)).toBe(true);
+  });
+
+  it('says Push… instead, in the same place, while one repository’s push opens the dialog (POST-P14dj)', () => {
+    const titlesAt = (mode: string): Array<string | undefined> =>
+      entriesAt(mode)
+        .sort((a, b) => String(a.group).localeCompare(String(b.group)))
+        .map((e) => titles.get(e.command!));
+    const always = titlesAt('always');
+    expect(always).toContain('Push…');
+    expect(always).not.toContain('Push');
+    expect(always.map((t) => (t === 'Push…' ? 'Push' : t))).toEqual(titlesAt('exceptOneRepository'));
+    expect(titlesAt('never')).toEqual(titlesAt('exceptOneRepository'));
+    // Exactly one of the two at any setting, and the twin is a menu item only.
+    const hidden = new Set(
+      (pkg.contributes.menus['commandPalette'] ?? []).filter((m) => m.when === 'false').map((m) => m.command),
+    );
+    for (const twin of ['geet.push.now', 'geet.branches.pushNow', 'geet.log.branch.pushNow', 'geet.log.pushAllUpToHereNow']) {
+      expect(hidden.has(twin), twin).toBe(true);
+    }
   });
 
   it("keeps a repository's own update out of the command palette, where Update Project is the verb (POST-P14bx)", () => {
@@ -314,5 +364,26 @@ describe('the Repositories row context menu', () => {
     for (const command of ['geet.update.dialog', 'geet.update.withoutFetch']) {
       expect(hidden.has(command), command).toBe(false);
     }
+  });
+});
+
+describe("the Log's and the Commit window's one-repository Push (POST-P14dj)", () => {
+  const rows = pkg.contributes.menus['webview/context'] ?? [];
+  const at = (section: string, mode: string): string[] =>
+    rows
+      .filter((r) => String(r.when).includes(section) && pushDialogClause(String(r.when), mode).holds)
+      .map((r) => titles.get(r.command!) ?? '')
+      .filter((t) => t.startsWith('Push'));
+
+  it('a branch label and a commit: Push and Push All up to Here, or with the dialog their … forms', () => {
+    expect(at("webviewSection == 'logBranch'", 'exceptOneRepository')).toEqual(['Push']);
+    expect(at("webviewSection == 'logBranch'", 'always')).toEqual(['Push…']);
+    expect(at("webviewSection == 'commit'", 'exceptOneRepository')).toEqual(['Push All up to Here']);
+    expect(at("webviewSection == 'commit'", 'always')).toEqual(['Push All up to Here…']);
+  });
+
+  it("a repository in the Commit window: Push, or Push…", () => {
+    expect(at("webviewSection == 'commitRepository'", 'exceptOneRepository')).toEqual(['Push']);
+    expect(at("webviewSection == 'commitRepository'", 'always')).toEqual(['Push…']);
   });
 });

@@ -24,14 +24,24 @@ const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'
 };
 const nls = JSON.parse(readFileSync(path.join(root, 'package.nls.json'), 'utf8')) as Record<string, string>;
 
-/** The Repositories section's repository menu, in the order VS Code draws it. */
-function repositoriesSectionMenu(): Array<{ command: string; group: string }> {
+const REPOSITORY_ROW = 'view == geet.repositories && viewItem == repository';
+
+/**
+ * The Repositories section's repository menu, in the order VS Code draws it,
+ * with `geet.push.dialog` at `mode` (POST-P14dj: Push, or with `always`, Push…).
+ */
+function repositoriesSectionMenu(mode = 'exceptOneRepository'): Array<{ command: string; group: string }> {
   const groupOf = (g: string): [string, number] => {
     const [name, order] = g.split('@');
     return [name ?? '', Number(order ?? 0)];
   };
+  const shown = (when: string | undefined): boolean =>
+    when === REPOSITORY_ROW ||
+    (mode === 'always'
+      ? when === `${REPOSITORY_ROW} && config.geet.push.dialog == 'always'`
+      : when === `${REPOSITORY_ROW} && config.geet.push.dialog != 'always'`);
   return manifest.contributes.menus['view/item/context']!
-    .filter((m) => m.when === 'view == geet.repositories && viewItem == repository')
+    .filter((m) => shown(m.when))
     .map((m) => ({ command: m.command, group: m.group ?? '' }))
     .sort((a, b) => {
       const [ga, oa] = groupOf(a.group);
@@ -123,6 +133,24 @@ describe("REPOSITORY_MENU (a repository's right-click menu in the Branches secti
     expect(repositoryMenuFor(20)).toBe(REPOSITORY_MENU);
   });
 
+  it('pushes straight away under Push, or with geet.push.dialog always under Push…, as that section does (POST-P14dj)', () => {
+    expect(repositoryMenuEntry('geet.push.now')).toEqual({ command: 'geet.push.now', label: 'Push', group: 'update' });
+    for (const count of [1, 2]) {
+      const always = repositoryMenuFor(count, true);
+      const push = always.find((e) => e.label.startsWith('Push'));
+      expect(push).toEqual({ command: 'geet.push.dialog', label: 'Push…', group: 'update' });
+      for (const entry of always) expect(entry.label).toBe(titleOf(entry.command));
+      // Nothing else moves.
+      expect(always.map((e) => e.command).filter((c) => c !== 'geet.push.dialog')).toEqual(
+        repositoryMenuFor(count).map((e) => e.command).filter((c) => c !== 'geet.push.now'),
+      );
+    }
+    const section = repositoriesSectionMenu('always')
+      .map((m) => m.command)
+      .filter((c) => !LEFT_OUT_OF_BRANCHES_VIEW.includes(c));
+    expect(repositoryMenuFor(2, true).map((e) => e.command)).toEqual(section);
+  });
+
   it('offers Fetch, which with a root fetches that repository only', () => {
     expect(repositoryMenuEntry('geet.fetch')?.label).toBe('Fetch');
     expect(REPOSITORY_MENU.map((e) => e.command)).not.toContain('geet.fetch.all');
@@ -146,7 +174,9 @@ describe('repositoryMenuDto', () => {
 
 describe('repositoryMenuEntry', () => {
   it('knows only the menu\'s own commands', () => {
-    expect(repositoryMenuEntry('geet.push.dialog')?.label).toBe('Push…');
+    expect(repositoryMenuEntry('geet.push.now')?.label).toBe('Push');
+    // POST-P14dj: `Push…` is `repositoryMenuFor`'s swap, not an entry of its own.
+    expect(repositoryMenuEntry('geet.push.dialog')).toBeUndefined();
     expect(repositoryMenuEntry('geet.branches.open')).toBeUndefined();
     expect(repositoryMenuEntry('workbench.action.reloadWindow')).toBeUndefined();
     expect(repositoryMenuEntry(42)).toBeUndefined();

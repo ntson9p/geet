@@ -19,7 +19,9 @@
  * - `window.__mockHoldRun` — `branches/run` answers only on `window.__releaseRun()`;
  * - `window.__mockDots` — the Repository Dots start on;
  * - `window.__mockScope` — the repositories picked, as the host kept them
- *   (POST-P14ce); unset, nothing is kept yet and the panel's old copy is adopted.
+ *   (POST-P14ce); unset, nothing is kept yet and the panel's old copy is adopted;
+ * - `window.__mockPushOneOpensDialog` — `geet.push.dialog` is `always` (POST-P14dj);
+ * - `window.__mockPushMs` — how long a repository's push runs (400 ms).
  * POST-P14ce: `window.__mockPickElsewhere(roots)` is a pick made in the Commit
  * window (Show all, Show Only This Repository); `window.__mockReveal(root)` a
  * name on its filter bar.
@@ -95,6 +97,8 @@ export const mockBranchesHostScript = `
     showTags: true, showInOut: true, groupByFolder: true, fetchingAll: false, now: NOW, palette: 'default',
     // Off, as geet.branches.showRepositoryDots is by default; opt in with window.__mockDots.
     showRepositoryDots: window.__mockDots === true,
+    // POST-P14dj: geet.push.dialog 'always'; by default a push of one repository goes straight away.
+    ...(window.__mockPushOneOpensDialog === true ? { pushOneOpensDialog: true } : {}),
   };
   if (window.__mockNoOperation === true) delete shared.operation;
   window.__mockState = state;
@@ -220,6 +224,13 @@ export const mockBranchesHostScript = `
             r.fetching = true;
             pushState();
             setTimeout(() => { r.fetching = false; pushState(); }, window.__mockFetchMs || 400);
+          }
+          // POST-P14dj: a repository's push, straight away: the host marks it as being pushed.
+          if (run.type === 'command' && (run.command === 'geet.push.dialog' || run.command === 'geet.push.now') && run.root) {
+            const r = repoOf(run.root);
+            r.pushing = true;
+            pushState();
+            setTimeout(() => { delete r.pushing; pushState(); }, window.__mockPushMs || 400);
           }
           break;
         }

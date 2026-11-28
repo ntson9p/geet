@@ -573,14 +573,18 @@ describe('buildPanel: several repositories', () => {
       push: 'Push…',
     });
     // One picked: that one, and the words say so (it was the project's words).
+    // Its Push goes straight away, so no `…` (POST-P14dj).
     expect(viewActions(three, scoped(['/web']))).toEqual({
       roots: ['/web'],
       project: false,
       update: 'Update Repository…',
       updateWithoutFetch: 'Update Repository Without Fetching…',
       commit: 'Commit Repository…',
-      push: 'Push Repository…',
+      push: 'Push Repository',
     });
+    // With `geet.push.dialog` `always`, one repository's push opens the dialog too.
+    expect(viewActions(three, scoped(['/web']), true).push).toBe('Push Repository…');
+    expect(viewActions(three, scoped([]), true).push).toBe('Push…');
     // Two of three: those two, in the panel's order (they were every repository).
     expect(viewActions(three, scoped(['/web', '/api']))).toEqual({
       roots: ['/api', '/web'],

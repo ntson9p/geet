@@ -678,10 +678,31 @@
             "default": true,
             "description": "%geet.config.push.updateAllRepositoriesIfRejected.description%"
           },
+          "geet.push.dialog": {
+            "type": "string",
+            "enum": [
+              "always",
+              "exceptOneRepository",
+              "never"
+            ],
+            "enumItemLabels": [
+              "%geet.config.push.dialog.always.label%",
+              "%geet.config.push.dialog.exceptOneRepository.label%",
+              "%geet.config.push.dialog.never.label%"
+            ],
+            "enumDescriptions": [
+              "%geet.config.push.dialog.always%",
+              "%geet.config.push.dialog.exceptOneRepository%",
+              "%geet.config.push.dialog.never%"
+            ],
+            "default": "exceptOneRepository",
+            "description": "%geet.config.push.dialog.description%"
+          },
           "geet.push.showDialog": {
             "type": "boolean",
             "default": true,
-            "description": "%geet.config.push.showDialog.description%"
+            "description": "%geet.config.push.showDialog.description%",
+            "markdownDeprecationMessage": "%geet.config.push.showDialog.deprecation%"
           },
           "geet.push.showDialogForCommitAndPush": {
             "type": "boolean",
@@ -1083,6 +1104,10 @@
       {
         "command": "geet.branches.push",
         "title": "%geet.command.branches.push.title%"
+      },
+      {
+        "command": "geet.branches.pushNow",
+        "title": "%geet.command.branches.pushNow.title%"
       },
       {
         "command": "geet.branches.rebaseOntoCurrent",
@@ -1793,6 +1818,11 @@
         "enablement": "!geet.multiCommit"
       },
       {
+        "command": "geet.log.pushAllUpToHereNow",
+        "title": "%geet.command.log.pushAllUpToHereNow.title%",
+        "enablement": "!geet.multiCommit"
+      },
+      {
         "command": "geet.log.commitBranches",
         "title": "%geet.command.log.commitBranches.title%"
       },
@@ -1846,6 +1876,10 @@
         "title": "%geet.command.log.branch.push.title%"
       },
       {
+        "command": "geet.log.branch.pushNow",
+        "title": "%geet.command.log.branch.pushNow.title%"
+      },
+      {
         "command": "geet.log.branch.rename",
         "title": "%geet.command.log.branch.rename.title%"
       },
@@ -1879,6 +1913,12 @@
       {
         "command": "geet.push.dialog",
         "title": "%geet.command.push.dialog.title%",
+        "category": "Geet",
+        "icon": "$(repo-push)"
+      },
+      {
+        "command": "geet.push.now",
+        "title": "%geet.command.push.now.title%",
         "category": "Geet",
         "icon": "$(repo-push)"
       },
@@ -2729,6 +2769,22 @@
         {
           "command": "geet.branches.revealRepository",
           "when": "false"
+        },
+        {
+          "command": "geet.push.now",
+          "when": "false"
+        },
+        {
+          "command": "geet.branches.pushNow",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.branch.pushNow",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.pushAllUpToHereNow",
+          "when": "false"
         }
       ],
       "editor/title": [
@@ -3103,7 +3159,12 @@
         },
         {
           "command": "geet.branches.push",
-          "when": "(view == geet.branchesTree || view == geet.branchesLegacy) && viewItem =~ /^branch:(local|current)(:|$)/",
+          "when": "(view == geet.branchesTree || view == geet.branchesLegacy) && viewItem =~ /^branch:(local|current)(:|$)/ && config.geet.push.dialog == 'always'",
+          "group": "5_push@2"
+        },
+        {
+          "command": "geet.branches.pushNow",
+          "when": "(view == geet.branchesTree || view == geet.branchesLegacy) && viewItem =~ /^branch:(local|current)(:|$)/ && config.geet.push.dialog != 'always'",
           "group": "5_push@2"
         },
         {
@@ -3188,7 +3249,12 @@
         },
         {
           "command": "geet.push.dialog",
-          "when": "view == geet.repositories && viewItem == repository",
+          "when": "view == geet.repositories && viewItem == repository && config.geet.push.dialog == 'always'",
+          "group": "1_update@3"
+        },
+        {
+          "command": "geet.push.now",
+          "when": "view == geet.repositories && viewItem == repository && config.geet.push.dialog != 'always'",
           "group": "1_update@3"
         },
         {
@@ -3420,7 +3486,12 @@
         },
         {
           "command": "geet.push.dialog",
-          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository' && config.geet.push.dialog == 'always'",
+          "group": "5_update@3"
+        },
+        {
+          "command": "geet.push.now",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository' && config.geet.push.dialog != 'always'",
           "group": "5_update@3"
         },
         {
@@ -3610,7 +3681,12 @@
         },
         {
           "command": "geet.log.branch.push",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logBranch'",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logBranch' && config.geet.push.dialog == 'always'",
+          "group": "4_manage@1"
+        },
+        {
+          "command": "geet.log.branch.pushNow",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logBranch' && config.geet.push.dialog != 'always'",
           "group": "4_manage@1"
         },
         {
@@ -3770,7 +3846,12 @@
         },
         {
           "command": "geet.log.pushAllUpToHere",
-          "when": "webviewId == 'geet.log' && webviewSection == 'commit'",
+          "when": "webviewId == 'geet.log' && webviewSection == 'commit' && config.geet.push.dialog == 'always'",
+          "group": "5_edit@8"
+        },
+        {
+          "command": "geet.log.pushAllUpToHereNow",
+          "when": "webviewId == 'geet.log' && webviewSection == 'commit' && config.geet.push.dialog != 'always'",
           "group": "5_edit@8"
         },
         {

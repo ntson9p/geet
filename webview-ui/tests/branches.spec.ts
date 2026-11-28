@@ -301,7 +301,8 @@ test.describe('several repositories', () => {
       'Update Repository…',
       'Update Repository Without Fetching…',
       'Commit Repository…',
-      'Push Repository…',
+      // POST-P14dj: it goes straight away, so no `…`.
+      'Push Repository',
     ]);
     await menu.getByRole('menuitem', { name: 'Update Repository…' }).click();
     expect(await lastRun()).toEqual({ run: { type: 'inView', verb: 'update', roots: [WEB] } });
@@ -635,6 +636,47 @@ test.describe('several repositories', () => {
     await expect(web).toHaveAttribute('aria-label', /fetching$/u);
     await expect(web.locator('.gt-spin')).toHaveCount(1);
     await expect(web).toHaveAttribute('aria-label', 'web, on feature/login');
+  });
+
+  /**
+   * POST-P14dj: a repository's push goes straight away, as VS Code's does; its
+   * button says Push, no `…`, and spins, in sight, while the host pushes.
+   */
+  test("a repository's Push goes straight away and spins on its row until the host is done", async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __mockPushMs: number }).__mockPushMs = 2000;
+    });
+    await openPanel(page, { role: 'repositories' });
+    const web = row(page, `repo:${WEB}`);
+    await web.hover();
+    const push = web.getByRole('button', { name: 'Push', exact: true });
+    await expect(push).toHaveAttribute('title', 'Push');
+    await push.click();
+    expect((await requests(page, 'branches/run')).at(-1)).toEqual({
+      run: { type: 'command', command: 'geet.push.dialog', root: WEB },
+    });
+    const pushing = web.getByRole('button', { name: 'Pushing…' });
+    await expect(pushing.locator('.gt-spin')).toHaveCount(1);
+    // In sight without the pointer, as a running Fetch is.
+    await page.mouse.move(0, 0);
+    await expect(pushing).toBeVisible();
+    await expect(web.getByRole('button', { name: 'Pushing…' })).toHaveCount(0, { timeout: 10_000 });
+  });
+
+  test('with geet.push.dialog always, a repository’s Push opens the dialog, and says Push…', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __mockPushOneOpensDialog: boolean }).__mockPushOneOpensDialog = true;
+    });
+    await openPanel(page, { role: 'repositories' });
+    const web = row(page, `repo:${WEB}`);
+    await web.hover();
+    await expect(web.getByRole('button', { name: 'Push…', exact: true })).toHaveAttribute('title', 'Push…');
+    // The ⋯ with it alone picked says so too.
+    await web.click();
+    await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
+    await expect(
+      page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name: 'Push Repository…' }),
+    ).toBeVisible();
   });
 
   test('Fetch all turns until the host says every repository is done', async ({ page }) => {

@@ -304,18 +304,30 @@ export interface RepoButtonsProps {
   /** `Update Repository…`, or for the workspace's only repository `Update Project…` (POST-P14bx). */
   readonly updateTitle: string;
   readonly onUpdate: () => void;
+  /** POST-P14dj: `Push`, straight away, or `Push…` when it opens the Push dialog. */
+  readonly pushTitle: string;
   readonly onPush: () => void;
   readonly onFetch: () => void;
   readonly onMenu: (e: ReactMouseEvent<HTMLButtonElement>) => void;
 }
 
-function RepoButtons({ repo, updateTitle, onUpdate, onPush, onFetch, onMenu }: RepoButtonsProps) {
+function RepoButtons({ repo, updateTitle, pushTitle, onUpdate, onPush, onFetch, onMenu }: RepoButtonsProps) {
+  const pushing = repo.pushing === true;
   return (
-    <span className={`gtp-row-buttons${repo.fetching ? ' gtp-busy' : ''}`}>
+    <span className={`gtp-row-buttons${repo.fetching || pushing ? ' gtp-busy' : ''}`}>
       {repo.upstream !== undefined && repo.upstreamGone !== true ? (
         <RowButton icon="arrow-down" title={updateTitle} onClick={onUpdate} />
       ) : null}
-      {!repo.unborn ? <RowButton icon="arrow-up" title="Push…" onClick={onPush} /> : null}
+      {/* POST-P14dj: it spins, and stays in sight, while the repository is pushed. */}
+      {!repo.unborn ? (
+        <RowButton
+          icon={pushing ? 'loading' : 'arrow-up'}
+          title={pushing ? 'Pushing…' : pushTitle}
+          spin={pushing}
+          className={pushing ? 'gtp-keep' : undefined}
+          onClick={onPush}
+        />
+      ) : null}
       <RowButton
         icon="sync"
         title={repo.fetching ? 'Fetching…' : 'Fetch'}
@@ -604,16 +616,23 @@ export interface BranchRowProps {
   readonly card: ReactNode;
   readonly draggable: boolean;
   readonly onDragStart: (e: ReactDragEvent<HTMLDivElement>) => void;
+  /** POST-P14dj: a push of one repository opens the Push dialog (`geet.push.dialog` `always`). */
+  readonly pushOneOpensDialog: boolean;
 }
 
-function quickTitle(action: QuickAction, entry: BranchEntry): string {
+/**
+ * A quick button's tooltip. Push: `Push` for a branch in one repository, which
+ * goes straight away unless `pushOneOpensDialog`; `Push…` across several,
+ * which opens the Push dialog (POST-P14dj).
+ */
+export function quickTitle(action: QuickAction, entry: BranchEntry, pushOneOpensDialog = false): string {
   switch (action) {
     case 'checkout':
       return checkoutTitle(entry);
     case 'update':
       return 'Update';
     case 'push':
-      return 'Push…';
+      return entry.presence.length === 1 && !pushOneOpensDialog ? 'Push' : 'Push…';
     case 'star':
       return entry.favorite ? 'Remove from Favorites' : 'Add to Favorites';
     case 'menu':
@@ -640,6 +659,7 @@ export function BranchRow({
   card,
   draggable,
   onDragStart,
+  pushOneOpensDialog,
 }: BranchRowProps) {
   const { entry, where } = row;
   const current = entry.currentIn.length > 0;
@@ -700,7 +720,7 @@ export function BranchRow({
             <RowButton
               key={action}
               icon={action === 'star' && entry.favorite ? 'star-full' : QUICK_ICON[action]}
-              title={quickTitle(action, entry)}
+              title={quickTitle(action, entry, pushOneOpensDialog)}
               className={action === 'star' && entry.favorite ? 'gtp-star-on' : undefined}
               pressed={action === 'star' ? entry.favorite : undefined}
               onClick={(e) => onQuick(action, e)}

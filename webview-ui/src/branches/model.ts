@@ -702,7 +702,10 @@ export interface ViewActions {
   readonly updateWithoutFetch: string;
   /** `Commit…`, `Commit Repository…`, `Commit 2 Repositories…`. */
   readonly commit: string;
-  /** `Push…`, `Push Repository…`, `Push 2 Repositories…`. */
+  /**
+   * `Push…`, `Push Repository` (straight away, POST-P14dj; `Push Repository…`
+   * when `geet.push.dialog` is `always`), `Push 2 Repositories…`.
+   */
   readonly push: string;
 }
 
@@ -718,6 +721,12 @@ export interface ViewActions {
 export function viewActions(
   repos: readonly BranchPanelRepoDto[],
   scopeRepos: readonly BranchPanelRepoDto[],
+  /**
+   * POST-P14dj: a push of one repository opens the Push dialog
+   * (`geet.push.dialog` `always`). Otherwise one picked is `Push Repository`,
+   * no `…`: it goes straight away.
+   */
+  pushOneOpensDialog = false,
 ): ViewActions {
   if (scopeRepos.length === 0 || scopeRepos.length >= repos.length) {
     return {
@@ -736,7 +745,7 @@ export function viewActions(
     update: `Update ${what}…`,
     updateWithoutFetch: `Update ${what} Without Fetching…`,
     commit: `Commit ${what}…`,
-    push: `Push ${what}…`,
+    push: scopeRepos.length === 1 && !pushOneOpensDialog ? `Push ${what}` : `Push ${what}…`,
   };
 }
 

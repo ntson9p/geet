@@ -6,6 +6,27 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — a push of one repository goes straight away
+
+- **A repository's Push pushes it at once**, as VS Code's Push does: its row's push button and
+  right-click **Push** in the Repositories panel, the panel's `⋯` with only it picked, a
+  branch's Push in one repository, and the Log's **Push All up to Here**. It used to open the
+  Push dialog first. A branch that tracks nothing is published.
+- **The project's Push…** (`Ctrl+Shift+K`, the `⋯` with nothing picked) and a push of several
+  repositories still open the dialog, in a workspace of one repository too, so the dialog is
+  always one click away. It still opens for a push that cannot go ahead as it stands, and says
+  why: a repository with no remote, a commit on no branch, a branch that replaced commits it
+  had pushed (Force Push is there).
+- **The items say so:** `Push` and `Push All up to Here`, no `…`, where no dialog follows.
+- **While it runs**, the repository's push button spins, in sight. The status bar, and past
+  two seconds a notification, say `Push develop in api` (or `Publish …` for a new branch), and
+  the result names the repository: *api: Pushed 1 commit to origin/develop.*
+- **New setting `geet.push.dialog`**, which Pushes open the dialog: *For the project and
+  several repositories* (the default), *Always* (every Push, as before), *Never* (what *Don't
+  show this dialog again* sets). It replaces the on/off `geet.push.showDialog`, whose off still
+  counts as *Never* until the new one is set. Commit and Push keeps its own switch,
+  `geet.push.showDialogForCommitAndPush`.
+
 ### Changed — the Push dialog lists only what has something to push
 
 - **The project's Push lists the repositories with something to push**: commits, or a branch
