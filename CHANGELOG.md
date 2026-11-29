@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-11-29
+
 ### Added — a merge editor that joins each change to its place in the result
 
 - **`Merge…` opens one tab with three panes**, Yours · Result · Theirs, as IntelliJ's merge
