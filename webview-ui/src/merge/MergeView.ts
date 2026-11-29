@@ -77,6 +77,8 @@ interface Pane {
 
 /** Width of the curved part of a link, and of one button in a gutter. */
 const CURVE_WIDTH = 34;
+/** A pane is not dragged narrower than this. */
+const MIN_PANE_WIDTH = 80;
 const OP_WIDTH = 18;
 const NUMBER_PAD = 8;
 
@@ -231,6 +233,8 @@ export class MergeView {
     el: HTMLElement;
     svg: SVGSVGElement;
     shapes: SVGGElement;
+    /** The strip over the curves: dragged, it resizes the panes on either side. */
+    sash: HTMLDivElement;
     a?: Gutter;
     b: Gutter;
   }> = [];
@@ -511,10 +515,38 @@ export class MergeView {
       run: () => this.go(-1),
     });
     editor.addAction({
+      id: 'geet.merge.acceptAtCaret',
+      label: 'Accept Change at Caret',
+      keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.Enter],
+      run: () => this.acceptAtCaret(),
+    });
+    editor.addAction({
       id: 'geet.merge.apply',
       label: 'Apply Merge Result',
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.Enter],
       run: () => this.input.onApplyKey?.(),
+    });
+  }
+
+  /**
+   * Alt+Enter in a side pane: that side's change under the caret is taken, as
+   * its arrow would take it. The three-editor merge has the same key.
+   */
+  private acceptAtCaret(): void {
+    const pane = this.focusedPane();
+    if (pane.side === 'base') return;
+    const side = pane.side;
+    const line = (pane.editor.getPosition()?.lineNumber ?? 1) - 1;
+    const chunk = this.model.chunks.find((c) => {
+      if (!changedOn(c, side) || this.model.isResolvedOn(c.index, side)) return false;
+      const range = side === 'left' ? c.left : c.right;
+      // A place between two lines (this side deleted them) is on either line beside it.
+      if (range.start === range.end) return line === range.start || line === range.start - 1;
+      return line >= range.start && line < range.end;
+    });
+    if (!chunk) return;
+    this.command(() => {
+      this.model.replaceChange(chunk.index, side);
     });
   }
 
@@ -690,14 +722,62 @@ export class MergeView {
     const shapes = document.createElementNS(SVG_NS, 'g');
     svg.appendChild(shapes);
     el.appendChild(svg);
+    const sash = document.createElement('div');
+    sash.className = 'gm-sash';
+    sash.title = 'Drag to resize the panes. Double-click for equal widths.';
+    el.appendChild(sash);
+    this.bindSash(side, sash);
     this.links.push({
       side,
       el,
       svg,
       shapes,
+      sash,
       // The result has no gutter on its right: its edge meets the link.
       ...(side === 'left' ? { a: new Gutter(el, a, true) } : {}),
       b: new Gutter(el, b, false),
+    });
+  }
+
+  /**
+   * A link dragged sideways gives one of its panes what it takes from the
+   * other, as IntelliJ's splitter does. The panes' widths are shares of the
+   * row, so they keep their proportions when the window is resized.
+   */
+  private bindSash(side: Side, sash: HTMLDivElement): void {
+    const frame = this.hosts.frame;
+    const panes = [this.hosts.left, this.hosts.result, this.hosts.right];
+    const names = ['--gm-pane-left', '--gm-pane-result', '--gm-pane-right'];
+    const first = side === 'left' ? 0 : 1;
+    let from: { x: number; widths: number[] } | undefined;
+    sash.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      from = { x: e.clientX, widths: panes.map((p) => p.getBoundingClientRect().width) };
+      sash.setPointerCapture(e.pointerId);
+      sash.classList.add('gm-dragging');
+    });
+    sash.addEventListener('pointermove', (e) => {
+      if (!from) return;
+      const a = from.widths[first] as number;
+      const b = from.widths[first + 1] as number;
+      const least = Math.min(MIN_PANE_WIDTH, a, b);
+      const delta = Math.max(least - a, Math.min(b - least, e.clientX - from.x));
+      const next = [...from.widths];
+      next[first] = a + delta;
+      next[first + 1] = b - delta;
+      next.forEach((width, i) => frame.style.setProperty(names[i] as string, `${Math.round(width)}fr`));
+    });
+    const end = (e: PointerEvent): void => {
+      if (!from) return;
+      from = undefined;
+      sash.classList.remove('gm-dragging');
+      if (sash.hasPointerCapture(e.pointerId)) sash.releasePointerCapture(e.pointerId);
+    };
+    sash.addEventListener('pointerup', end);
+    sash.addEventListener('pointercancel', end);
+    sash.addEventListener('dblclick', () => {
+      for (const name of names) frame.style.removeProperty(name);
     });
   }
 
@@ -986,6 +1066,8 @@ export class MergeView {
       }
       link.b.el.style.width = `${bWidth}px`;
       link.b.el.style.left = `${aWidth + CURVE_WIDTH}px`;
+      link.sash.style.left = `${aWidth}px`;
+      link.sash.style.width = `${CURVE_WIDTH}px`;
       link.b.render(() => this.opsFor(b.side), this.opsStamp, bNumbers, bOps);
 
       const x1 = aWidth;

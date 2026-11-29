@@ -1580,7 +1580,7 @@ text agree character for character (measured: 605 of 605).
 - **A closed tab cannot ask first.** A webview tab closes when told to; Geet then says what
   happened, with **Reopen** (the three editors behave the same way).
 
-**What IntelliJ's window has that this one does not yet:** panes resized by dragging;
+**What IntelliJ's window has that this one does not yet:**
 `Collapse unchanged fragments`; the ignore-whitespace and highlighting policies; a menu on a
 selection of changes; conflicts in imports resolved by the language. The left pane has no
 scrollbar of its own (IntelliJ puts it at the pane's far edge).

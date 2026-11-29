@@ -3197,6 +3197,7 @@ So the new editor is **one webview**: three Monaco editors (the component VS Cod
   - `syncScroll.ts` (which line sits beside which), `wordDiff.ts` (the words that differ).
 - **The page** (`webview-ui/src/merge/`): `MergeView.ts` (panes, decorations, the two links with their line numbers, buttons and SVG connections, scrolling, undo), `connector.ts` (IntelliJ's curve: control points at 0.3 and 0.7), `App.tsx` (toolbar, titles, foot), `theme.ts` (the window's colours and font from the page's CSS variables), `textmate.ts` + `languageConfig.ts` (VS Code's grammar, theme rules and language configuration).
 - **The host** (`connectedEditor.ts`): hands the page the three stages, the language, the grammar files it asks for and the theme's rules; on Apply writes the file and stages it, as the three editors do. `languageIndex.ts` finds grammars, configurations and themes in the installed extensions' manifests; `jsonc.ts` reads their JSON with comments.
+- **Resizing and keys**: the strip of curves between two panes is their splitter (dragged, it moves width from one to the other; a double-click makes them equal); `F7` / `Shift+F7`, `Alt+Enter` (the change under the caret, in a side pane) and `Ctrl+Alt+Enter` (Apply) are the panes' own keys.
 - **Undo**: one action is one step of the Result's undo history; the chunks' state is kept against the text's version, so undo and redo bring it back. An Ignore changes no text, so it rewrites one character as itself to have a step.
 - **Manifest**: `geet.merge.editor`, `geet.merge.autoApplyNonConflicting` (off, IntelliJ's option), eight colours `geet.merge.*` (IntelliJ's own defaults), the palette commands answered by whichever editor is open (`geet.merge.connectedEditorActive`).
 - **Packaging**: the page's CSP gains `worker-src blob:` and, for the grammar engine, `'wasm-unsafe-eval'` and `connect-src` on the extension's own folder; only this page. The VSIX goes from 0.50 MB to **1.74 MB** (budget 2.5 MB).
@@ -3224,6 +3225,7 @@ So the new editor is **one webview**: three Monaco editors (the component VS Cod
 **Also checked** (scratch drivers, not the suites):
 - The merge logic on 3 000 random merges, two seeds (`fuzz/fuzz.mjs`): matches are valid; between chunks the three texts agree line for line; every chunk taken from one side, in any order, gives that side's text exactly; `All` is the one-sided changes and nothing else; Left then Right is All; a conflict's second side appends; typing keeps chunks on their lines.
 - Against `git merge-file` on 800 random merges: the same result in 779; a conflict git did not see in 2, the reverse in 3.
+- Resizing by a drag and `Alt+Enter` in each pane (`resize.mjs`): a link dragged 150px moves 150px from one pane to the other, the connections stay on their blocks, a pane stops at 80px, a double-click makes them equal.
 - 17 cases in the page (`cases.mjs`): ignore and its undo, both ways of closing a conflict, a file added on both sides, `\r\n`, a side that only changed line ends, the final newline, the wand, typed lines kept by All, auto-apply and its undo, F7, a 20 000-line file with 427 chunks (opens in 2 s, 60 fps, All in 0.3 s).
 - The three editors still open with `geet.merge.editor: threeEditors` (`classic.mjs`).
 
@@ -3231,8 +3233,8 @@ Gates: typecheck (root, webview, integration) clean; lint of every touched file 
 
 Testing (written, **not run**, by the owner's standing instruction):
 - **Unit:** `merge/chunks/` (`lines`, `lineMatch`, `mergeChunks` with IntelliJ's reference example, `chunkModel`, `syncScroll`, `wordDiff`), `jsonc`, `languageIndex` (`findTheme` among them), `connectedEditorManifest`, `applyNonConflicting` (`unprocessedText`), `webview/mergeConnector`, `mergeThemeColors`, `mergeLanguageConfig`. Every expected value was first read from the code by a scratch script.
-- **Webview:** `mergeEditor.spec.ts` (13), on `mockMergeHost.ts`.
+- **Webview:** `mergeEditor.spec.ts` (15), on `mockMergeHost.ts`.
 - **Integration:** `phase13merge`, one test: the setting's default, the connected editor as one webview tab, a second open, a close without Apply. The run pins `threeEditors` (`runTests.ts`), as the merge suites drive real editors.
 
 **Left as it was, for the owner to decide:** the README's merge section and `docs/images/merge.png` still show the three editors, and `npm run screenshots` keeps them so (its profile pins `threeEditors`).
-**Not built:** language features in the Result (D52), panes resized by dragging, collapse unchanged fragments, the ignore-whitespace policies, a state kept when the tab is closed by mistake.
+**Not built:** language features in the Result (D52), collapse unchanged fragments, the ignore-whitespace policies, a state kept when the tab is closed by mistake.

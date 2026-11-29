@@ -24,6 +24,9 @@ pre-release convention (odd minor = pre-release).
   Language extensions do not reach it: it has no IntelliSense (D52).
 - **Apply** asks first when changes or conflicts are left unprocessed, then writes the file
   and marks it resolved. **Accept Yours** and **Accept Theirs** take the whole file.
+- **Drag the curves between two panes** to give one the other's width; double-click them
+  for equal widths again. `F7` / `Shift+F7` walk the changes, `Alt+Enter` in a side pane
+  takes the change under the caret, `Ctrl+Alt+Enter` applies.
 - **New setting `geet.merge.editor`**: *Connected panes* (the default) or *Three editors*,
   the merge editor from before, which is as it was.
 - **New setting `geet.merge.autoApplyNonConflicting`** (off): applies the changes only one

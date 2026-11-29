@@ -185,6 +185,7 @@ editor navigation applies.
 | --- | --- |
 | `F7` / `Shift+F7` | next / previous change still to deal with, wrapping |
 | `Ctrl+Alt+Enter` | Apply |
+| `Alt+Enter` in a side pane | take that side's change under the caret |
 | `Ctrl`+click on a conflict's `»` `«` or `✕` | resolve the whole conflict with that one action |
 | `Ctrl+Z` / `Ctrl+Y` | undo / redo: typed text, applies and ignores alike |
 | `Ctrl+F` | find in the pane with the caret |

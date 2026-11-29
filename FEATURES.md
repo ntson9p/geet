@@ -1194,6 +1194,10 @@ greys Revert, Drop and Squash Commits.
 * **Scrolling** one pane scrolls the other two by lines, not by pixels: the line a third of
   the way down the view stays level with its twin, and through a chunk the shorter side
   waits for the longer one. It can be switched off.
+* **The panes are resized** by dragging the strip of curves between two of them, as
+  IntelliJ's splitter is dragged; a double-click on it makes them equal again.
+* **`Alt+Enter` in a side pane** takes that side's change under the caret, as its arrow
+  would (the three editors' key for the same thing).
 * **The Result is an editor in the page** (Monaco, the editor VS Code itself is built on):
   typing, selection, several cursors, find, undo and redo. Undo takes back an apply, an
   ignore or a typed line alike, and the chunks' states come back with the text. Code is

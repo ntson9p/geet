@@ -132,9 +132,10 @@ body.vscode-high-contrast-light .gm-root {
 .gm-heads,
 .gm-body {
   display: grid;
+  /* The panes share the row: equally, until a link is dragged (MergeView.bindSash). */
   grid-template-columns:
-    minmax(0, 1fr) var(--gm-link-left) minmax(0, 1fr) var(--gm-link-right)
-    minmax(0, 1fr);
+    minmax(0, var(--gm-pane-left, 1fr)) var(--gm-link-left) minmax(0, var(--gm-pane-result, 1fr))
+    var(--gm-link-right) minmax(0, var(--gm-pane-right, 1fr));
 }
 
 .gm-heads {
@@ -207,6 +208,19 @@ body.vscode-high-contrast-light .gm-root {
   left: 0;
   top: 0;
   pointer-events: none;
+}
+
+/* The strip over the curves is the splitter between the two panes. */
+.gm-sash {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.gm-sash.gm-dragging {
+  background: color-mix(in srgb, var(--vscode-sash-hoverBorder, #0078d4) 25%, transparent);
 }
 
 .gm-gutter {
@@ -417,4 +431,12 @@ body.vscode-high-contrast-light .gm-root {
 
 .gm-message {
   padding: 16px;
+}
+
+/* The editor's own input element holds the focus while one types. The shared
+   focus ring (base.css) would be drawn around it: a stray line beside the text. */
+.gm-root .monaco-editor .native-edit-context:focus-visible,
+.gm-root .monaco-editor .inputarea:focus-visible,
+.gm-root .monaco-editor .ime-text-area:focus-visible {
+  outline: none;
 }

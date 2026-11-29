@@ -237,6 +237,51 @@ test.describe('POST-P14dm connected merge editor', () => {
     }
   });
 
+  test('dragging the curves between two panes moves width from one to the other', async ({ page }) => {
+    await open(page);
+    const widths = () =>
+      page.evaluate(() =>
+        ['left', 'result', 'right'].map((p) =>
+          Math.round(document.querySelector(`[data-testid="merge-pane-${p}"]`)?.getBoundingClientRect().width ?? 0),
+        ),
+      );
+    const before = await widths();
+    expect(before[0]).toBe(before[1]);
+    const sash = await page.locator('[data-testid="merge-link-left"] .gm-sash').boundingBox();
+    if (!sash) throw new Error('no splitter');
+    await page.mouse.move(sash.x + sash.width / 2, sash.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(sash.x + sash.width / 2 + 150, sash.y + 300, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(widths).toEqual([(before[0] ?? 0) + 150, (before[1] ?? 0) - 150, before[2]]);
+    // The titles above stay over their panes.
+    const columns = await page.evaluate(() => ({
+      heads: [...document.querySelectorAll('.gm-heads > *')].map((e) => Math.round(e.getBoundingClientRect().width)),
+      body: [...document.querySelectorAll('.gm-body > *')].map((e) => Math.round(e.getBoundingClientRect().width)),
+    }));
+    expect(columns.heads).toEqual(columns.body);
+    // A double-click makes the panes equal again.
+    await page.locator('[data-testid="merge-link-left"] .gm-sash').dblclick();
+    await expect.poll(widths).toEqual(before);
+  });
+
+  test('Alt+Enter in a side pane takes that side\'s change under the caret', async ({ page }) => {
+    await open(page);
+    const left = await page.getByTestId('merge-pane-left').boundingBox();
+    const right = await page.getByTestId('merge-pane-right').boundingBox();
+    if (!left || !right) throw new Error('no panes');
+    await page.mouse.click(left.x + 150, left.y + 66); // the line with `authors`
+    await page.keyboard.press('Alt+Enter');
+    await expect(status(page)).toHaveText('5 changes, 1 conflict.');
+    await page.mouse.click(right.x + 150, right.y + 10); // the import the right side added
+    await page.keyboard.press('Alt+Enter');
+    await expect(status(page)).toHaveText('4 changes, 1 conflict.');
+    // In the Result the key takes nothing.
+    await focusResult(page, 150);
+    await page.keyboard.press('Alt+Enter');
+    await expect(status(page)).toHaveText('4 changes, 1 conflict.');
+  });
+
   test('Apply sends the result and what is left; Cancel and Accept ask the host', async ({ page }) => {
     await open(page);
     await page.getByTestId('merge-apply').click();
