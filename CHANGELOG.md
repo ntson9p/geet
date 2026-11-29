@@ -6,6 +6,31 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — the Branches panel: an order per tab, and no Recent tab
+
+- **The Recent tab is gone.** It mixed the starred branches with a score of how often and
+  how lately each was switched to, its dates were the commits' (so its order looked random),
+  and it left out the branch you were on. The panel now opens on **Local**.
+- **Local opens by Recently Used**: the branch checked out, then the one you were on before
+  it, and so on, as git's record of branch switches says; then the branches you have not been
+  on, newest commit first. It can also be sorted by **Name** (in folders, as before) or by
+  **Last Commit**.
+- **Remote** sorts by **Name** (as before) or **Last Commit**; **Tags** by **Newest First**
+  (as before) or **Version** (`v1.10` above `v1.9`, `v2.0.0-rc.1` under `v2.0.0`).
+- **Each tab keeps its own order**, picked from the **sort button** at the end of the tabs
+  (it takes no room of its own), the tabs' right-click, or the `⋯` menu. New settings:
+  `geet.branches.localSortOrder`, `geet.branches.remoteSortOrder`,
+  `geet.branches.tagSortOrder`.
+- **A row's date is what the list is sorted by**: when you were last on the branch, by
+  Recently Used, and its last commit's otherwise. Its hover says both.
+- **Starred branches come first in every order.** Folders are Name's alone: the other orders
+  list whole names, so the branch you want is never shut away in a folder.
+
+### Fixed
+
+- **The Branches popup's Recent section** lists the branches you were on last, the last used
+  first. It ranked them by a score, dated by the commits rather than by when you switched.
+
 ## [0.2.1] — 2026-11-29
 
 ### Added — a merge editor that joins each change to its place in the result

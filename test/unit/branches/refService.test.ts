@@ -1,73 +1,85 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckoutEvent } from '../../../src/core/git/parsers/reflog';
-import { scoreRecentBranches } from '../../../src/branches/refService';
+import { lastUsedBranches } from '../../../src/branches/refService';
 
 const DAY = 24 * 60 * 60;
 const NOW = 1_700_000_000;
 
-function ev(to: string, daysAgo: number, from = 'main'): CheckoutEvent {
+/** A switch `from` → `to`, `daysAgo` days ago. */
+function ev(from: string, to: string, daysAgo: number): CheckoutEvent {
   return { from, to, time: NOW - daysAgo * DAY };
 }
 
-describe('scoreRecentBranches', () => {
-  it('ranks by frequency × recency decay', () => {
-    const existing = new Set(['main', 'feature/hot', 'feature/old', 'feature/frequent']);
-    const events: CheckoutEvent[] = [
-      // frequent but old
-      ev('feature/frequent', 40),
-      ev('feature/frequent', 42),
-      ev('feature/frequent', 44),
-      // single but very recent
-      ev('feature/hot', 0.5),
-      // single, ancient
-      ev('feature/old', 90),
+/** Names, the last used first. */
+function order(events: readonly CheckoutEvent[], existing: readonly string[]): string[] {
+  return lastUsedBranches(events, new Set(existing)).map((u) => u.name);
+}
+
+// POST-P14do: the last time each branch was used, not a score of how often.
+describe('lastUsedBranches', () => {
+  it('puts the branch left yesterday above one switched between sixteen times two weeks ago', () => {
+    // What the Recent tab got wrong: frequency × recency put new-way-8 on top.
+    const events: CheckoutEvent[] = [ev('merge-connections', 'main', 0.1), ev('main', 'merge-connections', 1)];
+    for (let i = 0; i < 8; i++) {
+      events.push(ev('new-way-7', 'new-way-8', 14 + i * 0.01), ev('new-way-8', 'new-way-7', 14.005 + i * 0.01));
+    }
+    expect(order(events, ['main', 'merge-connections', 'new-way-7', 'new-way-8'])).toEqual([
+      'main',
+      'merge-connections',
+      'new-way-8',
+      'new-way-7',
+    ]);
+  });
+
+  it('dates a branch by when it was left, not by when it was switched to', () => {
+    // On `long` for a week, then `short` for an hour, then back to main.
+    const events = [ev('short', 'main', 0), ev('long', 'short', 0.05), ev('main', 'long', 7)];
+    const used = lastUsedBranches(events, new Set(['main', 'long', 'short']));
+    expect(used).toEqual([
+      { name: 'main', time: NOW },
+      { name: 'short', time: NOW },
+      { name: 'long', time: NOW - 0.05 * DAY },
+    ]);
+  });
+
+  it('includes the branch checked out, first, dated when it was switched to', () => {
+    const used = lastUsedBranches([ev('main', 'feature', 2)], new Set(['main', 'feature']));
+    expect(used[0]).toEqual({ name: 'feature', time: NOW - 2 * DAY });
+  });
+
+  it('counts the branch a clone started on, which is only ever switched away from', () => {
+    expect(order([ev('main', 'feature', 1)], ['main', 'feature'])).toEqual(['feature', 'main']);
+  });
+
+  it('leaves out branches since deleted, and detached checkouts', () => {
+    const events = [
+      ev('gone', 'main', 0.5),
+      ev('main', '6d93daf906024dea7ada173b685b437088fc686e', 1),
+      ev('alive', 'main', 2),
     ];
-    const ranked = scoreRecentBranches(events, existing, { now: NOW });
-    expect(ranked[0]).toBe('feature/hot'); // recency beats stale frequency
-    expect(ranked).toContain('feature/frequent');
-    expect(ranked.indexOf('feature/frequent')).toBeLessThan(ranked.indexOf('feature/old'));
+    expect(order(events, ['main', 'alive'])).toEqual(['main', 'alive']);
   });
 
-  it('accumulates frequency for equally recent branches', () => {
-    const existing = new Set(['a', 'b', 'main']);
-    const events = [ev('a', 1), ev('a', 2), ev('a', 3), ev('b', 1)];
-    const ranked = scoreRecentBranches(events, existing, { now: NOW });
-    expect(ranked[0]).toBe('a');
+  it('keeps the reflog’s order for switches in the same second', () => {
+    // A script's switches: one second, newest first as the reflog lists them.
+    const events = [ev('b', 'main', 0), ev('a', 'b', 0), ev('main', 'a', 0)];
+    expect(order(events, ['main', 'a', 'b'])).toEqual(['main', 'b', 'a']);
   });
 
-  it('filters branches that no longer exist (deleted/renamed)', () => {
-    const existing = new Set(['main', 'alive']);
-    const events = [ev('deleted-branch', 1), ev('alive', 2), ev('renamed-away', 0.1)];
-    const ranked = scoreRecentBranches(events, existing, { now: NOW });
-    expect(new Set(ranked)).toEqual(new Set(['alive', 'main']));
-    expect(ranked).not.toContain('deleted-branch');
-    expect(ranked).not.toContain('renamed-away');
+  it('sorts by time when a clock set back put an older time first', () => {
+    // The panel sorts by these times too, so the popup agrees with it.
+    const events = [ev('a', 'b', 3), ev('c', 'd', 1)];
+    expect(order(events, ['a', 'b', 'c', 'd'])).toEqual(['d', 'c', 'b', 'a']);
   });
 
-  it('excludes the current branch', () => {
-    const existing = new Set(['main', 'dev']);
-    const events = [ev('dev', 1), ev('main', 0.5, 'dev')];
-    const ranked = scoreRecentBranches(events, existing, { now: NOW, exclude: 'main' });
-    expect(ranked).toEqual(['dev']);
+  it('lists each branch once, at its newest use', () => {
+    const events = [ev('a', 'b', 0), ev('b', 'a', 1), ev('a', 'b', 2), ev('b', 'a', 3)];
+    const used = lastUsedBranches(events, new Set(['a', 'b']));
+    expect(used.map((u) => u.name)).toEqual(['b', 'a']);
+    expect(used.map((u) => u.time)).toEqual([NOW, NOW]);
   });
 
-  it('counts the from-side at half weight', () => {
-    const existing = new Set(['x', 'y']);
-    // x checked out once; y only ever left FROM at the same time.
-    const events: CheckoutEvent[] = [
-      { from: 'y', to: 'x', time: NOW - DAY },
-    ];
-    const ranked = scoreRecentBranches(events, existing, { now: NOW });
-    expect(ranked).toEqual(['x', 'y']);
-  });
-
-  it('half-life halves a score every 14 days', () => {
-    const existing = new Set(['fresh', 'stale']);
-    // stale has 2 checkouts 14 days ago (2 × 0.5 = 1.0); fresh has 1 now (1.0).
-    // Add a tiebreaker: fresh +0.01 via a slightly-newer event ordering — use 13.9 days for stale to keep test deterministic.
-    const events = [ev('stale', 14), ev('stale', 14), ev('fresh', 0)];
-    const ranked = scoreRecentBranches(events, existing, { now: NOW });
-    // 2 × 0.5^(14/14) = 1.0 vs 1 × 0.5^0 = 1.0 → effectively equal; both present.
-    expect(new Set(ranked)).toEqual(new Set(['fresh', 'stale']));
+  it('has nothing to say without switches', () => {
+    expect(lastUsedBranches([], new Set(['main']))).toEqual([]);
   });
 });

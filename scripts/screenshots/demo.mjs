@@ -183,25 +183,49 @@ export function buildDemo(root) {
  * @param {import('./demoHistory.mjs').Step[]} steps
  */
 function play(env, dir, steps) {
+  /**
+   * The story's clock: the last dated step's time, unix seconds, and who took it.
+   * A branch switch is a minute after it (POST-P14do): the reflog dates each switch
+   * by the committer's date, and the Branches panel's Recently Used reads those
+   * dates, which would otherwise be the real clock's, a different "now" every run.
+   */
+  let clock;
+  const dated = (who, when) => {
+    const env2 = stamped(env, who, when);
+    clock = { who, at: Math.floor(Date.parse(gitDate(when, who)) / 1000) };
+    return env2;
+  };
   for (const step of steps) {
     switch (step.op) {
       case 'commit': {
         writeFiles(dir, step.files);
         git(env, dir, ['add', '-A']);
-        git(stamped(env, step.who, step.when), dir, ['commit', '-q', '--no-verify', '-m', step.message]);
+        git(dated(step.who, step.when), dir, ['commit', '-q', '--no-verify', '-m', step.message]);
         break;
       }
       case 'branch':
         git(env, dir, ['branch', step.name, ...(step.from ? [step.from] : [])]);
         break;
-      case 'checkout':
-        git(env, dir, ['checkout', '-q', step.name]);
+      case 'checkout': {
+        let switching = env;
+        if (clock !== undefined) {
+          clock = { ...clock, at: clock.at + 60 };
+          const person = PEOPLE[clock.who];
+          switching = {
+            ...env,
+            GIT_COMMITTER_NAME: person.name,
+            GIT_COMMITTER_EMAIL: person.email,
+            GIT_COMMITTER_DATE: `${clock.at} +0000`,
+          };
+        }
+        git(switching, dir, ['checkout', '-q', step.name]);
         break;
+      }
       case 'merge':
-        git(stamped(env, step.who, step.when), dir, ['merge', '-q', '--no-ff', '--no-verify', '-m', step.message, step.name]);
+        git(dated(step.who, step.when), dir, ['merge', '-q', '--no-ff', '--no-verify', '-m', step.message, step.name]);
         break;
       case 'tag':
-        git(stamped(env, step.who, step.when), dir, ['tag', '-a', step.name, '-m', step.message, ...(step.at ? [step.at] : [])]);
+        git(dated(step.who, step.when), dir, ['tag', '-a', step.name, '-m', step.message, ...(step.at ? [step.at] : [])]);
         break;
       case 'push':
         // `<what>:refs/heads/<branch>` — a branch's state at this point of the story.

@@ -154,7 +154,7 @@ Auto-fetch interval in seconds.
 
 ### `geet.branches.recentCount`
 
-How many recent branches (by checkout frequency and recency) the Branches popup shows.
+How many branches the Branches popup's Recent section lists: the ones you were on last, the last used first. The branch checked out now is the popup's Current, so it is not counted.
 
 - Type: `number` · Default: `5`
 - Minimum: `0`
@@ -173,7 +173,7 @@ List tags in the branches popup, as the Branches panel's Tags tab, and as a Tags
 
 ### `geet.branches.groupByFolder`
 
-Group branches into folders on `/` in the Branches panel (`feature/login` under `feature`). Toggled from the panel's More Actions menu (the `⋯` button).
+Group branches into folders on `/` in the Branches panel (`feature/login` under `feature`), while a tab is sorted by Name; the other orders list whole names. Toggled from the panel's More Actions menu (the `⋯` button).
 
 - Type: `boolean` · Default: `true`
 
@@ -182,6 +182,34 @@ Group branches into folders on `/` in the Branches panel (`feature/login` under 
 With several repositories in view, show a dot per repository on each branch row of the Branches panel: filled where the branch is checked out, ringed where it exists, small where it does not. The dots take the place of the row's words for the same (in api, web; in all 20). A branch's card lists the same per repository either way. Toggled from the panel's toolbar (the dots button), its More Actions menu (the `⋯` button), and the command Geet: Toggle Repository Dots.
 
 - Type: `boolean` · Default: `false`
+
+### `geet.branches.localSortOrder`
+
+The order of the Branches panel's Local tab, and of local branches a search finds. Starred branches come first in every order. Changed from the More Actions menu (the `⋯` button) and the sort button at the end of the tabs.
+
+- Type: `string` · Default: `"recentlyUsed"`
+- Values:
+  - `recentlyUsed` — The branch checked out now, then the one you were on before it, and so on, as git's record of branch switches (the reflog) says; then branches you have not been on, newest commit first. Each row's date is when you were last on it.
+  - `name` — A to Z, grouped into folders when Group by Folder is on. Each row's date is its last commit's.
+  - `lastCommit` — Newest last commit first, as one list of whole names. Each row's date is its last commit's.
+
+### `geet.branches.remoteSortOrder`
+
+The order of the Branches panel's Remote tab, under each remote, and of remote branches a search finds. Changed from the More Actions menu (the `⋯` button) and the sort button at the end of the tabs.
+
+- Type: `string` · Default: `"name"`
+- Values:
+  - `name` — A to Z, grouped into folders when Group by Folder is on.
+  - `lastCommit` — Newest last commit first, as one list of whole names: what is active, and what has gone quiet. The commit's date, not when it was pushed.
+
+### `geet.branches.tagSortOrder`
+
+The order of the Branches panel's Tags tab, and of tags a search finds. Changed from the More Actions menu (the `⋯` button) and the sort button at the end of the tabs.
+
+- Type: `string` · Default: `"newestFirst"`
+- Values:
+  - `newestFirst` — The newest tag first: an annotated tag by when it was made, a lightweight one by its commit's date.
+  - `version` — The highest version first, numbers compared as numbers (v1.10 above v1.9) and a pre-release below its release (v2.0.0-rc.1 below v2.0.0), whenever each was tagged.
 
 ### `geet.smartCheckout.behavior`
 

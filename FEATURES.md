@@ -178,6 +178,10 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
   them. Every menu that names IntelliJ's keys follows the same rule.
 * **Sections:** `Current` · `Favorites` · `Recent` · `Local` · `Remote: <name>` per remote ·
   `Tags`, favorites first, with `↑/↓` counts, short sha and subject as the dim description.
+  **Recent** is the branches you were on last, the last used first, up to
+  `geet.branches.recentCount` (5), as the reflog's switches say (POST-P14do; it was a score
+  of how often and how lately each was switched to, which put a branch switched to sixteen
+  times two weeks ago above the one left yesterday).
 * **Folder rows:** `feature  12 branches` folds a prefix; picking it drills into a scoped popup
   with a `‹ Back` row and a breadcrumb title. **Typing collapses the folders** and searches
   flat across every level, so drill-in never traps anyone.
@@ -281,25 +285,43 @@ three questions, top to bottom.
 
 **Where can I go?**
 
-The branches sit under four **tabs**, one list at a time, since the four overlap: every recent
-branch is a local one, and most local ones have a remote twin. Each tab counts what it holds,
-and its hover says so in words (*18 local branches*). The panel starts again on the tab last
-picked; at first, on Recent while anything is recent, else Local.
+The branches sit under three **tabs**, one list at a time, since the three overlap: most local
+branches have a remote twin. Each tab counts what it holds, and its hover says so in words
+(*18 local branches*). The panel starts again on the tab last picked; at first, on Local.
 
-* **Recent** — the starred branches, then the ones checked out lately (from the reflog), at
-  most eight.
-* **Local** — folded into folders on `/` (*Group by Folder*), starred first, then by name; the
-  folder holding the current branch starts open.
-* **Remote** — one group per remote, folded the same way.
-* **Tags** — newest first. Not there while *Show Tags* is off.
+* **Local** — by **Recently Used** at first: the branch checked out, then the one you were on
+  before it, and so on, as git's record of branch switches (the reflog) says; then the
+  branches you have not been on, newest commit first. Or by **Name**, folded into folders on
+  `/` (*Group by Folder*), the folder holding the current branch open; or by **Last Commit**,
+  the newest first. Starred branches come first in every order.
+* **Remote** — one group per remote, by **Name** (folded the same way) or by **Last Commit**,
+  to see what is active and what has gone quiet (the commit's date, not when it was pushed).
+* **Tags** — **Newest First**, or by **Version**: the highest first, numbers as numbers
+  (`v1.10` above `v1.9`), a pre-release under its release (`v2.0.0-rc.1` under `v2.0.0`),
+  whenever each was tagged. Not there while *Show Tags* is off.
+* **Each tab keeps its own order** (`geet.branches.localSortOrder`, `remoteSortOrder`,
+  `tagSortOrder`), picked from the **sort button** at the end of the tabs, from the tabs'
+  right-click or `Shift+F10`, or from the `⋯` menu's *Sort Local By* (*Remote*, *Tags*). The
+  button takes no room of its own: it sits where the tabs end, and its hover says the order
+  now (*Sort Local By… (Recently Used)*).
+* **Folders are Name's alone.** Recently Used and Last Commit list whole names, the folder part
+  dimmed, so the branch you want is never shut away in a folder; the `⋯` menu's Group by Folder
+  says *Name order only* then.
+* **A row's date is what its list is sorted by**: by Recently Used, when you were last on it
+  (`now` for the branch checked out, nothing for one you have not been on); otherwise its last
+  commit's age. The date's hover says both: *Last used 3 hours ago · Last commit 2 weeks ago*.
+* Until POST-P14do a fourth tab, **Recent**, held the starred branches and a score of how often
+  and how lately each was switched to: its dates were the commits', so its order looked
+  random, and it left out the branch checked out. Recently Used, Local's first order, does its
+  work; a panel left on Recent opens on Local.
 * **Scrolled past, the tabs stay at the top** of the list, and a click on one starts the new
   list right under them. On the tabs, `←` and `→` switch, round the ends, and `↓` goes into the
   list.
 * **In a narrow sidebar the counts go first**, then some padding: every tab keeps its name down
   to VS Code's narrowest sidebar.
-* **An empty tab says so**, and what would fill it: *No recent branches yet. The ones you check
-  out or star appear here.*
-* Every branch row shows its `↓ ↑` against its upstream, its last commit's age (`3h`, `2d`,
+* **An empty tab says so**: *No remote branches.*, *No tags.*, and with no commit yet, *No
+  branches yet: the first commit creates one.*
+* Every branch row shows its `↓ ↑` against its upstream, its date (above: `3h`, `2d`,
   `5mo`) and up to three chips:
   - **merged**: all its commits are on the main branch (`origin/HEAD`'s target, else
     `origin/main`, `origin/master`, `main`, `master`);
@@ -437,12 +459,14 @@ picked; at first, on Recent while anything is recent, else Local.
     several repositories in view: every branch any of them has, local or remote, most widely
     held first, *4 of 5 repositories · local in api · from origin in web, docs and tools · not
     in infra*), **Clean Up Branches…**;
+  - *Sort Local By* (or *Remote*, *Tags*: the tab on show): its orders, the one set ticked;
   - *Show*: Tags, Incoming / Outgoing Counts (the Repositories panel's `⋯` has it too: one
-    setting), Repository Dots (with several repositories in view), Group by Folder;
+    setting), Repository Dots (with several repositories in view), Group by Folder (*Name
+    order only* while the tab on show is sorted otherwise);
   - Collapse All: every folder and remote of the tab on show, the ones opened by hand too.
 * **The filter** searches every kind at once, whatever tab is picked: the tabs step aside, and
-  each kind's matches sit under a heading (*Local*, *Remote*, *Tags*) as whole names, Recent
-  stepping aside so as not to list a match twice. Every word must match; matched letters are
+  each kind's matches sit under a heading (*Local*, *Remote*, *Tags*) as whole names, each in
+  its tab's order. Every word must match; matched letters are
   marked; `Enter` opens the first match. When nothing matches it offers **Create branch
   "…"** (not for a name git refuses, `@` alone among them). Typing anywhere in the list starts
   a search (in the Repositories panel, of the repositories: above); clearing it brings the tabs

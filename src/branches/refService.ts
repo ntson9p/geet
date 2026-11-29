@@ -1,12 +1,12 @@
 /**
- * RefService (P2-T1): branch metadata on top of the RepositoryModel — recent
- * branches scored from the reflog (frequency × recency decay), favorites
- * persisted per repo-identity (remote-URL hash so favorites survive
- * re-clones). vscode-free: storage is injected.
+ * RefService (P2-T1): branch metadata on top of the RepositoryModel — when each
+ * branch was last used, from the reflog's switches, and favorites persisted per
+ * repo-identity (remote-URL hash so favorites survive re-clones). vscode-free:
+ * storage is injected.
  */
 import * as crypto from 'node:crypto';
 import type { RepoHandle } from '../core/core';
-import { parseCheckoutEvents, REFLOG_FORMAT, type CheckoutEvent } from '../core/git/parsers/reflog';
+import { CHECKOUT_GREP, parseCheckoutEvents, REFLOG_ARGS, type CheckoutEvent } from '../core/git/parsers/reflog';
 import type { RefInfo } from '../core/model/refs';
 import { Emitter, type Event } from '../core/util/events';
 
@@ -15,32 +15,49 @@ export interface FavoritesStorage {
   update(key: string, value: readonly string[]): Promise<void> | void;
 }
 
-export const DEFAULT_RECENT_HALF_LIFE_DAYS = 14;
+/** Branch switches read from the reflog: months of them for most people. */
+export const RECENT_SWITCHES_READ = 1000;
+
+export interface BranchUse {
+  readonly name: string;
+  /** Unix seconds: the last time HEAD was on it, as the reflog's switches say. */
+  readonly time: number;
+}
 
 /**
- * Frequency × recency score: each checkout of a branch contributes
- * 0.5^(age / halfLife). Deleted/renamed branches are filtered by the caller
- * passing the set of existing local branches.
+ * POST-P14do: the last time each branch was used, the last used first. Until
+ * then a score of how often and how lately each was switched to (halving every
+ * 14 days), which put branches switched between sixteen times two weeks ago
+ * above the one left yesterday, while the list's dates said nothing of it.
+ *
+ * A branch is in use from a switch to it until the switch away from it, so its
+ * last use is its newest switch either way: away (when it was left), or to it,
+ * for the branch checked out now. The branch a clone started on is only ever
+ * switched away from, and so counts too. Each switch is newest first in
+ * `events`, as the reflog lists them; a switch in the same second as another
+ * keeps that order. Branches since deleted are left out (`existing`).
  */
-export function scoreRecentBranches(
+export function lastUsedBranches(
   events: readonly CheckoutEvent[],
-  existingBranches: ReadonlySet<string>,
-  options: { now?: number; halfLifeDays?: number; exclude?: string } = {},
-): string[] {
-  const now = options.now ?? Date.now() / 1000;
-  const halfLifeSeconds = (options.halfLifeDays ?? DEFAULT_RECENT_HALF_LIFE_DAYS) * 24 * 60 * 60;
-  const scores = new Map<string, number>();
+  existing: ReadonlySet<string>,
+): BranchUse[] {
+  const seen = new Set<string>();
+  const out: BranchUse[] = [];
   for (const e of events) {
-    // Both sides of a checkout are "recently used".
-    for (const branch of [e.to, e.from]) {
-      if (!existingBranches.has(branch)) continue;
-      if (branch === options.exclude) continue;
-      const age = Math.max(0, now - e.time);
-      const weight = Math.pow(0.5, age / halfLifeSeconds) * (branch === e.to ? 1 : 0.5);
-      scores.set(branch, (scores.get(branch) ?? 0) + weight);
+    // The branch left, then the one arrived at: the arrival is the newer of the two.
+    for (const name of [e.to, e.from]) {
+      if (seen.has(name) || !existing.has(name)) continue;
+      seen.add(name);
+      out.push({ name, time: e.time });
     }
   }
-  return [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  // Newest first already, unless a clock was set back between switches: then by
+  // time, as the panel sorts them, so the popup agrees with it. The reflog's
+  // order breaks ties: switches a script makes in the same second.
+  return out
+    .map((use, i) => ({ use, i }))
+    .sort((a, b) => b.use.time - a.use.time || a.i - b.i)
+    .map(({ use }) => use);
 }
 
 export class RefService {
@@ -72,13 +89,17 @@ export class RefService {
     return this.repo.model.snapshot.refs.find((r) => r.type === 'head' && r.isHead);
   }
 
-  /** Reflog-derived recent branch names (excluding current), best first. */
-  async getRecentBranches(): Promise<string[]> {
+  /**
+   * POST-P14do: every local branch the reflog's switches name, the last used
+   * first, the checked-out one included: what the Branches panel's Recently
+   * Used order and its dates read. None when there is no reflog yet.
+   */
+  async getLastUsed(): Promise<BranchUse[]> {
     const result = await this.repo.queue.enqueue({
       label: 'read reflog',
       kind: 'read',
       run: (git, token) =>
-        git.exec(this.repo.root, ['reflog', `--format=${REFLOG_FORMAT}`, '-n', '2000'], {
+        git.exec(this.repo.root, ['reflog', ...REFLOG_ARGS, CHECKOUT_GREP, '-n', String(RECENT_SWITCHES_READ)], {
           structured: true,
           noOptionalLocks: true,
           allowNonZeroExit: true,
@@ -86,12 +107,22 @@ export class RefService {
         }),
     });
     if (result.exitCode !== 0) return [];
-    const events = parseCheckoutEvents(result.stdout);
     const existing = new Set(this.localBranches.map((b) => b.name));
-    const scored = scoreRecentBranches(events, existing, {
-      exclude: this.currentBranch?.name,
-    });
-    return scored.slice(0, this.recentCount());
+    return lastUsedBranches(parseCheckoutEvents(result.stdout), existing);
+  }
+
+  /**
+   * The Branches popup's Recent: the last used branches, the last used first,
+   * up to `geet.branches.recentCount`. The checked-out one is the popup's
+   * Current, so it is left out here.
+   */
+  async getRecentBranches(): Promise<string[]> {
+    const current = this.currentBranch?.name;
+    const used = await this.getLastUsed();
+    return used
+      .map((u) => u.name)
+      .filter((name) => name !== current)
+      .slice(0, this.recentCount());
   }
 
   // ---- Favorites -----------------------------------------------------------

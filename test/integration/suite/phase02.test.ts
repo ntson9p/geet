@@ -63,6 +63,19 @@ suite('P2 branches', () => {
     const recent = await refService().getRecentBranches();
     assert.ok(recent.includes('feature/one'), `recent: ${recent.join(', ')}`);
     assert.ok(!recent.includes('main'), 'current branch must be excluded');
+    // POST-P14do: the last used first — feature/one, left last, then feature/two —
+    // whatever the switches before them, and whichever second each fell in.
+    assert.deepStrictEqual(recent.slice(0, 2), ['feature/one', 'feature/two'], `recent: ${recent.join(', ')}`);
+    // The panel's view of the same: every branch's last use, the checked-out one first,
+    // each time the reflog's own (now-ish), not its commit's.
+    const used = await refService().getLastUsed();
+    assert.deepStrictEqual(
+      used.slice(0, 3).map((u) => u.name),
+      ['main', 'feature/one', 'feature/two'],
+      `used: ${used.map((u) => u.name).join(', ')}`,
+    );
+    const now = Date.now() / 1000;
+    assert.ok(used.slice(0, 3).every((u) => Math.abs(now - u.time) < 600), `times: ${used.map((u) => u.time).join(', ')}`);
 
     const nowFav = await refService().toggleFavorite('feature/one');
     assert.strictEqual(nowFav, true);

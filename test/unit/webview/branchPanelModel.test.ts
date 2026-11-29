@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  BranchPanelDetailsDto,
-  BranchPanelRefDto,
-  BranchPanelRepoDto,
-  BranchPanelStateDto,
+import {
+  LOCAL_SORT_ORDERS,
+  REMOTE_SORT_ORDERS,
+  TAG_SORT_ORDERS,
+  type BranchPanelDetailsDto,
+  type BranchPanelRefDto,
+  type BranchPanelRepoDto,
+  type BranchPanelStateDto,
 } from '../../../src/shared/protocol';
 import {
   buildEntries,
@@ -18,6 +21,7 @@ import {
   cardLines,
   collapsedAll,
   compareTags,
+  compareVersions,
   entryKey,
   groupLabel,
   HINT,
@@ -26,17 +30,24 @@ import {
   matchRanges,
   queryTokens,
   quickActions,
-  recentEntries,
   relationShort,
   relationText,
   remoteTwin,
   repoHint,
   repositoryActionsPanel,
+  listOrder,
   ROW,
+  rowAge,
   scopeReposOf,
   SHORT_WHERE,
   shortAge,
   shownTab,
+  SORT_CHOICES,
+  SORT_KEY,
+  sortHeading,
+  sortOf,
+  sortTitle,
+  TAB_ORDER,
   TABS,
   TABS_ID,
   tabsLabel,
@@ -80,7 +91,6 @@ function repo(root: string, extra: Partial<BranchPanelRepoDto> = {}): BranchPane
     locals: [],
     remotes: [],
     tags: [],
-    recent: [],
     favorites: [],
     merged: [],
     ...extra,
@@ -94,6 +104,10 @@ function state(repos: BranchPanelRepoDto[], extra: Partial<BranchPanelStateDto> 
     showInOut: true,
     groupByFolder: true,
     showRepositoryDots: false,
+    // The settings' defaults (POST-P14do).
+    localSortOrder: 'recentlyUsed',
+    remoteSortOrder: 'name',
+    tagSortOrder: 'newestFirst',
     fetchingAll: false,
     now: NOW,
     palette: 'default',
@@ -113,8 +127,9 @@ const web = repo('/web', {
   colorIdx: 0,
   locals: [
     ref('feature/login', { current: true, upstream: 'origin/feature/login', ahead: 2 }),
-    ref('main', { upstream: 'origin/main', behind: 4 }),
-    ref('develop', { upstream: 'origin/develop' }),
+    // Last used: develop ten minutes ago, main two hours ago; bugfix/header, as far as the reflog says, never.
+    ref('main', { upstream: 'origin/main', behind: 4, used: NOW - 7200 }),
+    ref('develop', { upstream: 'origin/develop', used: NOW - 600 }),
     ref('bugfix/header'),
   ],
   remotes: [
@@ -123,7 +138,6 @@ const web = repo('/web', {
     ref('upstream/main', { remote: 'upstream' }),
   ],
   tags: [ref('v1.0', { date: NOW - 90 * 86400 }), ref('v1.1', { date: NOW - 30 * 86400 })],
-  recent: ['develop', 'main'],
   favorites: ['develop'],
   merged: ['bugfix/header'],
   mainBranch: 'origin/main',
@@ -131,9 +145,8 @@ const web = repo('/web', {
 const api = repo('/api', {
   head: 'main',
   colorIdx: 1,
-  locals: [ref('main', { current: true, upstream: 'origin/main', ahead: 1 }), ref('develop')],
+  locals: [ref('main', { current: true, upstream: 'origin/main', ahead: 1 }), ref('develop', { used: NOW - 300 })],
   remotes: [ref('origin/main', { remote: 'origin' })],
-  recent: ['develop'],
 });
 
 describe('buildEntries: one entry per name, across repositories', () => {
@@ -261,39 +274,252 @@ describe('a branch tracking nothing', () => {
   });
 });
 
-describe('recentEntries', () => {
-  it('lists the starred, then each repository’s recent ones a rank at a time', () => {
-    const locals = new Map(buildEntries([api, web], 'local').map((e) => [e.key, e]));
-    expect(recentEntries([api, web], locals).map((e) => e.name)).toEqual(['develop', 'main']);
+// POST-P14do: each tab's order. Recent's tab is gone; Recently Used, Local's first order, does its work.
+describe('the orders', () => {
+  const names = (rows: readonly PanelRow[]) => rows.flatMap((r) => (r.kind === 'branch' ? [r.entry.name] : []));
+  /** One repository's locals, each last committed and last used `[name, minutes ago, minutes ago]`. */
+  const dated = (
+    locals: ReadonlyArray<readonly [string, number, number | undefined, Partial<BranchPanelRefDto>?]>,
+    extra: Partial<BranchPanelRepoDto> = {},
+  ): BranchPanelRepoDto =>
+    repo('/d', {
+      head: locals.find(([, , , x]) => x?.current === true)?.[0] ?? 'main',
+      locals: locals.map(([name, commit, used, x]) =>
+        ref(name, { date: NOW - commit * 60, ...(used !== undefined ? { used: NOW - used * 60 } : {}), ...x }),
+      ),
+      ...extra,
+    });
+
+  it('lists Local by Recently Used at first: starred, the branch checked out, the last used, then the rest', () => {
+    const model = buildPanel(state([web]), ui());
+    expect(model.tab).toBe('local');
+    expect(names(model.branchRows)).toEqual(['develop', 'feature/login', 'main', 'bugfix/header']);
+    // One list of whole names, the folder part dimmed, even with Group by Folder on.
+    expect(model.rows.some((r) => r.kind === 'folder')).toBe(false);
+    const header = model.rows.find((r) => r.kind === 'branch' && r.entry.name === 'bugfix/header');
+    expect(header?.kind === 'branch' && [header.prefix, header.label, header.depth, header.byUse]).toEqual([
+      'bugfix/',
+      'header',
+      0,
+      true,
+    ]);
   });
 
-  it('leaves out a branch checked out everywhere it exists', () => {
-    const only = repo('/x', {
-      locals: [ref('a', { current: true }), ref('b')],
-      recent: ['a', 'b'],
-    });
-    const locals = new Map(buildEntries([only], 'local').map((e) => [e.key, e]));
-    expect(recentEntries([only], locals).map((e) => e.name)).toEqual(['b']);
+  it('puts the branch left an hour ago above one whose last commit is newer, and one never used last', () => {
+    const d = dated([
+      ['main', 600, 0, { current: true }],
+      ['old-but-used', 60 * 24 * 30, 60],
+      ['fresh-commit', 5, 120],
+      ['never-used', 1, undefined],
+      ['never-used-older', 50, undefined],
+    ]);
+    expect(names(buildPanel(state([d]), ui()).branchRows)).toEqual([
+      'main',
+      'old-but-used',
+      'fresh-commit',
+      'never-used',
+      'never-used-older',
+    ]);
+    expect(names(buildPanel(state([d], { localSortOrder: 'lastCommit' }), ui()).branchRows)).toEqual([
+      'never-used',
+      'fresh-commit',
+      'never-used-older',
+      'main',
+      'old-but-used',
+    ]);
+    expect(names(buildPanel(state([d], { localSortOrder: 'name' }), ui()).branchRows)).toEqual([
+      'fresh-commit',
+      'main',
+      'never-used',
+      'never-used-older',
+      'old-but-used',
+    ]);
   });
 
-  it('keeps every starred branch but at most eight recent ones', () => {
-    const names = Array.from({ length: 12 }, (_, i) => `r${i}`);
-    const big = repo('/x', {
-      locals: [...names.map((n) => ref(n)), ref('s1'), ref('s2')],
-      recent: names,
-      favorites: ['s1', 's2'],
+  it('keeps starred branches first in every order', () => {
+    const d = dated(
+      [
+        ['main', 1, 0, { current: true }],
+        ['zz-starred', 9000, undefined],
+        ['aa', 2, 5],
+      ],
+      { favorites: ['zz-starred'] },
+    );
+    for (const localSortOrder of ['recentlyUsed', 'name', 'lastCommit'] as const) {
+      expect(names(buildPanel(state([d], { localSortOrder }), ui()).branchRows)[0]).toBe('zz-starred');
+    }
+  });
+
+  it('takes the newest use across repositories, and counts a branch checked out in any as in use now', () => {
+    const a = repo('/a', { head: 'main', locals: [ref('main', { current: true }), ref('x', { used: NOW - 900 })] });
+    const b = repo('/b', {
+      head: 'y',
+      locals: [ref('main', { used: NOW - 50 }), ref('x', { used: NOW - 100 }), ref('y', { current: true })],
     });
-    const locals = new Map(buildEntries([big], 'local').map((e) => [e.key, e]));
-    const out = recentEntries([big], locals).map((e) => e.name);
-    expect(out.slice(0, 2)).toEqual(['s1', 's2']);
-    expect(out.length).toBe(10);
+    const entries = buildEntries([a, b], 'local');
+    expect(entries.find((e) => e.name === 'x')?.used).toBe(NOW - 100);
+    expect(names(buildPanel(state([a, b]), ui()).branchRows)).toEqual(['main', 'y', 'x']);
+  });
+
+  it('folds Local into folders by Name alone, as Group by Folder says', () => {
+    const byName = buildPanel(state([web], { localSortOrder: 'name' }), ui());
+    expect(byName.rows.some((r) => r.kind === 'folder')).toBe(true);
+    const byCommit = buildPanel(state([web], { localSortOrder: 'lastCommit' }), ui());
+    expect(byCommit.rows.some((r) => r.kind === 'folder')).toBe(false);
+    expect(byCommit.rows.every((r) => r.kind !== 'branch' || r.byUse === false)).toBe(true);
+  });
+
+  it('lists Remote by Last Commit as one list under each remote', () => {
+    const r = repo('/r', {
+      head: 'main',
+      locals: [ref('main', { current: true })],
+      remotes: [
+        ref('origin/a/old', { remote: 'origin', date: NOW - 9000 }),
+        ref('origin/z/new', { remote: 'origin', date: NOW - 10 }),
+        ref('upstream/main', { remote: 'upstream', date: NOW - 50 }),
+      ],
+    });
+    const byName = buildPanel(state([r]), ui({ tab: 'remote' }));
+    expect(byName.rows.some((row) => row.kind === 'folder')).toBe(true);
+    const byCommit = buildPanel(state([r], { remoteSortOrder: 'lastCommit' }), ui({ tab: 'remote' }));
+    expect(byCommit.rows.some((row) => row.kind === 'folder')).toBe(false);
+    expect(names(byCommit.rows)).toEqual(['origin/z/new', 'origin/a/old', 'upstream/main']);
+    const z = byCommit.rows.find((row) => row.kind === 'branch' && row.entry.name === 'origin/z/new');
+    expect(z?.kind === 'branch' && [z.prefix, z.label, z.depth]).toEqual(['z/', 'new', 1]);
+  });
+
+  it('lists Tags newest first, or by Version: the highest first, a pre-release under its release', () => {
+    const t = repo('/t', {
+      head: 'main',
+      locals: [ref('main', { current: true })],
+      tags: [
+        ref('v1.9', { date: NOW - 400 }),
+        ref('v1.10', { date: NOW - 300 }),
+        ref('v2.0.0-rc.1', { date: NOW - 200 }),
+        ref('v2.0.0', { date: NOW - 100 }),
+        // A hotfix of the old line, tagged after the new release.
+        ref('v1.10.1', { date: NOW - 50 }),
+      ],
+    });
+    expect(names(buildPanel(state([t]), ui({ tab: 'tags' })).rows)).toEqual([
+      'v1.10.1',
+      'v2.0.0',
+      'v2.0.0-rc.1',
+      'v1.10',
+      'v1.9',
+    ]);
+    expect(names(buildPanel(state([t], { tagSortOrder: 'version' }), ui({ tab: 'tags' })).rows)).toEqual([
+      'v2.0.0',
+      'v2.0.0-rc.1',
+      'v1.10.1',
+      'v1.10',
+      'v1.9',
+    ]);
+  });
+
+  it('keeps each kind in its tab’s order while searching', () => {
+    const d = dated([
+      ['main', 1, 0, { current: true }],
+      ['fix-a', 5, 100],
+      ['fix-b', 500, 10],
+    ]);
+    const found = buildPanel(state([d]), ui({ query: 'fix' }));
+    expect(names(found.rows)).toEqual(['fix-b', 'fix-a']);
+    const byName = buildPanel(state([d], { localSortOrder: 'name' }), ui({ query: 'fix' }));
+    expect(names(byName.rows)).toEqual(['fix-a', 'fix-b']);
+  });
+
+  it('read each tab’s setting, its choices and its words', () => {
+    const s = state([web], { remoteSortOrder: 'lastCommit' });
+    expect(SORT_KEY).toEqual({ local: 'localSortOrder', remote: 'remoteSortOrder', tags: 'tagSortOrder' });
+    expect(sortOf(s, 'local')).toBe('recentlyUsed');
+    expect(sortOf(s, 'remote')).toBe('lastCommit');
+    expect(SORT_CHOICES.local.map((c) => c.label)).toEqual(['Recently Used', 'Name', 'Last Commit']);
+    expect(SORT_CHOICES.remote.map((c) => c.label)).toEqual(['Name', 'Last Commit']);
+    expect(SORT_CHOICES.tags.map((c) => c.label)).toEqual(['Newest First', 'Version']);
+    // The settings' own values, defaults first.
+    expect(SORT_CHOICES.local.map((c) => c.order)).toEqual([...LOCAL_SORT_ORDERS]);
+    expect(SORT_CHOICES.remote.map((c) => c.order)).toEqual([...REMOTE_SORT_ORDERS]);
+    expect(SORT_CHOICES.tags.map((c) => c.order)).toEqual([...TAG_SORT_ORDERS]);
+    expect(sortHeading('local')).toBe('Sort Local By');
+    expect(sortHeading('tags')).toBe('Sort Tags By');
+    expect(sortTitle(s, 'local')).toBe('Sort Local By… (Recently Used)');
+    expect(sortTitle(s, 'remote')).toBe('Sort Remote By… (Last Commit)');
+    expect(listOrder(s, 'local')).toMatchObject({ byName: false, byUse: true });
+    expect(listOrder(s, 'remote')).toMatchObject({ byName: false, byUse: false });
+    expect(listOrder(state([web], { localSortOrder: 'name' }), 'local')).toMatchObject({ byName: true, byUse: false });
+  });
+});
+
+describe('compareVersions', () => {
+  const sorted = (names: string[]) => [...names].sort(compareVersions);
+
+  it('compares numbers as numbers', () => {
+    expect(sorted(['v1.10', 'v1.9', 'v1.2', 'v10.0'])).toEqual(['v1.2', 'v1.9', 'v1.10', 'v10.0']);
+  });
+
+  it('puts a pre-release under its release, and above the release before', () => {
+    expect(sorted(['v2.0.0', 'v2.0.0-rc.1', 'v1.9.9', 'v2.0.0-beta.2', 'v2.0.0-alpha'])).toEqual([
+      'v1.9.9',
+      'v2.0.0-alpha',
+      'v2.0.0-beta.2',
+      'v2.0.0-rc.1',
+      'v2.0.0',
+    ]);
+    expect(compareVersions('v1.0.1', 'v1.0-rc.1')).toBeGreaterThan(0);
+  });
+
+  it('puts a longer release above the one it starts with', () => {
+    expect(compareVersions('v1.0.1', 'v1.0')).toBeGreaterThan(0);
+    // `-1` is a release number (a packaging revision), not a pre-release.
+    expect(compareVersions('v1.0-1', 'v1.0')).toBeGreaterThan(0);
+  });
+
+  it('reads dates in names, and ignores case', () => {
+    expect(sorted(['release-2024-12-01', 'release-2024-05-01'])).toEqual(['release-2024-05-01', 'release-2024-12-01']);
+    expect(compareVersions('V1.2', 'v1.10')).toBeLessThan(0);
+    expect(compareVersions('v1.0', 'v1.0')).toBe(0);
+  });
+});
+
+describe('a row’s date (POST-P14do)', () => {
+  const local = (extra: Partial<BranchPanelRefDto>) =>
+    buildEntries([repo('/x', { locals: [ref('b', { date: NOW - 14 * 86400, ...extra })] })], 'local')[0]!;
+
+  it('is when it was last used while the list is by Recently Used, and says both dates on hover', () => {
+    expect(rowAge(local({ used: NOW - 3 * 3600 }), true, NOW)).toEqual({
+      text: '3h',
+      title: 'Last used 3 hours ago\nLast commit 2 weeks ago',
+    });
+    expect(rowAge(local({ current: true }), true, NOW)).toEqual({
+      text: 'now',
+      title: 'Checked out now\nLast commit 2 weeks ago',
+    });
+    // Never used, as far as the reflog says: no date to show, and the hover says why.
+    expect(rowAge(local({}), true, NOW)).toEqual({ text: '', title: 'Not checked out lately\nLast commit 2 weeks ago' });
+  });
+
+  it('is its last commit’s in the other orders, as before, the hover saying both', () => {
+    expect(rowAge(local({ used: NOW - 3 * 3600 }), false, NOW)).toEqual({
+      text: '2w',
+      title: 'Last used 3 hours ago\nLast commit 2 weeks ago',
+    });
+  });
+
+  it('is a remote branch’s or a tag’s last commit, which have no use of their own', () => {
+    const remote = buildEntries(
+      [repo('/x', { remotes: [ref('origin/b', { remote: 'origin', date: NOW - 7200 })] })],
+      'remote',
+    )[0]!;
+    expect(rowAge(remote, false, NOW)).toEqual({ text: '2h', title: '2 hours ago' });
   });
 });
 
 describe('buildPanel: one repository', () => {
   const model = buildPanel(state([web]), ui());
+  /** A tab by Name, the order folders belong to. */
   const onTab = (tab: BranchTab, extra: Partial<PanelUiState> = {}) =>
-    buildPanel(state([web]), ui({ tab, ...extra }));
+    buildPanel(state([web], { localSortOrder: 'name' }), ui({ tab, ...extra }));
   const names = (rows: readonly PanelRow[]) => rows.flatMap((r) => (r.kind === 'branch' ? [r.entry.name] : []));
 
   it('starts with the current branch, then the tabs over its branches', () => {
@@ -303,7 +529,7 @@ describe('buildPanel: one repository', () => {
     expect(first.kind).toBe('head');
     if (first.kind === 'head') expect(first.entry?.name).toBe('feature/login');
     expect(model.rows[1]).toMatchObject({ kind: 'tabs', id: TABS_ID, height: TABS });
-    // Recent, Local, Remote and Tags are tabs now, never headings stacked one under another.
+    // Local, Remote and Tags are tabs, never headings stacked one under another.
     expect(model.rows.some((r) => r.kind === 'section')).toBe(false);
   });
 
@@ -313,33 +539,19 @@ describe('buildPanel: one repository', () => {
     expect(model.rows).toEqual([...model.repoRows, ...model.branchRows]);
   });
 
-  it('counts each kind on its tab', () => {
+  it('counts each kind on its tab: Local, Remote and Tags, no Recent', () => {
     const tabs = model.rows[1]!;
     expect(tabs.kind === 'tabs' && tabs.tabs.map((t) => [t.id, t.label, t.count])).toEqual([
-      ['recent', 'Recent', 2],
       ['local', 'Local', 4],
       ['remote', 'Remote', 3],
       ['tags', 'Tags', 2],
     ]);
   });
 
-  it('opens on Recent, and lists only what that tab holds', () => {
-    expect(model.tab).toBe('recent');
-    expect(model.rows[1]?.kind === 'tabs' && model.rows[1].active).toBe('recent');
-    const recent = model.rows.filter((r) => r.kind === 'branch');
-    expect(recent.map((r) => (r.kind === 'branch' ? [r.section, r.entry.name] : []))).toEqual([
-      ['recent', 'develop'],
-      ['recent', 'main'],
-    ]);
-    expect(model.rows.some((r) => r.kind === 'folder' || r.kind === 'remote')).toBe(false);
-  });
-
-  it('opens on Local when nothing is recent; Recent picked says why it is empty', () => {
-    const quiet = repo('/quiet', { head: 'main', locals: [ref('main', { current: true }), ref('spare')] });
-    expect(buildPanel(state([quiet]), ui()).tab).toBe('local');
-    const picked = buildPanel(state([quiet]), ui({ tab: 'recent' }));
-    expect(picked.tab).toBe('recent');
-    expect(picked.rows.at(-1)).toMatchObject({ kind: 'hint', id: 'hint:recent' });
+  it('opens on Local, the current branch in its list too', () => {
+    expect(model.tab).toBe('local');
+    expect(model.rows[1]?.kind === 'tabs' && model.rows[1].active).toBe('local');
+    expect(model.rows.some((r) => r.kind === 'branch' && r.entry.name === 'feature/login')).toBe(true);
   });
 
   it('says so when a tab has nothing in it', () => {
@@ -356,7 +568,7 @@ describe('buildPanel: one repository', () => {
     });
   });
 
-  it('folds Local into folders, and opens the folder holding the current branch', () => {
+  it('folds Local by Name into folders, and opens the folder holding the current branch', () => {
     const local = onTab('local');
     const feature = local.rows.find((r) => r.kind === 'folder' && r.label === 'feature');
     const bugfix = local.rows.find((r) => r.kind === 'folder' && r.label === 'bugfix');
@@ -369,14 +581,8 @@ describe('buildPanel: one repository', () => {
     expect(names(local.rows)).toEqual(['feature/login', 'develop', 'main']);
   });
 
-  it('shows whole names, prefix dimmed, in Recent', () => {
-    const withPrefix = buildPanel(state([{ ...web, favorites: ['bugfix/header'] }]), ui());
-    const header = withPrefix.rows.find((r) => r.kind === 'branch' && r.entry.name === 'bugfix/header');
-    expect(header?.kind === 'branch' && [header.prefix, header.label, header.depth]).toEqual(['bugfix/', 'header', 0]);
-  });
-
   it('lists every name flat when folders are off', () => {
-    const flat = buildPanel(state([web], { groupByFolder: false }), ui({ tab: 'local' }));
+    const flat = buildPanel(state([web], { groupByFolder: false, localSortOrder: 'name' }), ui({ tab: 'local' }));
     expect(flat.rows.some((r) => r.kind === 'folder')).toBe(false);
     const bugfix = flat.rows.find((r) => r.kind === 'branch' && r.section === 'local' && r.entry.name === 'bugfix/header');
     expect(bugfix?.kind === 'branch' && [bugfix.prefix, bugfix.label]).toEqual(['bugfix/', 'header']);
@@ -417,18 +623,19 @@ describe('buildPanel: one repository', () => {
 });
 
 describe('the tabs over the branch list', () => {
-  it('show the tab picked; with none, Recent while anything is recent, else Local', () => {
-    expect(shownTab('remote', 3, true)).toBe('remote');
-    expect(shownTab(undefined, 3, true)).toBe('recent');
-    expect(shownTab(undefined, 0, true)).toBe('local');
-    expect(shownTab('recent', 0, true)).toBe('recent');
+  it('show the tab picked; with none, Local', () => {
+    expect(shownTab('remote', true)).toBe('remote');
+    expect(shownTab(undefined, true)).toBe('local');
+    // A panel left on Recent before POST-P14do opens on Local, whose Recently Used took its place.
+    expect(shownTab('recent', true)).toBe('local');
+    expect(TAB_ORDER).toEqual(['local', 'remote', 'tags']);
   });
 
   it('leave Tags out while tags are hidden, and show Local in its place', () => {
-    expect(shownTab('tags', 3, false)).toBe('local');
+    expect(shownTab('tags', false)).toBe('local');
     const hidden = buildPanel(state([web], { showTags: false }), ui({ tab: 'tags' }));
     const tabs = hidden.rows.find((r) => r.kind === 'tabs');
-    expect(tabs?.kind === 'tabs' && tabs.tabs.map((t) => t.id)).toEqual(['recent', 'local', 'remote']);
+    expect(tabs?.kind === 'tabs' && tabs.tabs.map((t) => t.id)).toEqual(['local', 'remote']);
     expect(hidden.tab).toBe('local');
     expect(hidden.rows.some((r) => r.kind === 'branch' && r.entry.kind === 'tag')).toBe(false);
   });
@@ -436,7 +643,6 @@ describe('the tabs over the branch list', () => {
   it('count what each holds in their hover, one or many', () => {
     expect(tabTitle({ id: 'local', label: 'Local', count: 18 })).toBe('18 local branches');
     expect(tabTitle({ id: 'remote', label: 'Remote', count: 1 })).toBe('1 remote branch');
-    expect(tabTitle({ id: 'recent', label: 'Recent', count: 5 })).toBe('5 recent branches');
     expect(tabTitle({ id: 'tags', label: 'Tags', count: 1 })).toBe('1 tag');
     expect(tabTitle({ id: 'tags', label: 'Tags', count: 6 })).toBe('6 tags');
   });
@@ -444,7 +650,7 @@ describe('the tabs over the branch list', () => {
   it('tell a screen reader which tab is shown, where it sits, and how to move', () => {
     const local = buildPanel(state([web]), ui({ tab: 'local' }));
     const tabs = local.rows.find((r) => r.kind === 'tabs');
-    expect(tabs?.kind === 'tabs' && tabsLabel(tabs)).toBe('Local tab, 2 of 4. Left and Right switch.');
+    expect(tabs?.kind === 'tabs' && tabsLabel(tabs)).toBe('Local tab, 1 of 3. Left and Right switch.');
   });
 
   it('head the branches’ own list when there are several repositories, under theirs', () => {
@@ -464,11 +670,14 @@ describe('the tabs over the branch list', () => {
 });
 
 describe('Collapse All', () => {
+  /** Folders are Name's. */
+  const byName = state([web], { localSortOrder: 'name' });
+
   it('shuts every folder and remote in view, opened by hand or by default', () => {
     // bugfix/ opened by hand; feature/ open by default, holding the current branch.
     const toggled = new Set(['dir:local:bugfix/']);
-    const local = buildPanel(state([web]), ui({ tab: 'local', toggled }));
-    const after = buildPanel(state([web]), ui({ tab: 'local', toggled: collapsedAll(local.rows, toggled) }));
+    const local = buildPanel(byName, ui({ tab: 'local', toggled }));
+    const after = buildPanel(byName, ui({ tab: 'local', toggled: collapsedAll(local.rows, toggled) }));
     const folders = after.rows.flatMap((r) => (r.kind === 'folder' ? [[r.label, r.open]] : []));
     expect(folders).toEqual([
       ['bugfix', false],
@@ -477,7 +686,7 @@ describe('Collapse All', () => {
   });
 
   it('leaves alone what is out of view, in another tab', () => {
-    const remote = buildPanel(state([web]), ui({ tab: 'remote' }));
+    const remote = buildPanel(byName, ui({ tab: 'remote' }));
     const toggled = collapsedAll(remote.rows, new Set(['dir:local:bugfix/']));
     expect([...toggled].sort()).toEqual(['dir:local:bugfix/', 'rem:origin', 'rem:upstream']);
   });
@@ -514,8 +723,14 @@ describe('buildPanel: several repositories', () => {
     const local = buildPanel(state([api, web]), ui({ tab: 'local' }));
     const mains = local.rows.filter((r) => r.kind === 'branch' && r.section === 'local' && r.entry.name === 'main');
     expect(mains).toHaveLength(1);
-    // Recent too: the branch one repository used last beside the one another did.
-    expect(model.rows.flatMap((r) => (r.kind === 'branch' ? [r.entry.name] : []))).toEqual(['develop', 'main']);
+    // Recently Used across them: starred, then what is checked out somewhere (main, last
+    // used in web too, before feature/login), then the rest.
+    expect(model.rows.flatMap((r) => (r.kind === 'branch' ? [r.entry.name] : []))).toEqual([
+      'develop',
+      'main',
+      'feature/login',
+      'bugfix/header',
+    ]);
   });
 
   it('narrows to the scope, and drops the markers when one repository is left', () => {
@@ -689,7 +904,7 @@ describe("buildPanel: the Repositories panel's filter (POST-P14cp)", () => {
 });
 
 describe('buildPanel: searching', () => {
-  it('lists the matches flat, by whole name, with Recent out of the way', () => {
+  it('lists the matches flat, by whole name, each kind under its heading', () => {
     const model = buildPanel(state([web]), ui({ query: 'log' }));
     expect(ids(model.rows)).toEqual([
       'head:/web',
@@ -831,7 +1046,7 @@ describe('where a branch is, on its row (POST-P14bt)', () => {
   it('is on every branch row while several repositories are in view: the tabs and a search alike', () => {
     // Every folder open: bugfix/ and refactor/ by hand, feature/ for the current branch in it.
     const local = buildPanel(
-      state(three),
+      state(three, { localSortOrder: 'name' }),
       ui({ tab: 'local', toggled: new Set(['dir:local:bugfix/', 'dir:local:refactor/']) }),
     );
     expect(whereRows(local.branchRows)).toEqual([
@@ -847,10 +1062,13 @@ describe('where a branch is, on its row (POST-P14bt)', () => {
       ['origin/main', 'in api, web'],
       ['upstream/main', 'in web'],
     ]);
-    // Recent too, whose rows are the same rows.
+    // Recently Used too, whose rows are the same rows.
     expect(whereRows(buildPanel(state(three), ui()).branchRows)).toEqual([
       ['develop', 'in api, web'],
       ['main', 'in all 3'],
+      ['feature/login', 'in web'],
+      ['bugfix/header', 'in web'],
+      ['refactor/types', 'in shared'],
     ]);
   });
 

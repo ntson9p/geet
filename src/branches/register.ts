@@ -263,7 +263,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
   /**
    * The Repositories and Branches panels (new-way-4; one panel until POST-P14co
    * split it): every repository's status in one, picked with a click; its
-   * branches under Recent, Local, Remote and Tags tabs in the other, a card per
+   * branches under Local, Remote and Tags tabs in the other, a card per
    * branch with the actions its state calls for. Webviews, because what they
    * draw — a branch's card under its row, the repository markers, the inline
    * New Branch form, the `@` picker — is more than a tree row can hold. The

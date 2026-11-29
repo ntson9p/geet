@@ -148,7 +148,15 @@ export async function prepare(d) {
       if (!moved) throw new Error(`could not move ${files.join(', ')} to ${list.name}`);
     }
   }
-  // Only the meal planner goes into this commit.
+  // Only the meal planner goes into this commit: ticked by hand, since nothing starts
+  // ticked (geet.commit.autoTick, POST-P14dl), and the others not.
+  const meals = cw.list(CHANGELISTS[0].name);
+  await cw.reveal(meals);
+  if ((await meals.getAttribute('aria-checked')) !== 'true') {
+    await d.clickRaw(meals.locator('.gt-tree-check'));
+    const ticked = await d.waitFor(async () => ((await meals.getAttribute('aria-checked')) === 'true' ? true : undefined), 8000);
+    if (!ticked) throw new Error(`could not tick ${CHANGELISTS[0].name}`);
+  }
   for (const list of CHANGELISTS.slice(1)) {
     const row = cw.list(list.name);
     await cw.reveal(row);

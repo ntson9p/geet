@@ -26,7 +26,7 @@ import {
   relationText,
   remoteTwin,
   repoHint,
-  shortAge,
+  rowAge,
   tabTitle,
   trackingText,
   upstreamElsewhere,
@@ -221,42 +221,55 @@ type CardFit = 'full' | 'lead' | 'icons' | 'tight';
 const CARD_FITS: readonly CardFit[] = ['full', 'lead', 'icons', 'tight'];
 
 /**
- * Recent, Local, Remote and Tags: which kind of branch the list below shows,
- * styled as Geet's other tab strips. The row is what the keyboard reaches
- * (Left and Right switch, as on a tab strip); the tabs themselves are for the
- * pointer, and a press on one leaves focus where it was until the click lands.
+ * Local, Remote and Tags: which kind of branch the list below shows, styled as
+ * Geet's other tab strips, and at its end (POST-P14do) the sort button, which
+ * opens the orders of the tab on show. The row is what the keyboard reaches
+ * (Left and Right switch, as on a tab strip; Shift+F10 opens the orders); the
+ * tabs and the button are for the pointer, and a press on one leaves focus
+ * where it was until the click lands. The button costs the row no height: it
+ * sits where the strip ends, and a narrow sidebar drops the tabs' counts, then
+ * their padding, before it.
  */
 export function TabsRow({
   row,
   onSelect,
+  sortTitle,
+  onSort,
 }: {
   row: Extract<PanelRow, { kind: 'tabs' }>;
   onSelect: (tab: BranchTab) => void;
+  /** The sort button's hover: `Sort Local By… (Recently Used)`. */
+  sortTitle: string;
+  onSort: (e: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   // The counts go first, then some padding, so a narrow sidebar never cuts the last tab off.
   const [stripRef, fit] = useFit(TABS_FITS, row.tabs.map((t) => `${t.id}:${t.count}`).join(','));
   return (
-    <div ref={stripRef} className="gtp-tabs" data-fit={fit} role="tablist" aria-label="Branches to show">
-      {row.tabs.map((tab) => {
-        const selected = tab.id === row.active;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            tabIndex={-1}
-            aria-selected={selected}
-            title={tabTitle(tab)}
-            className={`gt-tab gtp-tab${selected ? ' gt-active' : ''}`}
-            data-tab={tab.id}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onSelect(tab.id)}
-          >
-            <span className="gt-tab-label">{tab.label}</span>
-            <span className="gtp-tab-count">{tab.count}</span>
-          </button>
-        );
-      })}
+    <div className="gtp-tabs-bar">
+      <div ref={stripRef} className="gtp-tabs" data-fit={fit} role="tablist" aria-label="Branches to show">
+        {row.tabs.map((tab) => {
+          const selected = tab.id === row.active;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              tabIndex={-1}
+              aria-selected={selected}
+              title={tabTitle(tab)}
+              className={`gt-tab gtp-tab${selected ? ' gt-active' : ''}`}
+              data-tab={tab.id}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onSelect(tab.id)}
+            >
+              <span className="gt-tab-label">{tab.label}</span>
+              <span className="gtp-tab-count">{tab.count}</span>
+            </button>
+          );
+        })}
+      </div>
+      {/* Three shrinking lines: the usual glyph for an order (codicon `list-filter`). */}
+      <RowButton icon="list-filter" title={sortTitle} className="gtp-sort-button" onClick={onSort} />
     </div>
   );
 }
@@ -664,7 +677,8 @@ export function BranchRow({
   const { entry, where } = row;
   const current = entry.currentIn.length > 0;
   const partial = current && !isCurrentEverywhere(entry);
-  const age = shortAge(now, entry.date);
+  // POST-P14do: the date its list is sorted by, and a hover that says which.
+  const age = rowAge(entry, row.byUse, now);
   // Its name, where it is (every repository named, whatever the row had room for), its
   // last commit, then what the pointer can do with it.
   const title = [
@@ -731,8 +745,8 @@ export function BranchRow({
         {/* Where it is: in words, or with Repository Dots on, a dot per repository, in the same place. */}
         {where !== undefined && !markers ? <Where where={where} /> : null}
         {markers ? <Markers entry={entry} repos={scopeRepos} colorOf={colorOf} /> : null}
-        <span className="gtp-age" title={entry.date !== undefined ? longAge(now, entry.date) : undefined}>
-          {age}
+        <span className="gtp-age" title={age.title.length > 0 ? age.title : undefined}>
+          {age.text}
         </span>
       </div>
       {card}

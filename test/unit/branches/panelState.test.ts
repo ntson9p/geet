@@ -11,9 +11,12 @@ import {
   mergedBranches,
   operationOf,
   preTicked,
+  settingWrite,
   shownMerged,
+  sortOrderOf,
   toRefDto,
 } from '../../../src/branches/panelState';
+import { LOCAL_SORT_ORDERS, TAG_SORT_ORDERS } from '../../../src/shared/protocol';
 
 function ref(name: string, type: RefInfo['type'], extra: Partial<RefInfo> = {}): RefInfo {
   const fullName =
@@ -74,6 +77,48 @@ describe('toRefDto', () => {
     const remote = toRefDto(ref('origin/main', 'remote'));
     expect(remote.remote).toBe('origin');
     expect(remote.current).toBeUndefined();
+  });
+
+  // POST-P14do: a local branch's last use, which only a local branch has.
+  it('carries a local branch’s last use, and nothing of the kind for a remote branch or a tag', () => {
+    expect(toRefDto(ref('feature', 'head'), 1_700_000_500).used).toBe(1_700_000_500);
+    expect(toRefDto(ref('feature', 'head')).used).toBeUndefined();
+    expect(toRefDto(ref('origin/feature', 'remote'), 1_700_000_500).used).toBeUndefined();
+    expect(toRefDto(ref('v1', 'tag'), 1_700_000_500).used).toBeUndefined();
+  });
+});
+
+// POST-P14do: what the webview may set, checked before anything is written.
+describe('settingWrite', () => {
+  it('writes a switch as a boolean, under its setting’s name', () => {
+    expect(settingWrite('showTags', false)).toEqual({ key: 'showTags', value: false });
+    expect(settingWrite('groupByFolder', true)).toEqual({ key: 'groupByFolder', value: true });
+    expect(settingWrite('showTags', 'false')).toBeUndefined();
+  });
+
+  it('writes an order only as one of its own tab’s orders', () => {
+    expect(settingWrite('localSortOrder', 'recentlyUsed')).toEqual({ key: 'localSortOrder', value: 'recentlyUsed' });
+    expect(settingWrite('remoteSortOrder', 'lastCommit')).toEqual({ key: 'remoteSortOrder', value: 'lastCommit' });
+    expect(settingWrite('tagSortOrder', 'version')).toEqual({ key: 'tagSortOrder', value: 'version' });
+    // A remote branch has no last use; a branch has no version order.
+    expect(settingWrite('remoteSortOrder', 'recentlyUsed')).toBeUndefined();
+    expect(settingWrite('localSortOrder', 'version')).toBeUndefined();
+    expect(settingWrite('localSortOrder', true)).toBeUndefined();
+  });
+
+  it('writes nothing else', () => {
+    expect(settingWrite('recentCount', 3)).toBeUndefined();
+    expect(settingWrite('toString', true)).toBeUndefined();
+    expect(settingWrite(undefined, true)).toBeUndefined();
+  });
+});
+
+describe('sortOrderOf', () => {
+  it('reads a tab’s order, or its default when the setting holds something else', () => {
+    expect(sortOrderOf('lastCommit', LOCAL_SORT_ORDERS)).toBe('lastCommit');
+    expect(sortOrderOf(undefined, LOCAL_SORT_ORDERS)).toBe('recentlyUsed');
+    expect(sortOrderOf('recent', LOCAL_SORT_ORDERS)).toBe('recentlyUsed');
+    expect(sortOrderOf(7, TAG_SORT_ORDERS)).toBe('newestFirst');
   });
 });
 
@@ -199,7 +244,11 @@ describe('buildRepoDto', () => {
         refs,
         statusEntries: [entry('ordinary', 'x')],
       }),
-      recent: ['feature', 'main', 'deleted-meanwhile'],
+      lastUsed: new Map([
+        ['feature', 1_700_000_100],
+        ['main', 1_700_000_200],
+        ['deleted-meanwhile', 1_700_000_300],
+      ]),
       favorites: new Set(['zeta', 'alpha']),
       mainBranch: 'origin/main',
       merged: ['feature'],
@@ -215,8 +264,12 @@ describe('buildRepoDto', () => {
     // origin/HEAD is a pointer, not a branch.
     expect(dto.remotes.map((r) => r.name)).toEqual(['origin/main']);
     expect(dto.tags.map((r) => r.name)).toEqual(['v1']);
-    // The current branch is the first row already; a deleted one is not anywhere.
-    expect(dto.recent).toEqual(['feature']);
+    // Each local branch's last use (POST-P14do), the checked-out one's too; a deleted one is not anywhere.
+    expect(dto.locals.map((r) => [r.name, r.used])).toEqual([
+      ['main', 1_700_000_200],
+      ['feature', 1_700_000_100],
+    ]);
+    expect(dto).not.toHaveProperty('recent');
     expect(dto.favorites).toEqual(['alpha', 'zeta']);
     expect(dto.mainBranch).toBe('origin/main');
     expect(dto.merged).toEqual(['feature']);
@@ -228,7 +281,7 @@ describe('buildRepoDto', () => {
       label: 'r',
       colorIdx: 0,
       snapshot: snapshot({ detached: true, headRef: 'HEAD', headSha: 'c'.repeat(40) }),
-      recent: [],
+      lastUsed: new Map(),
       favorites: [],
       merged: [],
       fetching: false,
@@ -240,7 +293,7 @@ describe('buildRepoDto', () => {
       label: 'r',
       colorIdx: 0,
       snapshot: snapshot({ initial: true, headRef: 'main' }),
-      recent: [],
+      lastUsed: new Map(),
       favorites: [],
       merged: [],
       fetching: false,

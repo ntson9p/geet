@@ -905,6 +905,43 @@ suite('new-way-4 Branches panel', () => {
     }
   });
 
+  // POST-P14do: Recent's tab is gone; each tab has its order, and Local's first one is
+  // Recently Used, from each branch's last use as the reflog's switches date it.
+  test('T28 each tab’s order ships as decided, and the state carries each branch’s last use', async function () {
+    this.timeout(60_000);
+    const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('geet.branches');
+    assert.strictEqual(config().inspect('localSortOrder')?.defaultValue, 'recentlyUsed');
+    assert.strictEqual(config().inspect('remoteSortOrder')?.defaultValue, 'name');
+    assert.strictEqual(config().inspect('tagSortOrder')?.defaultValue, 'newestFirst');
+    const state = await panel.buildState();
+    assert.strictEqual(state.localSortOrder, config().get('localSortOrder'));
+    assert.strictEqual(state.remoteSortOrder, config().get('remoteSortOrder'));
+    assert.strictEqual(state.tagSortOrder, config().get('tagSortOrder'));
+    assert.ok(!('recent' in (dtoOf(state, repoD) ?? {})), 'no Recent list any more');
+
+    // A switch away and back: both branches were used just now, main the last.
+    const name = 'gtp/used';
+    git(repoD, 'branch', name);
+    made.push([repoD, name]);
+    git(repoD, 'checkout', name);
+    git(repoD, 'checkout', 'main');
+    await refresh();
+    // The reflog is read again once HEAD or a ref has moved, which the refresh has seen.
+    let d = dtoOf(await panel.buildState(), repoD)!;
+    for (let i = 0; i < 60 && d.locals.find((l) => l.name === name)?.used === undefined; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      await refresh();
+      d = dtoOf(await panel.buildState(), repoD)!;
+    }
+    const used = (n: string): number | undefined => d.locals.find((l) => l.name === n)?.used;
+    const now = Date.now() / 1000;
+    // The reflog's own times: when the switch happened, not when either commit was made.
+    assert.ok(Math.abs(now - used(name)!) < 600, `gtp/used was last used ${used(name)}`);
+    assert.ok(Math.abs(now - used('main')!) < 600, `main was last used ${used('main')}`);
+    assert.ok(used('main')! >= used(name)!, 'main, arrived at last, is the newer');
+    assert.ok(d.remotes.every((r) => r.used === undefined) && d.tags.every((t) => t.used === undefined));
+  });
+
   test('T17 a right-click on the opt-in Branches tree reaches the branch', async function () {
     this.timeout(60_000);
     await tracking('gtp/tree-row', `${REMOTE}/gtp/develop`);

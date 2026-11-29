@@ -17,15 +17,23 @@
  * scope) narrows both the rows and what they act on.
  *
  * **Where you are, then where you can go**: the repositories and what each has
- * checked out, then the branches, one kind at a time under tabs: Recent (the
- * starred and the recently used), Local, Remote and Tags. The four overlap —
- * every recent branch is a local one, most local ones have a remote twin — so
- * the panel shows one of them, never all four stacked.
+ * checked out, then the branches, one kind at a time under tabs: Local, Remote
+ * and Tags. The three overlap — most local branches have a remote twin — so the
+ * panel shows one of them, never all three stacked.
+ *
+ * **Each tab has its order** (POST-P14do): Local by Recently Used (the branch
+ * you are on, then the one you were on before), Name or Last Commit; Remote by
+ * Name or Last Commit; Tags Newest First or by Version. Starred branches come
+ * first in every order. Folders are Name's alone: a date order is one list of
+ * whole names, so the newest is never shut away in a folder. A row's date is
+ * what its list is sorted by. Until POST-P14do a fourth tab, Recent, held the
+ * starred branches and a score of how often and how lately each was switched
+ * to, which the rows' dates did not explain and which left out the branch
+ * checked out; Recently Used, the Local tab's first order, does its work.
  *
  * **Searching looks everywhere.** With text in the filter the tabs give way:
  * every kind holds its matches, as one flat list of whole names under a
- * heading, matched letters marked, and Recent steps aside so as not to list a
- * match twice.
+ * heading, matched letters marked, each kind in its tab's order.
  *
  * **The Repositories panel has a filter of its own** (POST-P14cp): it lists the
  * repositories whose names match, letters marked, and nothing else. What is
@@ -38,6 +46,7 @@ import type {
   BranchPanelRepoDetailsDto,
   BranchPanelRepoDto,
   BranchPanelRole,
+  BranchPanelSortKey,
   BranchPanelStateDto,
   BranchPanelTargetDto,
 } from '../../../src/shared/protocol';
@@ -60,16 +69,16 @@ export const CARD_PAD = 12;
 export const TABS = 30;
 
 /** A heading over a kind's matches, while the filter searches every kind. */
-export type SectionId = 'recent' | 'local' | 'remote' | 'tags';
+export type SectionId = 'local' | 'remote' | 'tags';
 
 /** The kinds of branch the list shows, one at a time. */
-export type BranchTab = 'recent' | 'local' | 'remote' | 'tags';
+export type BranchTab = 'local' | 'remote' | 'tags';
+
+/** The tabs, in the strip's order: what a tab kept from before is checked against. */
+export const TAB_ORDER: readonly BranchTab[] = ['local', 'remote', 'tags'];
 
 /** The tabs row's id: the one row the list keeps at its top once scrolled past. */
 export const TABS_ID = 'tabs';
-
-/** Recent branches listed, starred ones aside. */
-const RECENT_MAX = 8;
 
 // ---------------------------------------------------------------------------
 // Branch entries: one per name, across the repositories in view.
@@ -103,6 +112,11 @@ export interface BranchEntry {
   /** The newest tip's date, unix seconds. */
   readonly date?: number;
   readonly subject?: string;
+  /**
+   * POST-P14do, local branches: the last time HEAD was on it in any repository
+   * that has it, unix seconds. Absent when no repository's reflog says.
+   */
+  readonly used?: number;
 }
 
 export function entryKey(kind: BranchPanelRefKind, name: string): string {
@@ -167,10 +181,12 @@ function toEntry(kind: BranchPanelRefKind, name: string, presence: readonly Pres
   let newest: BranchPanelRefDto | undefined;
   let ahead = 0;
   let behind = 0;
+  let used: number | undefined;
   for (const { ref } of presence) {
     ahead += ref.ahead ?? 0;
     behind += ref.behind ?? 0;
     if (ref.date !== undefined && (newest?.date === undefined || ref.date > newest.date)) newest = ref;
+    if (ref.used !== undefined && (used === undefined || ref.used > used)) used = ref.used;
   }
   newest ??= presence[0]?.ref;
   const local = kind === 'local';
@@ -194,53 +210,196 @@ function toEntry(kind: BranchPanelRefKind, name: string, presence: readonly Pres
     behind,
     ...(newest?.date !== undefined ? { date: newest.date } : {}),
     ...(newest?.subject !== undefined ? { subject: newest.subject } : {}),
+    ...(local && used !== undefined ? { used } : {}),
   };
 }
 
-/** Starred first, then by name: IntelliJ's order inside a level. */
-export function compareEntries(a: BranchEntry, b: BranchEntry): number {
-  return (a.favorite ? 0 : 1) - (b.favorite ? 0 : 1) || a.name.localeCompare(b.name);
+// ---------------------------------------------------------------------------
+// Orders (POST-P14do): each tab's, as its `geet.branches.*SortOrder` says
+// ---------------------------------------------------------------------------
+
+/** Newer first; an unknown time after every known one. */
+function newerFirst(a: number | undefined, b: number | undefined): number {
+  if (a === b) return 0;
+  if (a === undefined) return 1;
+  if (b === undefined) return -1;
+  return b - a;
 }
 
-/** Tags read newest first: `v1.10` is the release you want, whatever the alphabet says. */
+/** Starring a branch keeps it at the top, whatever the order. */
+function starredFirst(a: BranchEntry, b: BranchEntry): number {
+  return (a.favorite ? 0 : 1) - (b.favorite ? 0 : 1);
+}
+
+/** Name: starred first, then by name, IntelliJ's order inside a level. */
+export function compareEntries(a: BranchEntry, b: BranchEntry): number {
+  return starredFirst(a, b) || a.name.localeCompare(b.name);
+}
+
+/** Last Commit: starred first, then the newest last commit first. */
+export function compareByLastCommit(a: BranchEntry, b: BranchEntry): number {
+  return starredFirst(a, b) || newerFirst(a.date, b.date) || a.name.localeCompare(b.name);
+}
+
+/**
+ * Recently Used: starred first; then the branch checked out (in any repository
+ * in view), in use now; then the last used first; then the ones no reflog says
+ * were used, the newest last commit first.
+ */
+export function compareByUse(a: BranchEntry, b: BranchEntry): number {
+  return (
+    starredFirst(a, b) ||
+    (b.currentIn.length > 0 ? 1 : 0) - (a.currentIn.length > 0 ? 1 : 0) ||
+    newerFirst(a.used, b.used) ||
+    newerFirst(a.date, b.date) ||
+    a.name.localeCompare(b.name)
+  );
+}
+
+/** Newest First: the newest tag first, an annotated tag by when it was made. */
 export function compareTags(a: BranchEntry, b: BranchEntry): number {
   return (b.date ?? 0) - (a.date ?? 0) || b.name.localeCompare(a.name);
 }
 
+/** Runs of digits, as numbers, and of everything else: `v1.10-rc.2` is `v`, 1, `.`, 10, `-rc.`, 2. */
+function versionParts(name: string): Array<string | number> {
+  return (name.match(/\d+|\D+/g) ?? []).map((part) => (/^\d/.test(part) ? Number(part) : part.toLowerCase()));
+}
+
+/** A run that starts a pre-release, semver's `-` and what follows: `-rc.`, `-beta`. */
+function isPreRelease(part: string | number | undefined): boolean {
+  return typeof part === 'string' && part.startsWith('-') && part.length > 1;
+}
+
 /**
- * Recent and starred branches, merged across repositories: the starred ones,
- * then each repository's recent list taken a rank at a time, so the branch one
- * repository used last sits beside the one another used last. Branches already
- * checked out wherever they exist are the first rows of the panel; they are
- * not repeated here.
+ * Version order, lower first, as git's `version:refname` reads tags: numbers as
+ * numbers (`v1.9` below `v1.10`), and a pre-release below its release (semver:
+ * `v2.0.0-rc.1` below `v2.0.0`, but above `v1.9`). Pre-releases of one release
+ * order by their words, then their numbers: `-alpha`, `-beta`, `-rc`.
  */
-export function recentEntries(
-  repos: readonly BranchPanelRepoDto[],
-  locals: ReadonlyMap<string, BranchEntry>,
-): BranchEntry[] {
-  const out: BranchEntry[] = [];
-  const seen = new Set<string>();
-  const add = (name: string): boolean => {
-    if (seen.has(name)) return false;
-    const entry = locals.get(entryKey('local', name));
-    if (!entry || isCurrentEverywhere(entry)) return false;
-    seen.add(name);
-    out.push(entry);
-    return true;
-  };
-  // Every starred branch, however many: starring one is asking for it here.
-  const starred = [...new Set(repos.flatMap((r) => r.favorites))].sort((a, b) => a.localeCompare(b));
-  for (const name of starred) add(name);
-  // Then the recent ones, a rank at a time, up to RECENT_MAX of them.
-  let recent = 0;
-  const depth = Math.max(0, ...repos.map((r) => r.recent.length));
-  for (let rank = 0; rank < depth && recent < RECENT_MAX; rank++) {
-    for (const repo of repos) {
-      const name = repo.recent[rank];
-      if (name !== undefined && recent < RECENT_MAX && add(name)) recent++;
-    }
+export function compareVersions(a: string, b: string): number {
+  const pa = versionParts(a);
+  const pb = versionParts(b);
+  for (let i = 0; i < Math.min(pa.length, pb.length); i++) {
+    const x = pa[i]!;
+    const y = pb[i]!;
+    if (x === y) continue;
+    if (typeof x === 'number' && typeof y === 'number') return x - y;
+    // One goes on as a release (`.1`), the other as a pre-release (`-rc.1`): the release is higher.
+    if (isPreRelease(x) !== isPreRelease(y)) return isPreRelease(x) ? -1 : 1;
+    return String(x).localeCompare(String(y));
   }
-  return out;
+  if (pa.length === pb.length) return a.localeCompare(b);
+  // One goes on where the other ends: a pre-release is below it, anything else above.
+  const longer = pa.length > pb.length ? pa : pb;
+  const sign = isPreRelease(longer[Math.min(pa.length, pb.length)]) ? -1 : 1;
+  return pa.length > pb.length ? sign : -sign;
+}
+
+/** Version: the highest version first; the same version, the newest first. */
+export function compareTagVersions(a: BranchEntry, b: BranchEntry): number {
+  return compareVersions(b.name, a.name) || newerFirst(a.date, b.date);
+}
+
+/** A tab's order, as a list builds it. */
+export interface ListOrder {
+  readonly compare: (a: BranchEntry, b: BranchEntry) => number;
+  /** Name: folders may group the names. A date order lists whole names, newest first. */
+  readonly byName: boolean;
+  /** Recently Used: each row's date is when it was last used, not its last commit's. */
+  readonly byUse: boolean;
+}
+
+/** Which setting each tab's order is. */
+export const SORT_KEY: Readonly<Record<BranchTab, BranchPanelSortKey>> = {
+  local: 'localSortOrder',
+  remote: 'remoteSortOrder',
+  tags: 'tagSortOrder',
+};
+
+type SortState = Pick<BranchPanelStateDto, 'localSortOrder' | 'remoteSortOrder' | 'tagSortOrder'>;
+
+/** The order a tab is set to. */
+export function sortOf(state: SortState, tab: BranchTab): string {
+  return state[SORT_KEY[tab]];
+}
+
+/** How a tab's branches are listed, by its setting. */
+export function listOrder(state: SortState, tab: BranchTab): ListOrder {
+  const order = sortOf(state, tab);
+  switch (tab) {
+    case 'local':
+      if (order === 'recentlyUsed') return { compare: compareByUse, byName: false, byUse: true };
+      if (order === 'lastCommit') return { compare: compareByLastCommit, byName: false, byUse: false };
+      return { compare: compareEntries, byName: true, byUse: false };
+    case 'remote':
+      if (order === 'lastCommit') return { compare: compareByLastCommit, byName: false, byUse: false };
+      return { compare: compareEntries, byName: true, byUse: false };
+    case 'tags':
+      return { compare: order === 'version' ? compareTagVersions : compareTags, byName: false, byUse: false };
+  }
+}
+
+export interface SortChoice {
+  /** The setting's value. */
+  readonly order: string;
+  /** What the menus call it. */
+  readonly label: string;
+}
+
+/** Each tab's orders, its default first, as the `⋯` menu and the sort button list them. */
+export const SORT_CHOICES: Readonly<Record<BranchTab, readonly SortChoice[]>> = {
+  local: [
+    { order: 'recentlyUsed', label: 'Recently Used' },
+    { order: 'name', label: 'Name' },
+    { order: 'lastCommit', label: 'Last Commit' },
+  ],
+  remote: [
+    { order: 'name', label: 'Name' },
+    { order: 'lastCommit', label: 'Last Commit' },
+  ],
+  tags: [
+    { order: 'newestFirst', label: 'Newest First' },
+    { order: 'version', label: 'Version' },
+  ],
+};
+
+/** The menus' caption over a tab's orders: `Sort Local By`, each tab has its own. */
+export function sortHeading(tab: BranchTab): string {
+  return `Sort ${SECTION_LABEL[tab]} By`;
+}
+
+/** The sort button's hover: what it changes, and the order now. `Sort Local By… (Recently Used)`. */
+export function sortTitle(state: SortState, tab: BranchTab): string {
+  const order = sortOf(state, tab);
+  const label = SORT_CHOICES[tab].find((c) => c.order === order)?.label ?? order;
+  return `${sortHeading(tab)}… (${label})`;
+}
+
+/** A branch row's date, and the hover that says which date it is. */
+export interface RowAge {
+  readonly text: string;
+  readonly title: string;
+}
+
+/**
+ * The date a row shows is what its list is sorted by (POST-P14do). Listed by
+ * last use, when it was last used: `now` for the branch checked out, nothing
+ * for one no reflog says was used. Otherwise its last commit's, as before. A
+ * local branch's hover says both.
+ */
+export function rowAge(entry: BranchEntry, byUse: boolean, now: number): RowAge {
+  const commit = entry.date !== undefined ? longAge(now, entry.date) : undefined;
+  if (entry.kind !== 'local') return { text: shortAge(now, entry.date), title: commit ?? '' };
+  const current = entry.currentIn.length > 0;
+  const used = current
+    ? 'Checked out now'
+    : entry.used !== undefined
+      ? `Last used ${longAge(now, entry.used)}`
+      : 'Not checked out lately';
+  const title = [used, ...(commit !== undefined ? [`Last commit ${commit}`] : [])].join('\n');
+  if (!byUse) return { text: shortAge(now, entry.date), title };
+  return { text: current ? 'now' : shortAge(now, entry.used), title };
 }
 
 // ---------------------------------------------------------------------------
@@ -362,6 +521,8 @@ export type PanelRow =
       readonly cardLines?: readonly CardLine[];
       /** Which repositories in view have it: set while several are in view. */
       readonly where?: RowWhere;
+      /** POST-P14do: listed by last use (Recently Used), so its date is when it was last used. */
+      readonly byUse: boolean;
       readonly height: number;
     }
   | {
@@ -384,7 +545,7 @@ export type PanelRow =
 export interface TabCount {
   readonly id: BranchTab;
   readonly label: string;
-  /** Branches of that kind in view; the recent ones for Recent. */
+  /** Branches of that kind in view. */
   readonly count: number;
 }
 
@@ -410,7 +571,7 @@ export interface PanelUiState {
   readonly detailsOf?: (entry: BranchEntry) => BranchPanelDetailsDto | undefined;
   /** The open card's groups opened to list their repositories, by `CardGroup.key`. */
   readonly openGroups?: ReadonlySet<string>;
-  /** The tab picked. None: Recent, unless nothing is recent. */
+  /** The tab picked. None: Local. */
   readonly tab?: BranchTab;
 }
 
@@ -439,7 +600,6 @@ export interface PanelModel {
 }
 
 const SECTION_LABEL: Record<SectionId, string> = {
-  recent: 'Recent',
   local: 'Local',
   remote: 'Remote',
   tags: 'Tags',
@@ -479,13 +639,13 @@ export function tabTitle(tab: TabCount): string {
 }
 
 /**
- * The tab whose branches are listed: the one picked, else Recent while anything
- * is recent, else Local. Tags is no choice while tags are hidden.
+ * The tab whose branches are listed: the one picked, else Local. Tags is no
+ * choice while tags are hidden. A tab kept from before POST-P14do may be
+ * Recent, which is gone: Local, whose Recently Used order took its place.
  */
-export function shownTab(picked: BranchTab | undefined, recentCount: number, showTags: boolean): BranchTab {
-  if (picked === 'tags' && !showTags) return 'local';
-  if (picked !== undefined) return picked;
-  return recentCount > 0 ? 'recent' : 'local';
+export function shownTab(picked: string | undefined, showTags: boolean): BranchTab {
+  if (picked === 'tags') return showTags ? 'tags' : 'local';
+  return picked === 'remote' ? 'remote' : 'local';
 }
 
 /** Repositories in view: the scope, or every one when the scope names none that are open. */
@@ -892,6 +1052,7 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
     depth: number,
     whole: boolean,
     shownName: string,
+    byUse: boolean,
   ): PanelRow => {
     const id = `br:${section}:${entry.key}`;
     const card = ui.openCard === id;
@@ -916,6 +1077,7 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
       card,
       ...(lines !== undefined ? { cardLines: lines } : {}),
       ...(where !== undefined ? { where } : {}),
+      byUse,
       height: ROW + (lines !== undefined ? cardHeight(lines) : 0),
     };
   };
@@ -983,18 +1145,21 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
   let matches = 0;
 
   /**
-   * A section of branch entries. Searching lists the matches flat, by whole
-   * name; otherwise names fold into folders on `/` (when the setting says so).
+   * A section of branch entries, in its tab's order. Searching lists the
+   * matches flat, by whole name; otherwise names fold into folders on `/` when
+   * the setting says so and the order is by name (POST-P14do: a date order is
+   * one list, so the newest is never shut away in a folder).
    */
   const pushSection = (
     section: SectionId,
     entries: readonly BranchEntry[],
-    order: (a: BranchEntry, b: BranchEntry) => number,
-    fold: boolean,
+    listed: ListOrder,
     relative: (e: BranchEntry) => string = (e) => e.name,
     depth = 0,
     idPrefix: string = section,
   ): void => {
+    const order = listed.compare;
+    const fold = listed.byName && state.groupByFolder;
     if (searching) {
       const hits = entries.filter((e) => matchRanges(e.name, tokens) !== undefined).sort(order);
       if (hits.length === 0) return;
@@ -1009,12 +1174,12 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
         open: true,
         height: SECTION,
       });
-      for (const entry of hits) branchRows.push(branchRow(entry, section, 0, true, entry.name));
+      for (const entry of hits) branchRows.push(branchRow(entry, section, 0, true, entry.name, listed.byUse));
       return;
     }
     if (!fold) {
       for (const entry of [...entries].sort(order)) {
-        branchRows.push(branchRow(entry, section, depth, true, relative(entry)));
+        branchRows.push(branchRow(entry, section, depth, true, relative(entry), listed.byUse));
       }
       return;
     }
@@ -1038,16 +1203,18 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
         if (open) walk(folder.prefix, level + 1);
       }
       for (const entry of direct.sort(order)) {
-        branchRows.push(branchRow(entry, section, level, false, relative(entry).slice(prefix.length)));
+        branchRows.push(branchRow(entry, section, level, false, relative(entry).slice(prefix.length), listed.byUse));
       }
     };
     walk('', depth);
   };
 
-  const recent = recentEntries(scopeRepos, localByKey);
   const remotes = buildEntries(scopeRepos, 'remote');
   const tags = state.showTags ? buildEntries(scopeRepos, 'tag') : [];
-  const tab = shownTab(ui.tab, recent.length, state.showTags);
+  const tab = shownTab(ui.tab, state.showTags);
+  const localOrder = listOrder(state, 'local');
+  const remoteOrder = listOrder(state, 'remote');
+  const tagOrder = listOrder(state, 'tags');
 
   /** What the model hands back: the two lists, and both in order. */
   const done = (): PanelModel => ({
@@ -1063,9 +1230,9 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
 
   // ---- Searching: every kind at once, each under its heading --------------
   if (searching) {
-    pushSection('local', locals, compareEntries, false);
-    pushSection('remote', remotes, compareEntries, false);
-    if (state.showTags) pushSection('tags', tags, compareTags, false);
+    pushSection('local', locals, localOrder);
+    pushSection('remote', remotes, remoteOrder);
+    if (state.showTags) pushSection('tags', tags, tagOrder);
     if (matches === 0) {
       const name = ui.query.trim();
       branchRows.push({
@@ -1081,7 +1248,6 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
 
   // ---- The tabs, then the one kind they show ------------------------------
   const counts: TabCount[] = [
-    { id: 'recent', label: SECTION_LABEL.recent, count: recent.length },
     { id: 'local', label: SECTION_LABEL.local, count: locals.length },
     { id: 'remote', label: SECTION_LABEL.remote, count: remotes.length },
     ...(state.showTags ? [{ id: 'tags' as const, label: SECTION_LABEL.tags, count: tags.length }] : []),
@@ -1092,10 +1258,6 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
   };
 
   switch (tab) {
-    case 'recent':
-      if (recent.length === 0) hint('recent', 'No recent branches yet. The ones you check out or star appear here.');
-      for (const entry of recent) branchRows.push(branchRow(entry, 'recent', 0, true, entry.name));
-      break;
     case 'local':
       if (locals.length === 0) {
         hint(
@@ -1103,7 +1265,7 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
           scopeRepos.every((r) => r.unborn) ? 'No branches yet: the first commit creates one.' : 'No local branches.',
         );
       }
-      pushSection('local', locals, compareEntries, state.groupByFolder);
+      pushSection('local', locals, localOrder);
       break;
     case 'remote': {
       // One group per remote, each folded the way Local is.
@@ -1115,21 +1277,13 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
         const open = isOpen(id, true, ui);
         branchRows.push({ kind: 'remote', id, remote, count: mine.length, open, depth: 0, height: ROW });
         if (!open) continue;
-        pushSection(
-          'remote',
-          mine,
-          compareEntries,
-          state.groupByFolder,
-          (e) => e.name.slice(remote.length + 1),
-          1,
-          `remote:${remote}`,
-        );
+        pushSection('remote', mine, remoteOrder, (e) => e.name.slice(remote.length + 1), 1, `remote:${remote}`);
       }
       break;
     }
     case 'tags':
       if (tags.length === 0) hint('tags', 'No tags.');
-      pushSection('tags', tags, compareTags, false);
+      pushSection('tags', tags, tagOrder);
       break;
   }
 

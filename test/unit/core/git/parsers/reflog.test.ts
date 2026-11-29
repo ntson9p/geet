@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { parseCheckoutEvents, parseReflog } from '../../../../../src/core/git/parsers/reflog';
+import {
+  CHECKOUT_GREP,
+  parseCheckoutEvents,
+  parseReflog,
+  REFLOG_ARGS,
+} from '../../../../../src/core/git/parsers/reflog';
 import { fixture } from './fixtures';
 
 describe('reflog parsers (captured fixture)', () => {
@@ -33,5 +38,32 @@ describe('reflog parsers (captured fixture)', () => {
     const [e] = parseCheckoutEvents(out);
     expect(e?.from).toBe('how to do it');
     expect(e?.to).toBe('main');
+  });
+});
+
+// POST-P14do: the entry's own time, from its selector under `--date=unix`, not the commit's.
+describe('reflog times (POST-P14do)', () => {
+  it('asks git for each entry’s selector with its time, and for switches only', () => {
+    expect(REFLOG_ARGS).toEqual(['--date=unix', '--format=%gd%x00%gs%x1e']);
+    expect(CHECKOUT_GREP).toBe('--grep-reflog=checkout: moving from ');
+  });
+
+  it('reads the time in a selector, HEAD@{…}', () => {
+    const out =
+      'HEAD@{1795950366}\0checkout: moving from main to branches-sort\x1e\n' +
+      'HEAD@{1795930010}\0checkout: moving from merge-connections to main\x1e\n';
+    expect(parseCheckoutEvents(out)).toEqual([
+      { from: 'main', to: 'branches-sort', time: 1795950366 },
+      { from: 'merge-connections', to: 'main', time: 1795930010 },
+    ]);
+  });
+
+  it('reads a worktree’s or a branch’s selector the same way', () => {
+    const [e] = parseReflog('refs/heads/main@{1795950366}\0commit: x\x1e\n');
+    expect(e).toEqual({ time: 1795950366, subject: 'commit: x' });
+  });
+
+  it('skips an entry whose time it cannot read', () => {
+    expect(parseReflog('HEAD@{0}\0a\x1eHEAD@{2 days ago}\0b\x1e')).toEqual([{ time: 0, subject: 'a' }]);
   });
 });

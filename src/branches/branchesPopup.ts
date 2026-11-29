@@ -163,6 +163,10 @@ export interface PopupInput {
   locals: RefInfo[];
   remotes: RefInfo[];
   tags: RefInfo[];
+  /**
+   * The Recent section: the branches you were on last, the last used first
+   * (POST-P14do: `RefService.getRecentBranches`, no longer a score).
+   */
   recent: string[];
   favorites: ReadonlySet<string>;
   /** Drill-in prefix, `''` at the top level (`feature/` when scoped). */

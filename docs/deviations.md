@@ -48,7 +48,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D31](#d31--updates-set-local-changes-aside-with-gits-autostash-not-the-shelf) | Updates set local changes aside with git's `--autostash`, not the shelf — and not at all over staged content | Yes (a shelf-based saver) |
 | [D32](#d32--push-rejected-asks-with-a-message-box-its-checkboxes-move-out-of-it) | A rejected push asks Merge or Rebase with a native message box; `Remember…` moves to the result, *Update all repositories* to a setting | No (API) |
 | [D33](#d33--console-and-worktrees-cannot-be-closed) | In the Git tool window only the extra Log tabs close; Console and Worktrees always stay | Deliberate (owner's decision) |
-| [D34](#d34--the-sidebars-repositories-and-branches-panels-are-geets-own-design) | The sidebar's Repositories and Branches panels are Geet's own design: status first, one list for every repository under Recent / Local / Remote / Tags tabs, a card per branch, an `@` in the filter to pick repositories, a filter of the repositories by name | Deliberate (owner's request) |
+| [D34](#d34--the-sidebars-repositories-and-branches-panels-are-geets-own-design) | The sidebar's Repositories and Branches panels are Geet's own design: status first, one list for every repository under Local / Remote / Tags tabs, each in an order of its own, a card per branch, an `@` in the filter to pick repositories, a filter of the repositories by name | Deliberate (owner's request) |
 | [D35](#d35--a-new-branch-tracks-nothing-by-default-and-stop-tracking-is-a-menu-row) | A new branch tracks a remote branch only when it takes its name, and Stop Tracking is a menu row rather than a checkbox in Rename | Deliberate (owner's report) |
 | [D36](#d36--comparing-branches-one-table-the-working-tree-on-the-right) | Comparing branches is one table rather than two logs, and the working tree is on the right | Partly deliberate; Swap and Get from Branch not done |
 | [D37](#d37--the-commit-window-can-put-repositories-first) | The Commit window can put repositories first, their changelists beneath; its Group By offers that instead of IntelliJ's Directory and Repository toggles | Deliberate (owner's request) |
@@ -984,8 +984,8 @@ standing panel that combines every repository's state with its branches.
 (`geet.repositoryList`) and the **Branches** panel (`geet.branches`). They were one panel
 until POST-P14co, titled Branches until POST-P14bb and Repositories after:
 * every repository's status first, in the Repositories panel (with several repositories);
-* then one list of branches for all of them, under **Recent**, **Local**, **Remote** and
-  **Tags** tabs;
+* then one list of branches for all of them, under **Local**, **Remote** and **Tags** tabs,
+  each in an order of its own (POST-P14do; a **Recent** tab came first until then);
 * a card per branch with the actions its state calls for;
 * an inline New Branch form, and Clean Up Branches….
 
@@ -996,6 +996,27 @@ names came back two and three times. The owner asked for one list switched in pl
 a dropdown with four short choices, all in sight and a click away. They stay at the top once
 the list scrolls past them, and step aside while the filter searches every kind, as the popup's
 search does.
+
+**An order per tab, and no Recent tab (POST-P14do).** IntelliJ lets nobody sort its branches: its
+popup and its Branches pane are always the current branch, then the starred, then by name, and
+its popup's Recent group is the branches switched to, newest first (`GitRecentCheckoutBranches`,
+the last 50 switches in the reflog). Geet's Recent tab was a score of how often and how lately
+each branch was switched to, halving every 14 days, under the commits' dates. The owner found it
+hard to read: a branch switched to sixteen times two weeks ago sat above the one left yesterday,
+its rows' dates said nothing of the order, and the branch checked out was missing. It is gone.
+Each tab has an order of its own instead, as VS Code's Git (`git.branchSortOrder`) and git
+itself (`branch.sort`, `tag.sort`) let one choose:
+* **Local**: Recently Used (the default: the branch checked out, then the one before it, by the
+  time it was left), Name, or Last Commit;
+* **Remote**: Name (the default) or Last Commit;
+* **Tags**: Newest First (the default) or Version (git's `version:refname`, a pre-release under
+  its release).
+
+Starred branches come first in every order, as in IntelliJ. Folders are Name's alone: a date
+order is one list, so the newest is never shut away in a folder. A row's date is what its list
+is sorted by. The order is picked from a sort button where the tabs end, which costs the panel
+no height, or from the `⋯` menu. The popup keeps IntelliJ's Recent group, now as IntelliJ
+orders it: the last used first.
 
 **Repositories, then Branches.** The one panel was titled Repositories, since what it showed
 first was each repository: the word VS Code's own Source Control uses for the same list. Split,

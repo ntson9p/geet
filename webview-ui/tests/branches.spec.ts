@@ -6,8 +6,12 @@ import { mockBranchesHostScript } from './mockBranchesHost';
  * Repositories, until POST-P14co split it), against the in-page mock host:
  * three repositories — `api`, `shared` (mid-rebase) and `web` — or `web` alone.
  * A page is one panel: the Branches panel unless `role` says Repositories. The
- * branches sit under Recent, Local, Remote and Tags tabs, and the panel opens
- * on Recent. Two pages of one test are the two panels of one host.
+ * branches sit under Local, Remote and Tags tabs, and the panel opens on Local.
+ * Two pages of one test are the two panels of one host.
+ *
+ * POST-P14do: each tab has its order. The tests written before it look at Local
+ * by Name, the order folders belong to, and `openPanel` asks for it unless a
+ * test says otherwise (`sort`); the tests of the orders ask for theirs.
  */
 
 interface PostedMsg {
@@ -27,6 +31,11 @@ interface PanelOptions {
   role?: Role;
   /** The repositories the host kept picked when the page opens (POST-P14ce). */
   scope?: string[];
+  /**
+   * POST-P14do: the tabs' orders, over the settings' defaults. Unset, Local by
+   * Name; `{}` is the defaults themselves (Local by Recently Used).
+   */
+  sort?: { localSortOrder?: string; remoteSortOrder?: string; tagSortOrder?: string };
 }
 
 async function openPanel(page: Page, opts: PanelOptions = {}): Promise<void> {
@@ -39,6 +48,7 @@ async function openPanel(page: Page, opts: PanelOptions = {}): Promise<void> {
     if (o.dots === true) w['__mockDots'] = true;
     if (o.role !== undefined) w['__mockRole'] = o.role;
     if (o.scope !== undefined) w['__mockScope'] = o.scope;
+    w['__mockSort'] = o.sort ?? { localSortOrder: 'name' };
   }, opts);
   await page.addInitScript(mockBranchesHostScript);
   await page.goto('/branches.html');
@@ -81,7 +91,7 @@ const WEB = '/work/web';
 const API = '/work/api';
 const SHARED = '/work/shared';
 
-type TabName = 'Recent' | 'Local' | 'Remote' | 'Tags';
+type TabName = 'Local' | 'Remote' | 'Tags';
 /** A tab over the branch list, the one in the list rather than its pinned copy. */
 const tabButton = (page: Page, name: TabName): Locator =>
   row(page, 'tabs').locator('[role="tab"]', { hasText: new RegExp(`^${name}`, 'u') });
@@ -868,8 +878,8 @@ test.describe('what a branch tracks', () => {
   test('a branch tracking a remote branch of another name says so on its row', async ({ page }) => {
     await openPanel(page, { single: true });
     // A branch tracking its own name has nothing to warn about.
-    await expect(row(page, 'br:recent:local:develop')).toBeVisible();
-    await expect(row(page, 'br:recent:local:develop').locator('.gtp-elsewhere')).toHaveCount(0);
+    await expect(row(page, 'br:local:local:develop')).toBeVisible();
+    await expect(row(page, 'br:local:local:develop').locator('.gtp-elsewhere')).toHaveCount(0);
     await showTab(page, 'Local');
     const chip = row(page, MISTRACKED).locator('.gtp-chip.gtp-elsewhere');
     await expect(chip).toHaveText('→ origin/develop');
@@ -924,7 +934,7 @@ test.describe('what a branch tracks', () => {
 
   test('a branch tracking its own name still offers Stop tracking on its card', async ({ page }) => {
     await openPanel(page, { single: true });
-    const develop = row(page, 'br:recent:local:develop');
+    const develop = row(page, 'br:local:local:develop');
     await develop.dblclick();
     await develop.locator('.gtp-card').getByRole('button', { name: 'Stop tracking' }).click();
     expect((await requests(page, 'branches/run')).at(-1)).toEqual({
@@ -1042,7 +1052,6 @@ test.describe('searching', () => {
     // The tabs step aside: the search is not just the tab on show.
     await expect(row(page, 'tabs')).toHaveCount(0);
     await expect(row(page, 'sec:local')).toBeVisible();
-    await expect(row(page, 'sec:recent')).toHaveCount(0);
     await expect(row(page, 'br:local:local:feature/login')).toBeVisible();
     await expect(row(page, 'br:local:local:feature/login').locator('.gtp-match')).toHaveText('log');
     await expect(row(page, 'br:remote:remote:origin/feature/login')).toBeVisible();
@@ -1143,7 +1152,7 @@ test.describe('which repositories a branch is in (POST-P14bt)', () => {
 
   test("the tabs' rows say it too", async ({ page }) => {
     await openPanel(page);
-    await expect(words(page, 'br:recent:local:develop')).toHaveText('in api, web');
+    await expect(words(page, 'br:local:local:develop')).toHaveText('in api, web');
     await showTab(page, 'Local');
     await expect(words(page, 'br:local:local:main')).toHaveText('in all 3');
     await row(page, 'dir:local:refactor/').click();
@@ -1274,13 +1283,14 @@ test.describe('one repository', () => {
   });
 
   test('keyboard: arrows move, Right opens a card, Left shuts it, typing filters', async ({ page }) => {
-    await openPanel(page, { single: true });
+    // Local by Recently Used: the starred develop is the first branch under the tabs.
+    await openPanel(page, { single: true, sort: {} });
     await page.getByLabel('Filter branches').press('ArrowDown');
     await expect(row(page, `head:${WEB}`)).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'tabs')).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    const develop = row(page, 'br:recent:local:develop');
+    const develop = row(page, 'br:local:local:develop');
     await expect(develop).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(develop).toHaveAttribute('aria-expanded', 'true');
@@ -1396,9 +1406,9 @@ test.describe('one repository', () => {
 
   test('a branch dragged onto another asks the host what to do', async ({ page }) => {
     await openPanel(page, { single: true });
-    await row(page, 'br:recent:local:develop')
+    await row(page, 'br:local:local:develop')
       .locator('.gtp-branch')
-      .dragTo(row(page, 'br:recent:local:main').locator('.gtp-branch'));
+      .dragTo(row(page, 'br:local:local:main').locator('.gtp-branch'));
     expect((await requests(page, 'branches/drop')).at(-1)).toEqual({
       source: { kind: 'local', name: 'develop', roots: [WEB] },
       target: { kind: 'local', name: 'main', roots: [WEB] },
@@ -1407,20 +1417,17 @@ test.describe('one repository', () => {
 });
 
 test.describe('the tabs over the branches', () => {
-  test('Recent, Local, Remote and Tags are tabs over one list, and the one picked is kept', async ({ page }) => {
+  test('Local, Remote and Tags are tabs over one list, and the one picked is kept', async ({ page }) => {
     await openPanel(page, { single: true });
-    // It opens on Recent: the starred and the recently used.
-    await expect(tabButton(page, 'Recent')).toHaveAttribute('aria-selected', 'true');
-    await expect(row(page, 'br:recent:local:develop')).toBeVisible();
-    await expect(row(page, 'dir:local:bugfix/')).toHaveCount(0);
+    // It opens on Local; Recent is gone (POST-P14do).
+    await expect(row(page, 'tabs').locator('[role="tab"]')).toHaveText([/^Local/u, /^Remote/u, /^Tags/u]);
+    await expect(tabButton(page, 'Local')).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, 'dir:local:bugfix/')).toBeVisible();
     // Each counts what it holds, and its hover says so in words.
-    await expect(tabButton(page, 'Recent')).toHaveAttribute('title', '3 recent branches');
     await expect(tabButton(page, 'Local')).toHaveAttribute('title', '7 local branches');
+    await expect(tabButton(page, 'Remote')).toHaveAttribute('title', '5 remote branches');
     await expect(tabButton(page, 'Tags')).toHaveAttribute('title', '2 tags');
 
-    await showTab(page, 'Local');
-    await expect(row(page, 'dir:local:bugfix/')).toBeVisible();
-    await expect(row(page, 'br:recent:local:develop')).toHaveCount(0);
     await showTab(page, 'Tags');
     await expect(row(page, 'br:tags:tag:v1.1')).toBeVisible();
     await expect(row(page, 'dir:local:bugfix/')).toHaveCount(0);
@@ -1445,14 +1452,14 @@ test.describe('the tabs over the branches', () => {
     await page.keyboard.press('ArrowDown');
     const tabs = row(page, 'tabs');
     await expect(tabs).toBeFocused();
-    await expect(tabs).toHaveAttribute('aria-label', 'Recent tab, 1 of 4. Left and Right switch.');
+    await expect(tabs).toHaveAttribute('aria-label', 'Local tab, 1 of 3. Left and Right switch.');
     await page.keyboard.press('ArrowRight');
-    await expect(tabButton(page, 'Local')).toHaveAttribute('aria-selected', 'true');
+    await expect(tabButton(page, 'Remote')).toHaveAttribute('aria-selected', 'true');
     await expect(tabs).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
     await expect(tabButton(page, 'Tags')).toHaveAttribute('aria-selected', 'true');
-    await expect(tabs).toHaveAttribute('aria-label', 'Tags tab, 4 of 4. Left and Right switch.');
+    await expect(tabs).toHaveAttribute('aria-label', 'Tags tab, 3 of 3. Left and Right switch.');
     // Newest first.
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'br:tags:tag:v1.1')).toBeFocused();
@@ -1519,21 +1526,13 @@ test.describe('the tabs over the branches', () => {
     await expect(tabButton(page, 'Local')).toHaveAttribute('title', '7 local branches');
   });
 
-  test('a tab with nothing in it says what would fill it', async ({ page }) => {
-    await openPanel(page, { single: true });
-    await showTab(page, 'Recent');
-    await page.evaluate(() => {
-      const w = window as unknown as {
-        __mockState: { repos: Array<{ recent: string[]; favorites: string[] }> };
-        __pushState: () => void;
-      };
-      const web = w.__mockState.repos[0]!;
-      web.recent = [];
-      web.favorites = [];
-      w.__pushState();
+  test('a panel left on Recent, which is gone, opens on Local (POST-P14do)', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __mockVsState: unknown }).__mockVsState = { tab: 'recent' };
     });
-    await expect(row(page, 'hint:recent')).toContainText('No recent branches yet');
-    await expect(tabButton(page, 'Recent')).toHaveAttribute('title', '0 recent branches');
+    await openPanel(page, { single: true, sort: {} });
+    await expect(tabButton(page, 'Local')).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, 'br:local:local:develop')).toBeVisible();
   });
 
   test('with several repositories, the tabs head the Branches panel: its repositories are a panel of their own', async ({
@@ -1544,6 +1543,135 @@ test.describe('the tabs over the branches', () => {
     expect(order[0]).toBe('tabs');
     expect(order.some((id) => id?.startsWith('repo:') === true || id?.startsWith('op:') === true)).toBe(false);
     await expect(page.locator('#gtp-branches-list [data-row-id="tabs"]')).toBeVisible();
+  });
+});
+
+// POST-P14do: each tab's order, from the sort button at the end of the tabs or the `⋯` menu.
+test.describe('the orders', () => {
+  /** The branch rows' names, top to bottom. */
+  const branchNames = (page: Page): Promise<string[]> =>
+    page
+      .locator('[data-row-id^="br:"]')
+      .evaluateAll((els) => els.map((e) => (e.getAttribute('data-row-id') ?? '').replace(/^br:[a-z]+:[a-z]+:/u, '')));
+  const age = (page: Page, id: string): Locator => row(page, id).locator('.gtp-age');
+
+  test('Local opens by Recently Used: starred, the branch checked out, then where you were, each dated by its use', async ({
+    page,
+  }) => {
+    await openPanel(page, { single: true, sort: {} });
+    expect(await branchNames(page)).toEqual([
+      'develop',
+      'feature/login',
+      'main',
+      'bugfix/header',
+      // Never used, as far as the reflog says: the newest last commit first.
+      'feature/mistracked',
+      'feature/search',
+      'hotfix/1.0.2',
+    ]);
+    // One list of whole names, the folder part dimmed: no folder hides the newest.
+    await expect(row(page, 'dir:local:feature/')).toHaveCount(0);
+    await expect(row(page, 'br:local:local:bugfix/header').locator('.gtp-prefix')).toHaveText('bugfix/');
+    await expect(age(page, 'br:local:local:feature/login')).toHaveText('now');
+    await expect(age(page, 'br:local:local:main')).toHaveText('5h');
+    await expect(age(page, 'br:local:local:main')).toHaveAttribute('title', 'Last used 5 hours ago\nLast commit 3 days ago');
+    await expect(age(page, 'br:local:local:feature/search')).toHaveText('');
+    await expect(age(page, 'br:local:local:feature/search')).toHaveAttribute(
+      'title',
+      'Not checked out lately\nLast commit 6 days ago',
+    );
+  });
+
+  test('the sort button ends the tabs’ row, no taller for it, and a pick is the tab’s setting', async ({ page }) => {
+    await openPanel(page, { single: true, sort: {} });
+    const tabs = row(page, 'tabs');
+    const button = tabs.locator('.gtp-sort-button');
+    await expect(button).toHaveAttribute('title', 'Sort Local By… (Recently Used)');
+    const [bar, box, last] = await Promise.all([
+      tabs.boundingBox(),
+      button.boundingBox(),
+      tabButton(page, 'Tags').boundingBox(),
+    ]);
+    expect(bar!.height).toBe(30);
+    expect(box!.y).toBeGreaterThanOrEqual(bar!.y);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(bar!.y + bar!.height);
+    // After the last tab, at the row's end.
+    expect(box!.x).toBeGreaterThanOrEqual(last!.x + last!.width);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(bar!.x + bar!.width);
+
+    await button.click();
+    const menu = page.getByRole('menu', { name: 'Sort Local By' });
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['Recently Used', 'Name', 'Last Commit']);
+    await expect(menu.getByRole('menuitemradio', { name: 'Recently Used' })).toHaveAttribute('aria-checked', 'true');
+    await menu.getByRole('menuitemradio', { name: 'Name' }).click();
+    expect((await requests(page, 'branches/setting')).at(-1)).toEqual({ key: 'localSortOrder', value: 'name' });
+    // The host writes the setting and says so: Local by Name, its folders back.
+    await expect(row(page, 'dir:local:bugfix/')).toBeVisible();
+    await expect(button).toHaveAttribute('title', 'Sort Local By… (Name)');
+  });
+
+  test('a narrow sidebar keeps the sort button and every tab whole', async ({ page }) => {
+    await openPanel(page, { single: true });
+    await page.addStyleTag({ content: VS_CODE_FONT });
+    await page.setViewportSize({ width: 200, height: 600 });
+    const tabs = row(page, 'tabs');
+    const button = tabs.locator('.gtp-sort-button');
+    await expect(button).toBeVisible();
+    await expect.poll(async () => {
+      const [bar, box, last] = await Promise.all([
+        tabs.boundingBox(),
+        button.boundingBox(),
+        tabButton(page, 'Tags').boundingBox(),
+      ]);
+      return last!.x + last!.width <= box!.x + 0.5 && box!.x + box!.width <= bar!.x + bar!.width + 0.5;
+    }).toBe(true);
+  });
+
+  test('the ⋯ menu has the orders of the tab on show, and Group by Folder says it is Name’s', async ({ page }) => {
+    await openPanel(page, { single: true, sort: {} });
+    const more = page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' });
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    await more.click();
+    await expect(menu.locator('.gt-menu-header', { hasText: 'Sort Local By' })).toBeVisible();
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['Recently Used', 'Name', 'Last Commit']);
+    const folders = menu.getByRole('menuitemcheckbox', { name: /^Group by Folder/u });
+    await expect(folders.locator('.gt-menu-accel')).toHaveText('Name order only');
+    await menu.getByRole('menuitemradio', { name: 'Last Commit' }).click();
+    expect((await requests(page, 'branches/setting')).at(-1)).toEqual({ key: 'localSortOrder', value: 'lastCommit' });
+
+    // Remote keeps its own: by Name, where Group by Folder is its.
+    await showTab(page, 'Remote');
+    await more.click();
+    await expect(menu.locator('.gt-menu-header', { hasText: 'Sort Remote By' })).toBeVisible();
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['Name', 'Last Commit']);
+    await expect(menu.getByRole('menuitemradio', { name: 'Name' })).toHaveAttribute('aria-checked', 'true');
+    await expect(menu.getByRole('menuitemcheckbox', { name: /^Group by Folder/u }).locator('.gt-menu-accel')).toHaveCount(0);
+  });
+
+  test('Tags sort by Version from the button on their tab', async ({ page }) => {
+    await openPanel(page, { single: true });
+    await showTab(page, 'Tags');
+    const button = row(page, 'tabs').locator('.gtp-sort-button');
+    await expect(button).toHaveAttribute('title', 'Sort Tags By… (Newest First)');
+    await button.click();
+    const menu = page.getByRole('menu', { name: 'Sort Tags By' });
+    await expect(menu.getByRole('menuitemradio')).toHaveText(['Newest First', 'Version']);
+    await menu.getByRole('menuitemradio', { name: 'Version' }).click();
+    expect((await requests(page, 'branches/setting')).at(-1)).toEqual({ key: 'tagSortOrder', value: 'version' });
+    await expect(button).toHaveAttribute('title', 'Sort Tags By… (Version)');
+  });
+
+  test('Shift+F10 on the tabs opens their orders, the keyboard on the one set', async ({ page }) => {
+    await openPanel(page, { single: true, sort: {} });
+    await page.getByLabel('Filter branches').press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'tabs')).toBeFocused();
+    await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu', { name: 'Sort Local By' });
+    await expect(menu.getByRole('menuitemradio', { name: 'Recently Used' })).toHaveClass(/gt-active/u);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    expect((await requests(page, 'branches/setting')).at(-1)).toEqual({ key: 'localSortOrder', value: 'name' });
   });
 });
 

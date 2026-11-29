@@ -243,6 +243,60 @@
             "default": false,
             "description": "%geet.config.branches.showRepositoryDots.description%"
           },
+          "geet.branches.localSortOrder": {
+            "type": "string",
+            "enum": [
+              "recentlyUsed",
+              "name",
+              "lastCommit"
+            ],
+            "enumItemLabels": [
+              "%geet.config.branches.localSortOrder.recentlyUsed.label%",
+              "%geet.config.branches.localSortOrder.name.label%",
+              "%geet.config.branches.localSortOrder.lastCommit.label%"
+            ],
+            "enumDescriptions": [
+              "%geet.config.branches.localSortOrder.recentlyUsed%",
+              "%geet.config.branches.localSortOrder.name%",
+              "%geet.config.branches.localSortOrder.lastCommit%"
+            ],
+            "default": "recentlyUsed",
+            "description": "%geet.config.branches.localSortOrder.description%"
+          },
+          "geet.branches.remoteSortOrder": {
+            "type": "string",
+            "enum": [
+              "name",
+              "lastCommit"
+            ],
+            "enumItemLabels": [
+              "%geet.config.branches.remoteSortOrder.name.label%",
+              "%geet.config.branches.remoteSortOrder.lastCommit.label%"
+            ],
+            "enumDescriptions": [
+              "%geet.config.branches.remoteSortOrder.name%",
+              "%geet.config.branches.remoteSortOrder.lastCommit%"
+            ],
+            "default": "name",
+            "description": "%geet.config.branches.remoteSortOrder.description%"
+          },
+          "geet.branches.tagSortOrder": {
+            "type": "string",
+            "enum": [
+              "newestFirst",
+              "version"
+            ],
+            "enumItemLabels": [
+              "%geet.config.branches.tagSortOrder.newestFirst.label%",
+              "%geet.config.branches.tagSortOrder.version.label%"
+            ],
+            "enumDescriptions": [
+              "%geet.config.branches.tagSortOrder.newestFirst%",
+              "%geet.config.branches.tagSortOrder.version%"
+            ],
+            "default": "newestFirst",
+            "description": "%geet.config.branches.tagSortOrder.description%"
+          },
           "geet.smartCheckout.behavior": {
             "type": "string",
             "enum": [

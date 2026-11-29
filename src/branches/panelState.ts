@@ -4,20 +4,64 @@
  * Everything the panel draws without asking git again is decided here, from
  * the snapshot the status refresher already keeps: each repository's head,
  * its sync counts and working-tree changes, any operation git is in the middle
- * of, and its refs. What does cost git — recent branches, which branches are
- * merged — is read by the provider and handed in.
+ * of, and its refs. What does cost git — when each branch was last used (the
+ * reflog), which branches are merged — is read by the provider and handed in.
  *
  * vscode-free, so the rules are unit-tested without a window.
  */
 import type { RefInfo } from '../core/model/refs';
 import type { RepoSnapshot } from '../core/model/repositoryModel';
-import type {
-  BranchPanelOperationDto,
-  BranchPanelRefDto,
-  BranchPanelRepoDto,
+import {
+  LOCAL_SORT_ORDERS,
+  REMOTE_SORT_ORDERS,
+  TAG_SORT_ORDERS,
+  type BranchPanelOperationDto,
+  type BranchPanelRefDto,
+  type BranchPanelRepoDto,
+  type BranchPanelSettingKey,
+  type BranchPanelSortKey,
 } from '../shared/protocol';
 
-export function toRefDto(ref: RefInfo): BranchPanelRefDto {
+/** The panel's switches the webview can set, by the `geet.branches.*` setting each one is. */
+const SETTING_KEYS: Record<BranchPanelSettingKey, string> = {
+  showTags: 'showTags',
+  showIncomingOutgoing: 'showIncomingOutgoing',
+  groupByFolder: 'groupByFolder',
+  showRepositoryDots: 'showRepositoryDots',
+};
+
+/** POST-P14do: each tab's order, and the orders it may be set to, the default first. */
+const SORT_KEYS: Record<BranchPanelSortKey, readonly string[]> = {
+  localSortOrder: LOCAL_SORT_ORDERS,
+  remoteSortOrder: REMOTE_SORT_ORDERS,
+  tagSortOrder: TAG_SORT_ORDERS,
+};
+
+/**
+ * What the webview asks to set, checked: a switch (`BranchPanelSettingKey`) to
+ * a boolean, or (POST-P14do) an order (`BranchPanelSortKey`) to one of its tab's.
+ * Anything else is nothing to write.
+ */
+export function settingWrite(key: unknown, value: unknown): { key: string; value: boolean | string } | undefined {
+  if (typeof key !== 'string') return undefined;
+  if (Object.hasOwn(SETTING_KEYS, key)) {
+    return typeof value === 'boolean' ? { key: SETTING_KEYS[key as BranchPanelSettingKey], value } : undefined;
+  }
+  if (Object.hasOwn(SORT_KEYS, key)) {
+    return typeof value === 'string' && SORT_KEYS[key as BranchPanelSortKey].includes(value)
+      ? { key, value }
+      : undefined;
+  }
+  return undefined;
+}
+
+/** POST-P14do: a setting's order, or the default (the first of `orders`) when it holds something else. */
+export function sortOrderOf<T extends string>(value: unknown, orders: readonly T[]): T {
+  return orders.find((order) => order === value) ?? (orders[0] as T);
+}
+
+/** `used`: a local branch's last use, unix seconds (POST-P14do). */
+export function toRefDto(ref: RefInfo, used?: number): BranchPanelRefDto {
   return {
     name: ref.name,
     sha: ref.sha,
@@ -29,6 +73,7 @@ export function toRefDto(ref: RefInfo): BranchPanelRefDto {
     ...(ref.upstreamGone === true ? { gone: true } : {}),
     ...(ref.type === 'head' && ref.isHead ? { current: true } : {}),
     ...(ref.remote !== undefined ? { remote: ref.remote } : {}),
+    ...(used !== undefined && ref.type === 'head' ? { used } : {}),
   };
 }
 
@@ -202,7 +247,11 @@ export interface RepoPanelInput {
   readonly label: string;
   readonly colorIdx: number;
   readonly snapshot: RepoSnapshot;
-  readonly recent: readonly string[];
+  /**
+   * POST-P14do: each local branch's last use, unix seconds, from the reflog
+   * (`RefService.getLastUsed`). A branch it names that is gone is simply not looked up.
+   */
+  readonly lastUsed: ReadonlyMap<string, number>;
   readonly favorites: Iterable<string>;
   readonly mainBranch?: string;
   readonly merged: readonly string[];
@@ -216,7 +265,6 @@ export function buildRepoDto(input: RepoPanelInput): BranchPanelRepoDto {
   const snap = input.snapshot;
   const locals = snap.refs.filter((r) => r.type === 'head');
   const head = snap.detached ? undefined : snap.headRef;
-  const localNames = new Set(locals.map((r) => r.name));
   const operation = operationOf(snap);
   return {
     root: input.root,
@@ -234,14 +282,11 @@ export function buildRepoDto(input: RepoPanelInput): BranchPanelRepoDto {
     ...(operation !== undefined ? { operation } : {}),
     fetching: input.fetching,
     ...(input.pushing === true ? { pushing: true } : {}),
-    locals: locals.map(toRefDto),
+    locals: locals.map((ref) => toRefDto(ref, input.lastUsed.get(ref.name))),
     remotes: snap.refs
       .filter((r) => r.type === 'remote' && r.symrefTarget === undefined)
-      .map(toRefDto),
-    tags: snap.refs.filter((r) => r.type === 'tag').map(toRefDto),
-    // The reflog can name branches since deleted, and the current one is
-    // already the first row; neither belongs in Recent.
-    recent: input.recent.filter((name) => localNames.has(name) && name !== head),
+      .map((ref) => toRefDto(ref)),
+    tags: snap.refs.filter((r) => r.type === 'tag').map((ref) => toRefDto(ref)),
     favorites: [...input.favorites].sort((a, b) => a.localeCompare(b)),
     ...(input.mainBranch !== undefined ? { mainBranch: input.mainBranch } : {}),
     merged: shownMerged(snap.refs, input.merged, input.mainBranch),

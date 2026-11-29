@@ -21,7 +21,10 @@
  * - `window.__mockScope` — the repositories picked, as the host kept them
  *   (POST-P14ce); unset, nothing is kept yet and the panel's old copy is adopted;
  * - `window.__mockPushOneOpensDialog` — `geet.push.dialog` is `always` (POST-P14dj);
- * - `window.__mockPushMs` — how long a repository's push runs (400 ms).
+ * - `window.__mockPushMs` — how long a repository's push runs (400 ms);
+ * - `window.__mockSort` — the tabs' orders, `{ localSortOrder, remoteSortOrder,
+ *   tagSortOrder }` (POST-P14do); unset, the settings' defaults. A change of
+ *   order the page asks for is kept, as the host writes the setting.
  * POST-P14ce: `window.__mockPickElsewhere(roots)` is a pick made in the Commit
  * window (Show all, Show Only This Repository); `window.__mockReveal(root)` a
  * name on its filter bar.
@@ -38,17 +41,19 @@ export const mockBranchesHostScript = `
   const ref = (name, n, age, extra) => Object.assign({ name, sha: sha(n), date: NOW - age, subject: 'Work on ' + name }, extra || {});
   const repo = (root, label, colorIdx, extra) => Object.assign({
     root, label, colorIdx, detached: false, unborn: false, changes: 0, fetching: false,
-    locals: [], remotes: [], tags: [], recent: [], favorites: [], merged: [],
+    locals: [], remotes: [], tags: [], favorites: [], merged: [],
   }, extra);
 
   const web = repo('/work/web', 'web', 0, {
     head: 'feature/login', headSha: sha(1), upstream: 'origin/feature/login', ahead: 2, changes: 3,
     locals: [
       ref('feature/login', 1, 2 * H, { current: true, upstream: 'origin/feature/login', ahead: 2 }),
-      ref('main', 2, 3 * D, { upstream: 'origin/main', behind: 4 }),
-      ref('develop', 3, 1 * D, { upstream: 'origin/develop' }),
+      // POST-P14do: last used (the reflog's switches): develop half an hour ago, main
+      // five hours ago, bugfix/header two days ago; the rest, as far as it says, never.
+      ref('main', 2, 3 * D, { upstream: 'origin/main', behind: 4, used: NOW - 5 * H }),
+      ref('develop', 3, 1 * D, { upstream: 'origin/develop', used: NOW - H / 2 }),
       ref('feature/search', 4, 6 * D, { upstream: 'origin/feature/search', gone: true }),
-      ref('bugfix/header', 5, 20 * D),
+      ref('bugfix/header', 5, 20 * D, { used: NOW - 2 * D }),
       ref('hotfix/1.0.2', 6, 40 * D, { upstream: 'origin/hotfix/1.0.2' }),
       ref('feature/mistracked', 12, 4 * H, { upstream: 'origin/develop', ahead: 1 }),
     ],
@@ -60,7 +65,6 @@ export const mockBranchesHostScript = `
       ref('origin/hotfix/1.0.2', 6, 40 * D, { remote: 'origin' }),
     ],
     tags: [ref('v1.0', 10, 90 * D), ref('v1.1', 11, 30 * D)],
-    recent: ['develop', 'main', 'bugfix/header'],
     favorites: ['develop'],
     mainBranch: 'origin/main',
     merged: ['hotfix/1.0.2'],
@@ -69,7 +73,7 @@ export const mockBranchesHostScript = `
     head: 'feature/login', headSha: sha(21), upstream: 'origin/feature/login', behind: 1,
     locals: [
       ref('feature/login', 21, 5 * H, { current: true, upstream: 'origin/feature/login', behind: 1 }),
-      ref('main', 22, 4 * D, { upstream: 'origin/main' }),
+      ref('main', 22, 4 * D, { upstream: 'origin/main', used: NOW - 6 * H }),
       ref('develop', 23, 2 * D, { upstream: 'origin/develop' }),
     ],
     remotes: [
@@ -78,7 +82,6 @@ export const mockBranchesHostScript = `
       ref('origin/feature/login', 24, 1 * H, { remote: 'origin' }),
     ],
     tags: [ref('v1.0', 25, 90 * D)],
-    recent: ['main'],
     mainBranch: 'origin/main',
   });
   const shared = repo('/work/shared', 'shared', 2, {
@@ -97,6 +100,9 @@ export const mockBranchesHostScript = `
     showTags: true, showInOut: true, groupByFolder: true, fetchingAll: false, now: NOW, palette: 'default',
     // Off, as geet.branches.showRepositoryDots is by default; opt in with window.__mockDots.
     showRepositoryDots: window.__mockDots === true,
+    // POST-P14do: the tabs' orders, the settings' defaults unless a test says otherwise.
+    localSortOrder: 'recentlyUsed', remoteSortOrder: 'name', tagSortOrder: 'newestFirst',
+    ...(window.__mockSort || {}),
     // POST-P14dj: geet.push.dialog 'always'; by default a push of one repository goes straight away.
     ...(window.__mockPushOneOpensDialog === true ? { pushOneOpensDialog: true } : {}),
   };

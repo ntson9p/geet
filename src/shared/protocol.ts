@@ -1875,7 +1875,27 @@ export interface BranchPanelRefDto {
   readonly current?: boolean;
   /** Remote branches: the remote's name, `origin`. */
   readonly remote?: string;
+  /**
+   * POST-P14do, local branches: the last time HEAD was on it, unix seconds, from
+   * the reflog's switches. When it was left, or for the branch checked out now,
+   * when it was switched to. Absent when the reflog has no switch to or from it.
+   */
+  readonly used?: number;
 }
+
+/**
+ * POST-P14do: the orders the Branches panel's tabs can list in, each its own
+ * `geet.branches.*SortOrder` setting. Recently Used is the last time you were on a
+ * branch, which only a local branch has; Version is git's own `version:refname`.
+ */
+export type LocalSortOrder = 'recentlyUsed' | 'name' | 'lastCommit';
+export type RemoteSortOrder = 'name' | 'lastCommit';
+export type TagSortOrder = 'newestFirst' | 'version';
+
+/** Each tab's orders, the default first: as `package.json` lists them. */
+export const LOCAL_SORT_ORDERS: readonly LocalSortOrder[] = ['recentlyUsed', 'name', 'lastCommit'];
+export const REMOTE_SORT_ORDERS: readonly RemoteSortOrder[] = ['name', 'lastCommit'];
+export const TAG_SORT_ORDERS: readonly TagSortOrder[] = ['newestFirst', 'version'];
 
 /** Git is in the middle of something in a repository. */
 export interface BranchPanelOperationDto {
@@ -1916,8 +1936,6 @@ export interface BranchPanelRepoDto {
   readonly locals: readonly BranchPanelRefDto[];
   readonly remotes: readonly BranchPanelRefDto[];
   readonly tags: readonly BranchPanelRefDto[];
-  /** Local branches checked out lately, most relevant first; the current one excluded. */
-  readonly recent: readonly string[];
   /** Starred branches. */
   readonly favorites: readonly string[];
   /** What "merged" is measured against: the remote's default branch, `origin/main`. */
@@ -1936,6 +1954,12 @@ export interface BranchPanelStateDto {
    * repository in view. Off by default; a card lists the repositories anyway.
    */
   readonly showRepositoryDots: boolean;
+  /** POST-P14do: `geet.branches.localSortOrder`, the Local tab's order. */
+  readonly localSortOrder: LocalSortOrder;
+  /** POST-P14do: `geet.branches.remoteSortOrder`, the Remote tab's order. */
+  readonly remoteSortOrder: RemoteSortOrder;
+  /** POST-P14do: `geet.branches.tagSortOrder`, the Tags tab's order. */
+  readonly tagSortOrder: TagSortOrder;
   /** A fetch of every repository is running. */
   readonly fetchingAll: boolean;
   /** The host's clock when this was built, unix seconds: ages are measured from it. */
@@ -2096,8 +2120,11 @@ export interface BranchPanelCreateResultDto {
  */
 export const REPOSITORY_LOG_TAB_COMMAND = 'geet.repositories.showInLog';
 
-/** Panel settings the webview can change; each is a `geet.branches.*` setting. */
+/** Panel switches the webview can turn on or off; each is a `geet.branches.*` setting. */
 export type BranchPanelSettingKey = 'showTags' | 'showIncomingOutgoing' | 'groupByFolder' | 'showRepositoryDots';
+
+/** POST-P14do: the panel's orders the webview can change; each is a `geet.branches.*` setting. */
+export type BranchPanelSortKey = 'localSortOrder' | 'remoteSortOrder' | 'tagSortOrder';
 
 /**
  * POST-P14co: which of the two side-bar panels a page is. One webview app draws
@@ -2138,7 +2165,11 @@ export const BRANCHES_METHODS = {
   favorite: 'branches/favorite',
   /** webview → host: the New Branch form (`BranchPanelCreateDto` → `BranchPanelCreateResultDto`). */
   create: 'branches/create',
-  /** webview → host: change a panel setting (`{ key, value }`). */
+  /**
+   * webview → host: change a panel setting (`{ key, value }`): a switch
+   * (`BranchPanelSettingKey`, a boolean) or, POST-P14do, an order
+   * (`BranchPanelSortKey`, one of its tab's orders).
+   */
   setting: 'branches/setting',
   /** webview → host: Fetch every repository; resolves when it is done. */
   fetchAll: 'branches/fetchAll',

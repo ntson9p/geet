@@ -14,8 +14,8 @@
  * - **Branches**: a toolbar (the filter, Repository Dots, New Branch, `⋯`;
  *   with one repository, which has no Repositories panel, Fetch too, and
  *   Update, Commit and Push at the top of the `⋯`); the New
- *   Branch form while it is open; then the tabs over the branches — Recent
- *   (the starred and recently used), Local, Remote and Tags, one kind at a
+ *   Branch form while it is open; then the tabs over the branches — Local,
+ *   Remote and Tags, each in its own order (POST-P14do), one kind at a
  *   time. With one repository, its current branch first. The tabs stay at the
  *   top once the list scrolls past them, and step aside while the filter
  *   searches every kind. An `@` in the filter opens a list of the repositories
@@ -59,6 +59,7 @@ import {
   type BranchPanelRole,
   type BranchPanelRunDto,
   type BranchPanelSettingKey,
+  type BranchPanelSortKey,
   type BranchPanelStateDto,
   type BranchPanelTargetDto,
 } from '../../../src/shared/protocol';
@@ -74,6 +75,12 @@ import {
   collapsedAll,
   repositoryActionsPanel,
   scopeReposOf,
+  SORT_CHOICES,
+  SORT_KEY,
+  sortHeading,
+  sortOf,
+  sortTitle,
+  TAB_ORDER,
   TABS_ID,
   tabsLabel,
   targetOf,
@@ -133,8 +140,6 @@ interface Persisted {
   readonly tab?: BranchTab;
 }
 
-const TAB_ORDER: readonly BranchTab[] = ['recent', 'local', 'remote', 'tags'];
-
 /**
  * The Repository Dots button's icon: the rows' filled and ringed dots, two by
  * two — the branches-by-repositories grid they make. A row of three would read
@@ -156,6 +161,8 @@ interface OpenMenu {
   readonly at: { readonly x: number; readonly y: number };
   readonly label: string;
   readonly runs: ReadonlyMap<string, () => void>;
+  /** The item the keyboard starts on: the sort menu's order now (POST-P14do). */
+  readonly activeId?: string;
 }
 
 /** What a card's facts depend on: when any of it moves, the card asks again. */
@@ -200,7 +207,7 @@ type MenuItemMaker = (
   id: string,
   label: string,
   act: () => void,
-  extra?: { icon?: string; accelerator?: string; checked?: boolean },
+  extra?: { icon?: string; accelerator?: string; checked?: boolean; radio?: boolean; title?: string },
 ) => MenuItem;
 
 function menuItemMaker(runs: Map<string, () => void>): MenuItemMaker {
@@ -520,9 +527,13 @@ export function App() {
     trackFetch(() => rpc.request(BRANCHES_METHODS.fetchAll, {}, LONG_MS).catch(() => undefined));
   }, [trackFetch]);
 
-  const setSetting = useCallback((key: BranchPanelSettingKey, value: boolean) => {
-    void rpc.request(BRANCHES_METHODS.setting, { key, value }).catch(() => undefined);
-  }, []);
+  /** A switch on or off, or (POST-P14do) a tab's order: each is a `geet.branches.*` setting. */
+  const setSetting = useCallback(
+    (...[key, value]: [BranchPanelSettingKey, boolean] | [BranchPanelSortKey, string]) => {
+      void rpc.request(BRANCHES_METHODS.setting, { key, value }).catch(() => undefined);
+    },
+    [],
+  );
 
   const create = useCallback(
     (dto: BranchPanelCreateDto) =>
@@ -713,6 +724,43 @@ export function App() {
     [showMenu],
   );
 
+  /**
+   * POST-P14do: a tab's orders, the one it is set to ticked: a group of the `⋯`
+   * menu, and the whole of the sort button's. Each tab keeps its own, so the
+   * caption names the tab.
+   */
+  const sortItems = useCallback(
+    (item: MenuItemMaker, tab: BranchTab): MenuItem[] => {
+      if (!state) return [];
+      const now = sortOf(state, tab);
+      return [
+        { kind: 'header', id: 'h-sort', label: sortHeading(tab) },
+        ...SORT_CHOICES[tab].map((choice) =>
+          item(`sort:${choice.order}`, choice.label, () => setSetting(SORT_KEY[tab], choice.order), {
+            checked: choice.order === now,
+            radio: true,
+          }),
+        ),
+      ];
+    },
+    [setSetting, state],
+  );
+
+  /**
+   * POST-P14do: the sort button's menu, at the end of the tabs, and the tabs
+   * row's own (its right-click, Shift+F10): the orders of the tab on show, the
+   * keyboard on the one set.
+   */
+  const openSortMenu = useCallback(
+    (at: { x: number; y: number }) => {
+      if (!state || !model) return;
+      const runs = new Map<string, () => void>();
+      const items = sortItems(menuItemMaker(runs), model.tab);
+      setMenu({ items, at, label: sortHeading(model.tab), runs, activeId: `sort:${sortOf(state, model.tab)}` });
+    },
+    [model, sortItems, state],
+  );
+
   const openMoreMenu = useCallback(
     (at: { x: number; y: number }) => {
       if (!state || !model) return;
@@ -756,6 +804,9 @@ export function App() {
           icon: 'trash',
         }),
         { kind: 'separator', id: 's2' },
+        // POST-P14do: the order of the tab on show (or that shows once a search is cleared).
+        ...sortItems(item, model.tab),
+        { kind: 'separator', id: 's-sort' },
         { kind: 'header', id: 'h1', label: 'Show' },
         item('tags', 'Tags', () => setSetting('showTags', !state.showTags), { checked: state.showTags }),
         // The branches' counts and the repositories': the Repositories panel's `⋯` has it too.
@@ -770,8 +821,16 @@ export function App() {
               }),
             ]
           : []),
+        // Folders are Name's alone (POST-P14do): under another order the switch says
+        // so, and still turns grouping on or off for when the tab is sorted by Name.
         item('folders', 'Group by Folder', () => setSetting('groupByFolder', !state.groupByFolder), {
           checked: state.groupByFolder,
+          ...(model.tab !== 'tags' && sortOf(state, model.tab) !== 'name'
+            ? {
+                accelerator: 'Name order only',
+                title: `Folders group the branches while ${model.tab === 'local' ? 'Local' : 'Remote'} is sorted by Name.`,
+              }
+            : {}),
         }),
         { kind: 'separator', id: 's3' },
         item(
@@ -787,7 +846,7 @@ export function App() {
       ];
       setMenu({ items, at, label: 'More actions', runs });
     },
-    [model, openForm, run, runCommand, setSetting, state],
+    [model, openForm, run, runCommand, setSetting, sortItems, state],
   );
 
   /**
@@ -927,11 +986,13 @@ export function App() {
       if (row.kind === 'branch') openBranchMenu(row.entry, at);
       else if (row.kind === 'repo') openRepoMenu(row.repo, at);
       else if (row.kind === 'head') openHeadMenu(row, at);
+      // POST-P14do: the tabs' own menu is their order's, as the sort button at their end opens it.
+      else if (row.kind === 'tabs') openSortMenu(at);
       // POST-P14cq: the Repositories panel's "No repository matches" stands in for
       // its rows, so it has what the list's empty space has: the panel's menu.
       else if (row.kind === 'hint' && ROLE === 'repositories') openRepositoriesMenu(at);
     },
-    [openBranchMenu, openHeadMenu, openRepoMenu, openRepositoriesMenu],
+    [openBranchMenu, openHeadMenu, openRepoMenu, openRepositoriesMenu, openSortMenu],
   );
 
   const onRowKeyDown = useCallback(
@@ -1213,7 +1274,17 @@ export function App() {
           />
         );
       case 'tabs':
-        return <TabsRow row={row} onSelect={selectTab} />;
+        return (
+          <TabsRow
+            row={row}
+            onSelect={selectTab}
+            sortTitle={sortTitle(state, row.active)}
+            onSort={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              openSortMenu({ x: r.right, y: r.bottom });
+            }}
+          />
+        );
       case 'remote':
         return <GroupRow icon="cloud" label={row.remote} count={row.count} open={row.open} depth={row.depth} />;
       case 'folder':
@@ -1333,6 +1404,7 @@ export function App() {
       items={menu.items}
       at={menu.at}
       ariaLabel={menu.label}
+      {...(menu.activeId !== undefined ? { activeId: menu.activeId } : {})}
       onSelect={(id) => {
         const act = menu.runs.get(id);
         setMenu(null);

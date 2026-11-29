@@ -17,8 +17,8 @@
  *
  * **The host owns the facts; the webviews own the view.** This side builds one
  * state object from the snapshots the status refresher keeps, plus the two
- * things that cost git — the recent branches (the reflog) and which branches
- * are merged — and pushes it to both panels whenever any repository moves.
+ * things that cost git — when each branch was last used (the reflog) and which
+ * branches are merged — and pushes it to both panels whenever any repository moves.
  * Filtering, folding and the open card are a page's: none of them needs git, so
  * none of them waits on a round trip. The repositories picked are kept here
  * since POST-P14ce (`reposInView.ts`), because the Commit window follows them:
@@ -37,6 +37,9 @@ import { repoLabels, sortRootsByLabel } from '../core/util/repoLabels';
 import { rootColorIndices } from '../log/graphLayout/colors';
 import {
   BRANCHES_METHODS,
+  LOCAL_SORT_ORDERS,
+  REMOTE_SORT_ORDERS,
+  TAG_SORT_ORDERS,
   type BranchPanelCreateDto,
   type BranchPanelCreateResultDto,
   type BranchPanelDetailsDto,
@@ -45,7 +48,7 @@ import {
   type BranchPanelRepoDetailsDto,
   type BranchPanelRole,
   type BranchPanelRunDto,
-  type BranchPanelSettingKey,
+  type BranchPanelSortKey,
   type BranchPanelStateDto,
   type BranchPanelTargetDto,
 } from '../shared/protocol';
@@ -64,7 +67,7 @@ import {
   runPanel,
   type PanelActionDeps,
 } from './panelActions';
-import { buildRepoDto, mainBranchOf, mergedArgs, mergedBranches } from './panelState';
+import { buildRepoDto, mainBranchOf, mergedArgs, mergedBranches, settingWrite, sortOrderOf } from './panelState';
 import type { RefService } from './refService';
 import type { ReposInView } from './reposInView';
 import { showTagsSetting } from './showTags';
@@ -84,12 +87,10 @@ export interface BranchPanelDeps {
 /** Bursts of model events (a checkout fires several) become one push. */
 const PUSH_DEBOUNCE_MS = 80;
 
-const SETTING_KEYS: Record<BranchPanelSettingKey, string> = {
-  showTags: 'showTags',
-  showIncomingOutgoing: 'showIncomingOutgoing',
-  groupByFolder: 'groupByFolder',
-  showRepositoryDots: 'showRepositoryDots',
-};
+/** A tab's order as set, or its default when the setting holds something else (POST-P14do). */
+function sortSetting<T extends string>(key: BranchPanelSortKey, orders: readonly T[]): T {
+  return sortOrderOf(vscode.workspace.getConfiguration('geet.branches').get<unknown>(key), orders);
+}
 
 function isTarget(value: unknown): value is BranchPanelTargetDto {
   if (typeof value !== 'object' || value === null) return false;
@@ -147,7 +148,7 @@ export class BranchPanelProvider {
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
   private generation = 0;
 
-  private readonly recentCache = new Map<string, { key: string; names: readonly string[] }>();
+  private readonly usedCache = new Map<string, { key: string; used: ReadonlyMap<string, number> }>();
   private readonly mergedCache = new Map<
     string,
     { key: string; main: string | undefined; names: readonly string[] }
@@ -201,7 +202,7 @@ export class BranchPanelProvider {
       if (live.has(root)) continue;
       sub.dispose();
       this.watches.delete(root);
-      this.recentCache.delete(root);
+      this.usedCache.delete(root);
       this.mergedCache.delete(root);
     }
     for (const repo of this.deps.core.repos) {
@@ -294,12 +295,12 @@ export class BranchPanelProvider {
     const repos = await Promise.all(
       sortRootsByLabel(roots).map(async (root) => {
         const repo = core.getRepo(root)!;
-        const [favorites, recent, merged] = await Promise.all([
+        const [favorites, lastUsed, merged] = await Promise.all([
           this.deps
             .refServiceFor(repo)
             .getFavorites()
             .catch(() => new Set<string>()),
-          this.recentOf(repo),
+          this.lastUsedOf(repo),
           this.mergedOf(repo),
         ]);
         return buildRepoDto({
@@ -307,7 +308,7 @@ export class BranchPanelProvider {
           label: labels.get(root) ?? root,
           colorIdx: colors.get(root) ?? 0,
           snapshot: repo.model.snapshot,
-          recent,
+          lastUsed,
           favorites,
           ...(merged.main !== undefined ? { mainBranch: merged.main } : {}),
           merged: merged.names,
@@ -323,6 +324,9 @@ export class BranchPanelProvider {
       showInOut: cfg.get<boolean>('showIncomingOutgoing', true),
       groupByFolder: cfg.get<boolean>('groupByFolder', true),
       showRepositoryDots: cfg.get<boolean>('showRepositoryDots', false),
+      localSortOrder: sortSetting('localSortOrder', LOCAL_SORT_ORDERS),
+      remoteSortOrder: sortSetting('remoteSortOrder', REMOTE_SORT_ORDERS),
+      tagSortOrder: sortSetting('tagSortOrder', TAG_SORT_ORDERS),
       fetchingAll: this.fetchingAll,
       now: Math.floor(Date.now() / 1000),
       palette:
@@ -339,20 +343,23 @@ export class BranchPanelProvider {
     return state;
   }
 
-  /** Reflog reads are cached until HEAD or a ref moves — a checkout is what changes them. */
-  private async recentOf(repo: RepoHandle): Promise<readonly string[]> {
+  /**
+   * Each local branch's last use (POST-P14do). Reflog reads are cached until
+   * HEAD or a ref moves — a checkout is what changes them.
+   */
+  private async lastUsedOf(repo: RepoHandle): Promise<ReadonlyMap<string, number>> {
     const snap = repo.model.snapshot;
     const key = `${snap.headRef ?? ''}|${snap.headSha ?? ''}|${repo.model.refsGeneration}`;
-    const cached = this.recentCache.get(repo.root);
-    if (cached?.key === key) return cached.names;
-    let names: readonly string[] = [];
+    const cached = this.usedCache.get(repo.root);
+    if (cached?.key === key) return cached.used;
+    let used: ReadonlyMap<string, number> = new Map();
     try {
-      names = await this.deps.refServiceFor(repo).getRecentBranches();
+      used = new Map((await this.deps.refServiceFor(repo).getLastUsed()).map((u) => [u.name, u.time]));
     } catch {
-      // A repository with no reflog yet has no recent branches; nothing to say.
+      // A repository with no reflog yet has no branch used; nothing to say.
     }
-    this.recentCache.set(repo.root, { key, names });
-    return names;
+    this.usedCache.set(repo.root, { key, used });
+    return used;
   }
 
   /** Which local branches have reached the main branch; re-read when refs move. */
@@ -549,9 +556,9 @@ export class BranchPanelProvider {
 
     rpc.on(BRANCHES_METHODS.setting, async (params) => {
       const p = params as { key?: unknown; value?: unknown } | undefined;
-      const key = typeof p?.key === 'string' ? SETTING_KEYS[p.key as BranchPanelSettingKey] : undefined;
-      if (key === undefined || typeof p?.value !== 'boolean') return null;
-      await writeSetting('geet.branches', key, p.value);
+      const write = settingWrite(p?.key, p?.value);
+      if (write === undefined) return null;
+      await writeSetting('geet.branches', write.key, write.value);
       return null;
     });
 

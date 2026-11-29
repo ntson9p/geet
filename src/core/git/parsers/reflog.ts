@@ -1,9 +1,24 @@
 /**
- * Reflog checkout extraction: `git reflog --format` events used for the
- * "Recent branches" ranking (P2) and reset/branch-deletion detection (P9).
+ * Reflog checkout extraction: the branch switches HEAD's reflog records, which
+ * say when each branch was last used (P2; POST-P14do).
+ *
+ * POST-P14do: the time is the reflog entry's own, when HEAD moved. It was the
+ * commit's author date (`%at`), so switching to a branch whose last commit was
+ * a week old counted as a switch a week ago. `%gd` under `--date=unix` is the
+ * entry's selector with its time, `HEAD@{1732870000}`.
  */
 
-export const REFLOG_FORMAT = '%at%x00%gs%x1e';
+/** `git reflog` arguments for `parseReflog`: each entry's time and subject. */
+export const REFLOG_ARGS: readonly string[] = ['--date=unix', '--format=%gd%x00%gs%x1e'];
+
+/**
+ * Only the branch switches, so a count of entries reaches back over switches
+ * alone, not commits and resets between them. A plain pattern: git reads it as
+ * a regular expression of whatever kind `grep.patternType` says, and it has no
+ * character any kind treats specially.
+ */
+export const CHECKOUT_GREP = '--grep-reflog=checkout: moving from ';
+
 export const REFLOG_RECORD_SEPARATOR = '\x1e';
 
 export interface ReflogEntry {
@@ -19,6 +34,15 @@ export interface CheckoutEvent {
   time: number;
 }
 
+/**
+ * The entry's time: the number in its selector, `HEAD@{1732870000}`, or a bare
+ * number (what the format said before POST-P14do).
+ */
+function timeOf(field: string): number {
+  const selector = /@\{(\d+)\}$/.exec(field);
+  return Number.parseInt(selector ? (selector[1] as string) : field, 10);
+}
+
 export function parseReflog(output: string): ReflogEntry[] {
   const entries: ReflogEntry[] = [];
   for (const frameRaw of output.split(REFLOG_RECORD_SEPARATOR)) {
@@ -26,10 +50,9 @@ export function parseReflog(output: string): ReflogEntry[] {
     if (frame.length === 0) continue;
     const nul = frame.indexOf('\0');
     if (nul === -1) continue;
-    entries.push({
-      time: Number.parseInt(frame.slice(0, nul), 10),
-      subject: frame.slice(nul + 1),
-    });
+    const time = timeOf(frame.slice(0, nul));
+    if (!Number.isFinite(time)) continue;
+    entries.push({ time, subject: frame.slice(nul + 1) });
   }
   return entries;
 }

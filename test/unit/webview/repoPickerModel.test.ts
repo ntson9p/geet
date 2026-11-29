@@ -26,7 +26,6 @@ function repo(root: string, label = root.slice(1)): BranchPanelRepoDto {
     locals: [],
     remotes: [],
     tags: [],
-    recent: [],
     favorites: [],
     merged: [],
     head: 'main',
