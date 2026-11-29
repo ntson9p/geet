@@ -335,6 +335,10 @@ suite('P13 merge parity', () => {
           vscode.window.tabGroups.all
             .flatMap((g) => g.tabs)
             .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.includes('geet.mergeEditor'));
+        // The window's tabs reach the extension a moment after the panel opens.
+        const tabsSettle = (count: number): Promise<void> =>
+          waitFor(() => mergeTabs().length === count, 10_000).catch(() => undefined);
+        await tabsSettle(1);
         assert.strictEqual(mergeTabs().length, 1, 'one tab holds all three panes');
 
         // A second open of the same file shows that tab; it opens no other.
@@ -345,6 +349,7 @@ suite('P13 merge parity', () => {
         // Closed without Apply: nothing was written, the file is still conflicted.
         editor.close();
         await waitFor(() => connected.count === 0, 10_000);
+        await tabsSettle(0);
         assert.strictEqual(mergeTabs().length, 0);
         assert.ok(repo.model.snapshot.statusEntries.some((e) => e.kind === 'unmerged' && e.path === REL));
       } finally {
@@ -381,10 +386,13 @@ suite('P13 merge parity', () => {
         const outcome = await editor.reopenInSeparateEditors(handed);
         assert.deepStrictEqual(outcome, { reopened: true });
         await waitFor(() => connected.count === 0, 10_000);
-        const webviewTabs = vscode.window.tabGroups.all
-          .flatMap((g) => g.tabs)
-          .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.includes('geet.mergeEditor'));
-        assert.strictEqual(webviewTabs.length, 0, 'the connected tab is closed');
+        const webviewTabs = (): vscode.Tab[] =>
+          vscode.window.tabGroups.all
+            .flatMap((g) => g.tabs)
+            .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.includes('geet.mergeEditor'));
+        // The window's tabs reach the extension a moment after the panel closes.
+        await waitFor(() => webviewTabs().length === 0, 10_000).catch(() => undefined);
+        assert.strictEqual(webviewTabs().length, 0, 'the connected tab is closed');
 
         const tri = triEditors.get(repo.root, REL);
         assert.ok(tri, 'the three editors are open on the file');

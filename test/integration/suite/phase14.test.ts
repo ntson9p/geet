@@ -362,6 +362,15 @@ suite('P14 owning the SCM surface', () => {
         'geet.blame.foreground',
         'geet.blame.uncommittedBackground',
         ...statusIds,
+        // POST-P14dm: the connected merge editor's four kinds of change, as IntelliJ tints them.
+        'geet.merge.conflictBackground',
+        'geet.merge.conflictBorder',
+        'geet.merge.deletedBackground',
+        'geet.merge.deletedBorder',
+        'geet.merge.insertedBackground',
+        'geet.merge.insertedBorder',
+        'geet.merge.modifiedBackground',
+        'geet.merge.modifiedBorder',
         // 7dcaae0: the borders a drag resizes, drawn between side bar sections.
         'geet.sectionBorder',
       ],

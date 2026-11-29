@@ -1328,7 +1328,9 @@ suite('P13 dialogs', () => {
           assert.ok(prompt, 'repoD has a commit to pull and one of its own: asked');
           assert.strictEqual(prompt.message, 'Update 2 Repositories');
           assert.match(prompt.detail, new RegExp(`${label(repoD)}: .* · 1 to pull · 1 to push`, 'u'), prompt.detail);
-          assert.ok(prompt.detail.includes(`Skipped ${label(repoE)} (no upstream branch)`), prompt.detail);
+          // repoE is skipped before anything is fetched, so repoD is the one to
+          // update, and the question is one repository's (POST-P14dh): its lines.
+          assert.ok(prompt.detail.includes(`${label(repoE)}: skipped — no upstream branch`), prompt.detail);
           assert.ok(!prompt.detail.includes(`${label(repo)}:`), `only those two are on it:\n${prompt.detail}`);
 
           // One repository's own update, as its menu and its row's button run it.
