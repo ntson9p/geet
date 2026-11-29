@@ -346,6 +346,83 @@ suite('P1 core SCM', () => {
     }
   });
 
+  test('POST-P14dq: Reveal in Explorer View shows the row, and a deleted row the folder it was in', async function () {
+    this.timeout(60_000);
+    const core = await activateGeet();
+    const reveals = core.debugRegistry.get('revealInExplorer') as
+      | { recent(): Array<{ outcome: string; path?: string }>; clear(): void }
+      | undefined;
+    assert.ok(reveals, 'revealInExplorer registry missing — registerRevealInExplorer not run?');
+    // Under GEET_TEST the Explorer is left alone: the registry is what it would have shown.
+    const root = core.repoForPath(repoRoot)!.root;
+    const dir = path.join(repoRoot, 'reveal-x');
+    fs.mkdirSync(path.join(dir, 'deep'), { recursive: true });
+    write('reveal-x/deep/here.txt', 'x\n');
+    reveals.clear();
+    try {
+      // A file row inside a selection of two: the row clicked, alone.
+      await vscode.commands.executeCommand('geet.revealInExplorer', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-x/deep/here.txt',
+        relPaths: ['reveal-x/deep/here.txt', 'README.md'],
+      });
+      // A folder row: its folder, not the first file it also carries.
+      await vscode.commands.executeCommand('geet.revealInExplorer', {
+        webviewSection: 'commitFolder',
+        repoRoot,
+        relPath: 'reveal-x/deep/here.txt',
+        relPaths: ['reveal-x/deep/here.txt'],
+        folder: 'reveal-x/deep',
+      });
+      // A repository row: the repository's folder.
+      await vscode.commands.executeCommand('geet.revealInExplorer', { webviewSection: 'commitRepository', repoRoot });
+      // A deleted file: the folder it was in.
+      await vscode.commands.executeCommand('geet.revealFolderInExplorer', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-x/deep/gone.txt',
+        fileDeleted: true,
+      });
+      // Its folder gone too: the nearest one still on disk.
+      await vscode.commands.executeCommand('geet.revealFolderInExplorer', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-x/gone-dir/gone.txt',
+        fileDeleted: true,
+      });
+      // A folder row of deleted files whose folder its other files keep: the folder itself.
+      await vscode.commands.executeCommand('geet.revealFolderInExplorer', {
+        webviewSection: 'commitFolder',
+        repoRoot,
+        relPath: 'reveal-x/deep/here.txt',
+        folder: 'reveal-x/deep',
+        folderDeleted: true,
+      });
+      // Drawn as there, gone since: the folder it was in, and a word why.
+      await vscode.commands.executeCommand('geet.revealInExplorer', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-x/deep/not-there.txt',
+      });
+      // Out of the repository: refused before anything is looked at.
+      await vscode.commands.executeCommand('geet.revealInExplorer', { repoRoot, relPath: '../outside.txt' });
+      assert.deepStrictEqual(reveals.recent(), [
+        { outcome: 'revealed', path: path.join(root, 'reveal-x', 'deep', 'here.txt') },
+        { outcome: 'revealed', path: path.join(root, 'reveal-x', 'deep') },
+        { outcome: 'revealed', path: root },
+        { outcome: 'folder', path: path.join(root, 'reveal-x', 'deep') },
+        { outcome: 'folder', path: path.join(root, 'reveal-x') },
+        { outcome: 'revealed', path: path.join(root, 'reveal-x', 'deep') },
+        { outcome: 'folder', path: path.join(root, 'reveal-x', 'deep') },
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      reveals.clear();
+      await refresh();
+    }
+  });
+
   test('T7: commit from the commit window message box (staged + amend)', async function () {
     this.timeout(60_000);
     // P14-T2: the SCM input box is gone; the commit window's message box is the

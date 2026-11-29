@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   canRevealInOS,
+  enclosingFolders,
   REPOSITORY_FOLDER,
   revealPath,
   revealTargetOf,
@@ -156,5 +157,18 @@ describe('a Commit-window repository row (POST-P14cb)', () => {
 
   it("leaves a list row as it was: a row's own file or folder, or nothing", () => {
     expect(revealTargetOf([{ webviewSection: 'commitRepo', repoRoot: 'D:/repos/api' }])).toBeUndefined();
+  });
+});
+
+// POST-P14dq: where Reveal Folder in Explorer View looks for a deleted row's folder, nearest first.
+describe('enclosingFolders', () => {
+  it("lists the folders a path was in, nearest first, up to the repository's own", () => {
+    expect(enclosingFolders('src/a/b.ts')).toEqual(['src/a', 'src', REPOSITORY_FOLDER]);
+    expect(enclosingFolders('src/a')).toEqual(['src', REPOSITORY_FOLDER]);
+    expect(enclosingFolders('top.txt')).toEqual([REPOSITORY_FOLDER]);
+  });
+
+  it("has none for the repository's own folder", () => {
+    expect(enclosingFolders(REPOSITORY_FOLDER)).toEqual([]);
   });
 });

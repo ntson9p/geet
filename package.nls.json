@@ -36,6 +36,8 @@
   "geet.command.revealFileInOS.windows.title": "Reveal in File Explorer",
   "geet.command.revealFileInOS.mac.title": "Reveal in Finder",
   "geet.command.revealFileInOS.linux.title": "Open Containing Folder",
+  "geet.command.revealInExplorer.title": "Reveal in Explorer View",
+  "geet.command.revealFolderInExplorer.title": "Reveal Folder in Explorer View",
   "geet.command.add.title": "Stage Changes",
   "geet.command.addToVcs.title": "Add to VCS",
   "geet.command.gitignoreAdd.title": "Add to .gitignore",

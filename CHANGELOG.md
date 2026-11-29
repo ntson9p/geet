@@ -26,6 +26,14 @@ pre-release convention (odd minor = pre-release).
 - **Starred branches come first in every order.** Folders are Name's alone: the other orders
   list whole names, so the branch you want is never shut away in a folder.
 
+### Added
+
+- **Reveal in Explorer View** in the Commit window's right-click menu, on a file, a folder or
+  a repository: shows it in VS Code's own Explorer, the side bar's file tree, opened down to
+  it and selected, as VS Code's Git view does. It sits right after Reveal in File Explorer, and
+  works in remote windows too. A deleted file offers **Reveal Folder in Explorer View**: the
+  folder it was in.
+
 ### Fixed
 
 - **The Branches popup's Recent section** lists the branches you were on last, the last used

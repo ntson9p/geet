@@ -1162,6 +1162,16 @@
         "category": "Geet"
       },
       {
+        "command": "geet.revealInExplorer",
+        "title": "%geet.command.revealInExplorer.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.revealFolderInExplorer",
+        "title": "%geet.command.revealFolderInExplorer.title%",
+        "category": "Geet"
+      },
+      {
         "command": "geet.add",
         "title": "%geet.command.add.title%",
         "category": "Geet",
@@ -2533,6 +2543,14 @@
           "when": "false"
         },
         {
+          "command": "geet.revealInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "geet.revealFolderInExplorer",
+          "when": "false"
+        },
+        {
           "command": "geet.commit.fromMessageBox",
           "when": "false"
         },
@@ -3672,6 +3690,11 @@
           "group": "3_reveal@1"
         },
         {
+          "command": "geet.revealInExplorer",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
+          "group": "3_reveal@2"
+        },
+        {
           "command": "geet.repositories.showInLog",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
           "group": "4_view@1"
@@ -3802,6 +3825,16 @@
           "group": "1_open@3"
         },
         {
+          "command": "geet.revealInExplorer",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && !fileDeleted",
+          "group": "1_open@4"
+        },
+        {
+          "command": "geet.revealFolderInExplorer",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted",
+          "group": "1_open@4"
+        },
+        {
           "command": "geet.changelist.moveTo",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && geet.paradigm == changelists && !fileConflicted",
           "group": "2_file@1"
@@ -3840,6 +3873,16 @@
           "command": "geet.revealFileInOS.linux",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && !folderDeleted && geet.canRevealInOS && isLinux",
           "group": "1_open@2"
+        },
+        {
+          "command": "geet.revealInExplorer",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && !folderDeleted",
+          "group": "1_open@3"
+        },
+        {
+          "command": "geet.revealFolderInExplorer",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted",
+          "group": "1_open@3"
         },
         {
           "command": "geet.changelist.moveTo",
