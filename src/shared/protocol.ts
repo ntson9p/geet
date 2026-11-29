@@ -2208,7 +2208,16 @@ export const MERGE_EDITOR_METHODS = {
   grammar: 'mergeEditor/grammar',
   /** webview → host request → `MergeEditorTokenThemeDto | null`; also host → webview when the theme changes. */
   tokenTheme: 'mergeEditor/tokenTheme',
+  /**
+   * webview → host request: `DocumentPositionDto & { trigger? }` → `CompletionListDto | null`.
+   * VS Code's own completions for the Result (`languageBridge.ts`); `null` asks for the text again.
+   */
+  complete: 'mergeEditor/complete',
+  /** webview → host request: `DocumentPositionDto` → the hovers' Markdown, `string[] | null`. */
+  hover: 'mergeEditor/hover',
 } as const;
+
+export type { CompletionItemDto, CompletionListDto, DocumentPositionDto } from '../merge/languageBridge';
 
 export type MergeEditorCommand =
   | 'next'

@@ -102,6 +102,39 @@ export const mockMergeHostScript = `
         case 'mergeEditor/details':
           res(msg.params.side === 'left' ? 'Yours — 1a2b3c4 · Ada · 2026-11-20 · Add illustrated' : 'Theirs — 5d6e7f8 · Lin · 2026-11-21 · Add weight');
           break;
+        case 'mergeEditor/complete': {
+          // The host lacking the Result's text (its document fell out of step): it
+          // answers null, keeps nothing, and the page has to send the text again.
+          if (msg.params.trigger === '.' && window.__mergeLacksText > 0) {
+            window.__mergeLacksText--;
+            window.__mirrorText = '';
+            res(null);
+            break;
+          }
+          // What a language's provider would offer after "Math." and nothing elsewhere.
+          const text = msg.params.text !== undefined ? (window.__mirrorText = msg.params.text) : window.__mirrorText || '';
+          const line = text.split(/\\r\\n|\\r|\\n/)[msg.params.line] || '';
+          const before = line.slice(0, msg.params.character);
+          const items = /Math\\.\\w*$/.test(before)
+            ? [
+                { label: 'max', kind: 1, insertText: 'max', snippet: false, detail: '(method) Math.max(...values: number[]): number' },
+                { label: 'min', kind: 1, insertText: 'min(\${1:a}, \${2:b})', snippet: true },
+                { label: 'PI', kind: 20, insertText: 'PI', snippet: false },
+              ]
+            : [];
+          res({ items, incomplete: false });
+          break;
+        }
+        case 'mergeEditor/hover': {
+          // What a language's provider would say of "Math", and nothing of any other word.
+          const text = msg.params.text !== undefined ? (window.__mirrorText = msg.params.text) : window.__mirrorText || '';
+          const line = text.split(/\\r\\n|\\r|\\n/)[msg.params.line] || '';
+          const start = line.slice(0, msg.params.character).search(/\\w*$/);
+          const word = (line.slice(start).match(/^\\w+/) || [''])[0];
+          const fence = String.fromCharCode(96).repeat(3);
+          res(word === 'Math' ? [fence + 'typescript\\nvar Math: Math\\n' + fence, 'Basic mathematics.'] : []);
+          break;
+        }
         default:
           res(null);
       }

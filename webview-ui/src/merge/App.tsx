@@ -24,6 +24,7 @@ import {
 } from '../../../src/shared/protocol';
 import { RpcClient } from '../lib/rpc';
 import { languageConfiguration } from './languageConfig';
+import { installLanguageFeatures } from './languageFeatures';
 import { MergeView, type MergeViewState } from './MergeView';
 import { monaco } from './monaco';
 import { installColouring, type Colouring } from './textmate';
@@ -150,6 +151,8 @@ export function App() {
       },
     );
     view.current = v;
+    // IntelliSense in the Result: VS Code's own, asked for through the host.
+    const features = installLanguageFeatures(rpc, init.languageId, v.result);
     // A theme change arrives twice: the window's colours (the page's variables)
     // and the theme's rules for code (from the host), in either order.
     const unwatch = watchWorkbenchTheme(() => {
@@ -164,6 +167,7 @@ export function App() {
     return () => {
       unwatch();
       unlisten();
+      features.dispose();
       v.dispose();
       view.current = undefined;
     };

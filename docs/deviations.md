@@ -66,7 +66,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D49](#d49--every-push-can-go-without-the-push-dialog) | A push of one repository goes straight away by default, without the Push dialog; the project's Push and a push of several open it. `geet.push.dialog`: *Always*, or *Never* (`Don't show this dialog again`). The dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
 | [D50](#d50--the-push-dialog-lists-only-what-has-something-to-push) | The Push dialog lists only the repositories with something to push, and those named; *Show all repositories* lists the rest. The project's Push checks every repository with something to push | Deliberate (owner's request) |
 | [D51](#d51--nothing-starts-ticked-in-the-commit-window) | Nothing starts ticked in the Commit window, tracked changes neither; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and all changes | Deliberate (owner's request) |
-| [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page, so language extensions (IntelliSense), semantic colouring and the user's keybindings do not reach them | Platform; `geet.merge.editor: threeEditors` |
+| [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; `geet.merge.editor: threeEditors` |
 
 ---
 
@@ -1567,14 +1567,34 @@ colours: the page runs the same TextMate grammars with the same engine as VS Cod
 grammar and theme files of the installed extensions, so a pane and an editor on the same
 text agree character for character (measured: 605 of 605).
 
+**IntelliSense is carried over.** Language extensions serve VS Code's documents, and a pane
+is not one. But VS Code answers for a document no editor shows, so the host keeps one in
+step with the Result (`geet-merge:`, under the file's own name, never dirty, in no tab) and
+asks VS Code on the Result's behalf (`languageBridge.ts`): **completions** and **hovers**
+in the Result are those of the installed language extensions, in the page's own suggest
+widget and hover. Measured with TypeScript in VS Code 1.146: `Math.` offers its members
+in the Result, a chosen one is inserted, a hover answers; about 80 ms an answer once the
+language server is up; no tab opens and nothing appears under Problems. The Result's text
+goes to the host only when it changed since the last question; a document that will not
+follow (a window that reads the bytes in another encoding) is left alone after three
+tries, and the Result then has the editor's own word list.
+
 **What it gives up, against a real editor:**
 
-- **Language extensions do not reach it.** No IntelliSense, no diagnostics, no hovers, no
-  go-to-definition, no formatting in the Result. They attach to VS Code's documents, and a
-  pane is not one. (In the three-editor merge they attach to the Result only when its
-  document is one the extension accepts: many, TypeScript's among them, take only files on
-  disk, which is `geet.merge.resultMode: markers`.)
-- **Semantic colouring**, which a language server adds over the grammar's, is not there.
+- **What a language extension knows of a document that is not a file.** TypeScript answers
+  for the hidden document with what the file itself and the language say (its own names,
+  its imports' names, `Math.`), not with the rest of the project: a hover on an imported
+  name says `import clamp`, not its signature. An extension that serves only files on disk
+  answers nothing. (The three-editor merge's Result is the same kind of document, so it
+  gets the same answers; its `geet.merge.resultMode: markers` edits the file itself.)
+- **A suggestion's details.** The host asks VS Code for the list, not for each item in
+  it: what a language works out only when a suggestion is looked at (TypeScript's
+  signature and documentation beside the list) does not come across. A hover on the name
+  gives them once it is inserted.
+- **The other language features**: diagnostics, go to definition, formatting, signature
+  help, quick fixes and rename are not carried over. **Semantic colouring**, which a
+  language server adds over the grammar's, is not there.
+- **The side panes** ask nothing: no hover on Yours or Theirs.
 - **The user's keybindings and editor extensions** (a Vim mode, say) do not apply: the
   panes have Monaco's default keys.
 - **A closed tab cannot ask first.** A webview tab closes when told to; Geet then says what
@@ -1601,7 +1621,9 @@ scrollbar of its own (IntelliJ puts it at the pane's far edge).
 
 **Why:** the owner asked for IntelliJ's connections between the panes (2026-11-28), and a
 single page is the only place they can be drawn (D14).
-**Revisitable:** language features could be carried into the page: `vscode.execute…Provider`
-commands answer for a document the host keeps in step with the Result. Not built, and
-not tried. The size it adds to the package (about 1.2 MB, to 1.74 MB of the 2.5 MB budget) could
+**Revisitable:** the other language features can come across the same way
+(`vscode.executeSignatureHelpProvider` and its siblings; diagnostics are not computed for a
+document no editor shows). Full project knowledge needs the file's own document, and VS
+Code opens a tab for a file with unsaved changes (measured), so that way is not taken. The
+size the editor adds to the package (about 1.25 MB, to 1.76 MB of the 2.5 MB budget) could
 be trimmed by sharing one icon font and dropping the editor's background worker.

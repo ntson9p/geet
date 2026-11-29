@@ -411,6 +411,11 @@ export class MergeView {
     return this.resultModel.getValue();
   }
 
+  /** The Result's text model: the one pane language features answer in. */
+  get result(): monaco.editor.ITextModel {
+    return this.resultModel;
+  }
+
   counts(): { changes: number; conflicts: number } {
     return this.model.counts();
   }

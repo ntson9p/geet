@@ -282,6 +282,113 @@ test.describe('POST-P14dm connected merge editor', () => {
     await expect(status(page)).toHaveText('4 changes, 1 conflict.');
   });
 
+  // ---- IntelliSense in the Result: the host's answers, in the page's widgets ----
+
+  const TS_FILE = {
+    path: 'a.ts',
+    languageId: 'typescript',
+    left: { text: 'const a = 1;\nconst b = 2;\n', title: 'Yours' },
+    base: { text: 'const a = 1;\nconst b = 2;\n' },
+    right: { text: 'const a = 1;\nconst b = 3;\n', title: 'Theirs' },
+  };
+  interface Asked {
+    method?: string;
+    params?: { version?: number; text?: string; trigger?: string; line?: number; character?: number };
+  }
+  const asked = (page: Page, method: string): Promise<Asked[]> =>
+    page.evaluate(
+      (m) => (window as unknown as { __postedMessages: Asked[] }).__postedMessages.filter((x) => x.method === m),
+      method,
+    );
+  const suggestions = (page: Page) => page.locator('.suggest-widget.visible .monaco-list-row');
+
+  test('completions in the Result are the host\'s; a snippet\'s places are stepped through', async ({ page }) => {
+    await open(page, TS_FILE);
+    await focusResult(page);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('const c = Math.');
+    // The mock host answers after "Math." as a language's provider would.
+    const rows = suggestions(page);
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toHaveAttribute('aria-label', /^max, Method/);
+    await expect(rows.nth(1)).toHaveAttribute('aria-label', /^min, Method/);
+    await expect(rows.nth(2)).toHaveAttribute('aria-label', /^PI, Constant/);
+    await page.keyboard.type('mi');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveAttribute('aria-label', /^min, Method/);
+    await page.keyboard.press('Enter'); // the snippet min(${1:a}, ${2:b})
+    await page.keyboard.type('1');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('2');
+    expect(await resultText(page)).toBe('const a = 1;\nconst c = Math.min(1, 2)\nconst b = 2;\n');
+    // The question the "." put: where the caret was, and the Result's text with it.
+    // (Letters typed slowly ask too; those questions come before it.)
+    const dot = (await asked(page, 'mergeEditor/complete')).find((m) => m.params?.trigger === '.');
+    expect(dot?.params?.line).toBe(1);
+    expect(dot?.params?.character).toBe(15);
+    expect(dot?.params?.text).toBe('const a = 1;\nconst c = Math.\nconst b = 2;\n');
+  });
+
+  test('when the host lacks the Result\'s text, the next question brings it again', async ({ page }) => {
+    // The mock answers the "." with null once, as the host does when its document fell out of step.
+    await page.addInitScript('window.__mergeLacksText = 1;');
+    await open(page, TS_FILE);
+    await focusResult(page);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('const c = Math.');
+    await expect.poll(async () => (await asked(page, 'mergeEditor/complete')).some((m) => m.params?.trigger === '.')).toBe(true);
+    await page.waitForTimeout(200); // the mock's answer comes after 3 ms
+    await expect(suggestions(page)).toHaveCount(0);
+    // Asked again by hand, nothing typed in between: the text goes along again.
+    await page.keyboard.press('Control+Space');
+    await expect(suggestions(page)).toHaveCount(3);
+    const all = await asked(page, 'mergeEditor/complete');
+    const dot = all.find((m) => m.params?.trigger === '.');
+    const last = all[all.length - 1];
+    expect(last).not.toBe(dot);
+    expect(last?.params?.trigger).toBeUndefined();
+    expect(last?.params?.version).toBe(dot?.params?.version);
+    expect(last?.params?.text).toBe('const a = 1;\nconst c = Math.\nconst b = 2;\n');
+  });
+
+  test('a hover in the Result is the host\'s; the side panes ask nothing', async ({ page }) => {
+    await open(page, {
+      path: 'a.ts',
+      languageId: 'typescript',
+      left: { text: 'const a = Math.PI;\nconst b = 2;\n', title: 'Yours' },
+      base: { text: 'const a = Math.PI;\nconst b = 2;\n' },
+      right: { text: 'const a = Math.PI;\nconst b = 3;\n', title: 'Theirs' },
+    });
+    // The pointer on "Math": the line has 18 characters, and "Math" is its 11th to 14th.
+    const overMath = async (pane: 'left' | 'result'): Promise<void> => {
+      const line = page.locator(`[data-testid="merge-pane-${pane}"] .view-line > span`, { hasText: 'Math.PI' });
+      const box = await line.first().boundingBox();
+      if (!box) throw new Error(`no line in the ${pane} pane`);
+      const x = box.x + (box.width * 12) / 18;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x - 3, y);
+      await page.mouse.move(x, y);
+    };
+    const hover = page.locator('.monaco-hover:visible');
+    await overMath('left');
+    await page.waitForTimeout(800); // longer than the editor waits before it asks
+    expect(await asked(page, 'mergeEditor/hover')).toHaveLength(0);
+    await expect(hover).toHaveCount(0);
+
+    await overMath('result');
+    await expect(hover).toContainText('var Math: Math');
+    await expect(hover).toContainText('Basic mathematics.');
+    const put = await asked(page, 'mergeEditor/hover');
+    expect(put).toHaveLength(1);
+    expect(put[0]?.params?.line).toBe(0);
+    // A place inside the word under the pointer.
+    expect(put[0]?.params?.character).toBeGreaterThanOrEqual(10);
+    expect(put[0]?.params?.character).toBeLessThanOrEqual(14);
+    expect(put[0]?.params?.text).toBe('const a = Math.PI;\nconst b = 2;\n');
+  });
+
   test('Apply sends the result and what is left; Cancel and Accept ask the host', async ({ page }) => {
     await open(page);
     await page.getByTestId('merge-apply').click();

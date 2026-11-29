@@ -36,6 +36,15 @@ import { mergeStatusText, unprocessedText } from './applyNonConflicting';
 import { dominantEol } from './chunks/lines';
 import type { ConflictSession } from './conflictSession';
 import {
+  completionListDto,
+  hoverTexts,
+  MirrorTrack,
+  type CompletionItemLike,
+  type CompletionListDto,
+  type DocumentPositionDto,
+  type HoverLike,
+} from './languageBridge';
+import {
   customizationRules,
   findTheme,
   indexContributions,
@@ -169,6 +178,15 @@ export class ConnectedMergeEditor {
   /** Closed by Apply, Cancel or Accept: nothing was lost, so nothing is said. */
   private settled = false;
   private readonly subscriptions: vscode.Disposable[] = [];
+  /**
+   * The document VS Code's language features are asked about: the Result's
+   * text under the file's own name, in no tab and never dirty (`languageBridge.ts`).
+   * It has the address the three editors' Result has: a file is only ever
+   * open in one of the two merge editors (`register.ts`), and a plain path is
+   * what a language server reads the file's name and kind from.
+   */
+  private readonly mirrorUri: vscode.Uri;
+  private readonly mirror = new MirrorTrack();
   private readonly _onDidClose = new vscode.EventEmitter<void>();
   readonly onDidClose = this._onDidClose.event;
   private readonly _onDidChangeState = new vscode.EventEmitter<void>();
@@ -223,6 +241,12 @@ export class ConnectedMergeEditor {
       return entry && content !== undefined ? { content, path: entry.file } : null;
     });
     this.rpc.on(MERGE_EDITOR_METHODS.tokenTheme, () => tokenThemeNow(index));
+    // Language features: VS Code's own answers for the Result's text.
+    this.mirrorUri = makeMergeUri(repo.root, rel);
+    this.rpc.on(MERGE_EDITOR_METHODS.complete, (params) =>
+      this.complete(params as DocumentPositionDto & { trigger?: string }),
+    );
+    this.rpc.on(MERGE_EDITOR_METHODS.hover, (params) => this.hover(params as DocumentPositionDto));
     const retheme = (): void => this.rpc.notify(MERGE_EDITOR_METHODS.tokenTheme, tokenThemeNow(index));
     this.subscriptions.push(
       vscode.window.onDidChangeActiveColorTheme(retheme),
@@ -308,6 +332,69 @@ export class ConnectedMergeEditor {
     this.panel.dispose();
   }
 
+  // ---- language features ---------------------------------------------------------
+
+  /**
+   * The mirror document, holding the text the page has now.
+   * `'ask'`: the text has to come (again); `'none'`: there is nothing to answer
+   * with (a later question overtook this one, or the mirror is given up).
+   */
+  private async mirrored(at: DocumentPositionDto): Promise<vscode.TextDocument | 'ask' | 'none'> {
+    if (this.closed) return 'none';
+    const step = this.mirror.step(at);
+    if (step.do === 'ask') return 'ask';
+    if (step.do === 'off') return 'none';
+    // Through the file system provider, not an edit: the document follows
+    // without becoming dirty, so no tab opens for it and nothing asks to save.
+    if (step.do === 'seed') this.deps.mergeFs.seed(this.mirrorUri, step.text);
+    let document: vscode.TextDocument;
+    try {
+      document = await vscode.workspace.openTextDocument(this.mirrorUri);
+    } catch {
+      // A text VS Code will not open as one (it takes it for a binary file, say).
+      this.mirror.settled(step.text, false);
+      return this.closed ? 'none' : 'ask';
+    }
+    // It follows a moment later (measured: under 10 ms). Asked too soon, the
+    // answer would be for the text before.
+    const inStep = (): boolean => document.getText() === step.text;
+    for (let i = 0; i < 60 && !inStep() && this.mirror.holds(step.text) && !this.closed; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const overtaken = !this.mirror.holds(step.text);
+    this.mirror.settled(step.text, inStep());
+    if (this.closed || overtaken) return 'none';
+    return inStep() ? document : 'ask';
+  }
+
+  /** `null`: the host lacks the Result's text; the page sends it with its next question. */
+  private async complete(at: DocumentPositionDto & { trigger?: string }): Promise<CompletionListDto | null> {
+    const document = await this.mirrored(at);
+    if (document === 'ask') return null;
+    if (document === 'none') return completionListDto(undefined);
+    const list = await vscode.commands.executeCommand<
+      { items: readonly CompletionItemLike[]; isIncomplete?: boolean } | undefined
+    >(
+      'vscode.executeCompletionItemProvider',
+      document.uri,
+      new vscode.Position(at.line, at.character),
+      at.trigger,
+    );
+    return completionListDto(list);
+  }
+
+  private async hover(at: DocumentPositionDto): Promise<string[] | null> {
+    const document = await this.mirrored(at);
+    if (document === 'ask') return null;
+    if (document === 'none') return [];
+    const hovers = await vscode.commands.executeCommand<readonly HoverLike[] | undefined>(
+      'vscode.executeHoverProvider',
+      document.uri,
+      new vscode.Position(at.line, at.character),
+    );
+    return hoverTexts(hovers);
+  }
+
   // ---- the page's requests -------------------------------------------------------
 
   private async onApply(params: MergeEditorApplyDto): Promise<{ applied: boolean }> {
@@ -362,6 +449,7 @@ export class ConnectedMergeEditor {
     if (this.closed) return;
     this.closed = true;
     const lost = !this.settled && this.state.modified;
+    if (this.mirror.seeded) this.deps.mergeFs.drop(this.mirrorUri);
     for (const s of this.subscriptions) s.dispose();
     this.rpc.dispose();
     this._onDidClose.fire();

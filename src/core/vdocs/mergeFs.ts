@@ -49,11 +49,15 @@ export class MergeFsProvider implements vscode.FileSystemProvider {
   /** Host API: create or replace a result document's content. */
   seed(uri: vscode.Uri, text: string): void {
     const key = uri.toString();
-    const existed = this.files.has(key);
-    const now = Date.now();
+    const before = this.files.get(key);
+    const existed = before !== undefined;
+    // Never the same time twice (POST-P14dm): VS Code tells a changed file by
+    // its time and size, and the connected merge editor's mirror document is
+    // seeded as fast as one types, sometimes twice within a millisecond.
+    const now = Math.max(Date.now(), (before?.mtime ?? 0) + 1);
     this.files.set(key, {
       bytes: new TextEncoder().encode(text),
-      ctime: this.files.get(key)?.ctime ?? now,
+      ctime: before?.ctime ?? now,
       mtime: now,
     });
     this._onDidChangeFile.fire([

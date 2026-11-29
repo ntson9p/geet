@@ -3197,17 +3197,18 @@ So the new editor is **one webview**: three Monaco editors (the component VS Cod
   - `syncScroll.ts` (which line sits beside which), `wordDiff.ts` (the words that differ).
 - **The page** (`webview-ui/src/merge/`): `MergeView.ts` (panes, decorations, the two links with their line numbers, buttons and SVG connections, scrolling, undo), `connector.ts` (IntelliJ's curve: control points at 0.3 and 0.7), `App.tsx` (toolbar, titles, foot), `theme.ts` (the window's colours and font from the page's CSS variables), `textmate.ts` + `languageConfig.ts` (VS Code's grammar, theme rules and language configuration).
 - **The host** (`connectedEditor.ts`): hands the page the three stages, the language, the grammar files it asks for and the theme's rules; on Apply writes the file and stages it, as the three editors do. `languageIndex.ts` finds grammars, configurations and themes in the installed extensions' manifests; `jsonc.ts` reads their JSON with comments.
+- **IntelliSense in the Result** (`languageBridge.ts`, `languageFeatures.ts`): the host keeps a `geet-merge:` document in step with the Result through the file system provider (so it is never dirty and opens no tab) and asks VS Code's own providers about it (`vscode.executeCompletionItemProvider`, `vscode.executeHoverProvider`); the page's editor shows the answers in its suggest widget and hover. The Result's text goes along only when it changed; `MirrorTrack` keeps count of what the host was given, asks for what it lacks (`null`), does not hold a question overtaken by a later one against the document, and leaves a document alone that did not follow three times running. The list is asked for, not each item's details (`itemResolveCount` resolves the first N in the providers' order, not the one looked at), so TypeScript's signature beside the list is not there. A probe extension measured it first (`probe-ext`, `probe.mjs`), in VS Code 1.146 with TypeScript: a hidden document of a scheme of its own gets completions (`Math.` → 44 items, 80 ms) and hovers, with what the file itself says (a hover on an imported name: `import clamp`, where the file on disk gives its signature); it follows its provider in 8 ms without becoming dirty; it gets no diagnostics; the file's own document with an unsaved edit gets full answers, and a tab.
 - **Resizing and keys**: the strip of curves between two panes is their splitter (dragged, it moves width from one to the other; a double-click makes them equal); `F7` / `Shift+F7`, `Alt+Enter` (the change under the caret, in a side pane) and `Ctrl+Alt+Enter` (Apply) are the panes' own keys.
 - **Undo**: one action is one step of the Result's undo history; the chunks' state is kept against the text's version, so undo and redo bring it back. An Ignore changes no text, so it rewrites one character as itself to have a step.
 - **Manifest**: `geet.merge.editor`, `geet.merge.autoApplyNonConflicting` (off, IntelliJ's option), eight colours `geet.merge.*` (IntelliJ's own defaults), the palette commands answered by whichever editor is open (`geet.merge.connectedEditorActive`).
-- **Packaging**: the page's CSP gains `worker-src blob:` and, for the grammar engine, `'wasm-unsafe-eval'` and `connect-src` on the extension's own folder; only this page. The VSIX goes from 0.50 MB to **1.74 MB** (budget 2.5 MB).
+- **Packaging**: the page's CSP gains `worker-src blob:` and, for the grammar engine, `'wasm-unsafe-eval'` and `connect-src` on the extension's own folder; only this page. The VSIX goes from 0.50 MB to **1.76 MB** (budget 2.5 MB).
 
 **Found on the way:**
 - VS Code 1.146 renamed its themes (`Default Dark Modern` is now `Dark Modern`) and still takes the old names in the setting. A lookup by name alone left the code uncoloured after a theme change: `findTheme` now tries both spellings, then a built-in theme of the window's kind.
 - A grammar that does not say which scopes pair brackets means all of them (`['*']`). Without that default, bracket pair colouring was the one thing that differed from VS Code's editor.
 - With auto-apply, undo did not bring the applied changes back: no state was kept for the version before them.
 
-**Verified in a real VS Code 1.146.0** on a real merge (`scratchpad/mergeview/real.mjs`), 22 of 22:
+**Verified in a real VS Code 1.146.0** on a real merge (`scratchpad/mergeview/real.mjs`), 27 of 27:
 
 | Step | What happened |
 | --- | --- |
@@ -3220,7 +3221,8 @@ So the new editor is **one webview**: three Monaco editors (the component VS Cod
 | G | Apply with a conflict left asks (*1 conflict left unprocessed in src/Book.java.*); `Apply Anyway` writes the file, stages it (`M  src/Book.java`), no markers; the editor closes |
 | H | A 246-line file from the Conflicts list: scrolling one pane scrolls all three; over 290 painted frames the median is 16.7 ms, and every connection is on its block's edges (largest error 0.00003px in 500 samples) |
 | I | The pane's code against a VS Code editor on the same text: 605 characters, 0 differ (bracket pair colours included; semantic colouring off) |
-| J | `Ctrl+F` opens the pane's own find widget and nothing of VS Code's; the theme changed to light under the open editor: panes, change colours and code follow |
+| J | `Ctrl+F` opens the pane's own find widget and nothing of VS Code's, and Escape closes it; the theme changed to light under the open editor: panes, change colours and code follow |
+| K | `Math.` typed in the Result offers TypeScript's members (after 1.5 s, the server starting); `ma` narrows to `max`, and Enter inserts it; a hover on `clamp` answers; no tab opens for the hidden document, and Problems stays at 0 |
 
 **Also checked** (scratch drivers, not the suites):
 - The merge logic on 3 000 random merges, two seeds (`fuzz/fuzz.mjs`): matches are valid; between chunks the three texts agree line for line; every chunk taken from one side, in any order, gives that side's text exactly; `All` is the one-sided changes and nothing else; Left then Right is All; a conflict's second side appends; typing keeps chunks on their lines.
@@ -3232,9 +3234,9 @@ So the new editor is **one webview**: three Monaco editors (the component VS Cod
 Gates: typecheck (root, webview, integration) clean; lint of every touched file clean; extension and webviews built; VSIX packaged to the scratchpad.
 
 Testing (written, **not run**, by the owner's standing instruction):
-- **Unit:** `merge/chunks/` (`lines`, `lineMatch`, `mergeChunks` with IntelliJ's reference example, `chunkModel`, `syncScroll`, `wordDiff`), `jsonc`, `languageIndex` (`findTheme` among them), `connectedEditorManifest`, `applyNonConflicting` (`unprocessedText`), `webview/mergeConnector`, `mergeThemeColors`, `mergeLanguageConfig`. Every expected value was first read from the code by a scratch script.
-- **Webview:** `mergeEditor.spec.ts` (15), on `mockMergeHost.ts`.
+- **Unit:** `languageBridge` (items, lists, hovers on their way across; the mirror's bookkeeping), `merge/chunks/` (`lines`, `lineMatch`, `mergeChunks` with IntelliJ's reference example, `chunkModel`, `syncScroll`, `wordDiff`), `jsonc`, `languageIndex` (`findTheme` among them), `connectedEditorManifest`, `applyNonConflicting` (`unprocessedText`), `webview/mergeConnector`, `mergeThemeColors`, `mergeLanguageConfig`. Every expected value was first read from the code by a scratch script.
+- **Webview:** `mergeEditor.spec.ts` (18), on `mockMergeHost.ts`.
 - **Integration:** `phase13merge`, one test: the setting's default, the connected editor as one webview tab, a second open, a close without Apply. The run pins `threeEditors` (`runTests.ts`), as the merge suites drive real editors.
 
 **Left as it was, for the owner to decide:** the README's merge section and `docs/images/merge.png` still show the three editors, and `npm run screenshots` keeps them so (its profile pins `threeEditors`).
-**Not built:** language features in the Result (D52), collapse unchanged fragments, the ignore-whitespace policies, a state kept when the tab is closed by mistake.
+**Not built:** the other language features in the Result (diagnostics, go to definition, formatting; D52), collapse unchanged fragments, the ignore-whitespace policies, a state kept when the tab is closed by mistake.

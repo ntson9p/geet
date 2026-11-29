@@ -21,7 +21,9 @@ pre-release convention (odd minor = pre-release).
   magic wand resolves the conflicts that weave.
 - **The Result is an editor.** Type in it, undo and redo (the changes' states come back with
   the text), find, use several cursors. Code is coloured by VS Code's own grammars and theme.
-  Language extensions do not reach it: it has no IntelliSense (D52).
+- **IntelliSense in the Result.** Completions and hovers come from VS Code's own language
+  extensions, asked on the Result's behalf. They know what the file itself says, not the rest
+  of the project (D52).
 - **Apply** asks first when changes or conflicts are left unprocessed, then writes the file
   and marks it resolved. **Accept Yours** and **Accept Theirs** take the whole file.
 - **Drag the curves between two panes** to give one the other's width; double-click them

@@ -8,3 +8,6 @@ declare module '*.wasm?url' {
   const url: string;
   export default url;
 }
+
+/** An editor module the package ships without typings; imported for what it registers. */
+declare module 'monaco-editor/editor/contrib/suggest/browser/suggestController';

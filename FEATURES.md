@@ -1203,6 +1203,11 @@ greys Revert, Drop and Squash Commits.
   ignore or a typed line alike, and the chunks' states come back with the text. Code is
   coloured by the grammar and the theme VS Code itself uses, read from the installed
   extensions; the window's editor font and `editor.*` settings apply.
+* **IntelliSense in the Result**: completions (snippets and the edits that come with an
+  item included) and hovers are those of VS Code's own language extensions. The host
+  keeps a document in step with the Result, in no tab and never dirty, and asks VS Code
+  about it. TypeScript answers there with what the file itself says (`Math.`, its own
+  names and imports), not with the rest of the project.
 * **Foot**: **Accept Yours** · **Accept Theirs** (the whole file, asking first when work
   would be lost) · **Cancel** · **Apply**. Apply with changes or conflicts left asks
   (*2 changes and 1 conflict left unprocessed…* · **Apply Anyway**), as IntelliJ does;
@@ -1210,9 +1215,10 @@ greys Revert, Drop and Squash Commits.
   user's side.
 * **`geet.merge.autoApplyNonConflicting`** (off, as IntelliJ's option is): the changes one
   side made are applied as the editor opens, as one step of undo.
-* **Deviations:** the panes are not VS Code editors, so language extensions (IntelliSense,
-  diagnostics), semantic colouring and the user's own keybindings do not reach them (D52).
-  `geet.merge.editor: threeEditors` opens the three real editors instead (D14).
+* **Deviations:** the panes are not VS Code editors: diagnostics, navigation, semantic
+  colouring and the user's own keybindings do not reach them, and completions know the
+  file, not the project (D52). `geet.merge.editor: threeEditors` opens the three real
+  editors instead (D14).
 
 ### The tri-editor (shape)
 
