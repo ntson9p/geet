@@ -28,7 +28,18 @@ export function registerPhase06MergeEngine(context: vscode.ExtensionContext, cor
   const trace = (l: string): void => core.output.appendLine(`[merge] ${l}`);
   const triEditors = new TriEditorManager(mergeFs);
   // POST-P14dm: the connected merge editor, one tab with the panes joined.
-  const connected = new ConnectedMergeEditors({ extensionUri: context.extensionUri, mergeFs, trace });
+  const connected = new ConnectedMergeEditors({
+    extensionUri: context.extensionUri,
+    mergeFs,
+    trace,
+    // POST-P14dn: `Reopen in Separate Editors` goes on with its merge there.
+    openSeparate: async (repo, rel, session, merge, options) => {
+      // An editor already open on the file would be shown instead, and the
+      // merge handed over lost with the connected tab.
+      if (triEditors.get(repo.root, rel)) throw new Error(vscode.l10n.t('the separate editors are open on it already'));
+      return (await triEditors.openEditor(repo, rel, session, merge, options)).resultUri;
+    },
+  });
   context.subscriptions.push(triEditors, connected);
   registerResolutionActions(context, triEditors, connected);
   const view = vscode.window.createTreeView('geet.conflicts', {
@@ -156,7 +167,7 @@ export function registerPhase06MergeEngine(context: vscode.ExtensionContext, cor
     const wanted = vscode.workspace.getConfiguration('geet.merge').get<string>('editor', 'connected');
     const inThree = triEditors.get(node.session.repo.root, node.path) !== undefined;
     const inConnected = connected.get(node.session.repo.root, node.path) !== undefined;
-    if (inConnected || (wanted !== 'threeEditors' && !inThree)) {
+    if (inConnected || (wanted !== 'separate' && !inThree)) {
       await connected.openEditor(node.session.repo, node.path, node.session, input.merge);
     } else {
       await triEditors.openEditor(node.session.repo, node.path, node.session, input.merge);
@@ -176,6 +187,10 @@ export function registerPhase06MergeEngine(context: vscode.ExtensionContext, cor
     const page = connected.active();
     if (page) page.command('previous');
     else triEditors.active()?.jumpToConflict(-1);
+  });
+  // POST-P14dn: the connected panes' merge so far, on in the separate editors.
+  register('geet.merge.reopenInSeparateEditors', () => {
+    connected.active()?.command('separate');
   });
   register('geet.merge.toggleSyncScroll', () => {
     const page = connected.active();

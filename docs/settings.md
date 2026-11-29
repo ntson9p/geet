@@ -216,8 +216,8 @@ The editor that opens for a conflicted file (Merge… in the Conflicts list).
 
 - Type: `string` · Default: `"connected"`
 - Values:
-  - `connected` — One tab with three panes, Yours · Result · Theirs, and every change joined to its place in the result across the gaps, as in IntelliJ's merge window. Each change has its own arrow and cross.
-  - `threeEditors` — Three of VS Code's own editors side by side, with nothing drawn between them. The Result is a real editor, so extensions' language features work in it. Only conflicts are shown: changes one side made alone are applied before it opens.
+  - `connected` — One tab with three panes, Yours · Result · Theirs, and every change joined to its place in the result across the gaps, as in IntelliJ's merge window. Each change has its own arrow and cross. Reopen in Separate Editors, in its toolbar, carries a merge in progress over to the separate editors.
+  - `separate` — Three of VS Code's own editors side by side, with nothing drawn between them. The Result is a real editor, so extensions' language features work in it. Only conflicts are shown: changes one side made alone are applied before it opens.
 
 ### `geet.merge.autoApplyNonConflicting`
 

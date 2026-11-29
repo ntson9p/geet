@@ -71,6 +71,26 @@ export interface MergeCounts {
   conflicts: number;
 }
 
+/**
+ * POST-P14dn · a chunk not yet dealt with on both sides, as the separate
+ * editors take it over (`Reopen in Separate Editors`, `handover.ts`).
+ */
+export interface OpenChunk {
+  /** Its lines in the result now, `[start, end)`. */
+  start: number;
+  end: number;
+  /** The line its lines start at in the left side and in the right side. */
+  leftStart: number;
+  rightStart: number;
+  /** Its lines in the left side, the base and the right side, without their ends. */
+  left: string[];
+  base: string[];
+  right: string[];
+  conflict: boolean;
+  /** A conflict one side of which was taken: that side's lines are in the result, the other side is still to decide. */
+  taken?: Side;
+}
+
 export interface UpdatedRange {
   start: number;
   end: number;
@@ -227,6 +247,32 @@ export class ChunkModel {
       else changes++;
     }
     return { changes, conflicts };
+  }
+
+  /**
+   * The chunks not yet dealt with, top to bottom: what is left of the merge
+   * when the separate editors take it over. A conflict one side of which was
+   * taken says which: an open chunk can only have the side that was taken
+   * resolved (ignoring the other side as well would have closed it).
+   */
+  openChunks(): OpenChunk[] {
+    const out: OpenChunk[] = [];
+    for (const c of this.chunks) {
+      if (c.resolvedLeft && c.resolvedRight) continue;
+      const open: OpenChunk = {
+        start: c.start,
+        end: c.end,
+        leftStart: c.left.start,
+        rightStart: c.right.start,
+        left: this.sideLines(c.index, 'left'),
+        base: this.sideLines(c.index, 'base'),
+        right: this.sideLines(c.index, 'right'),
+        conflict: c.kind === 'conflict',
+      };
+      if (c.kind === 'conflict' && c.onesideApplied) open.taken = c.resolvedLeft ? 'left' : 'right';
+      out.push(open);
+    }
+    return out;
   }
 
   // ---- state -----------------------------------------------------------------

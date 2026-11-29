@@ -58,8 +58,9 @@ async function main(): Promise<void> {
           // POST-P14dm: a conflicted file opens in the connected merge editor by
           // default, which is a webview. The merge suites drive the three real
           // editors through the editor API (decorations, CodeLenses, documents),
-          // so they keep those; the connected editor has a test that asks for it.
-          'geet.merge.editor': 'threeEditors',
+          // so they keep those (`separate`, POST-P14dn); the connected editor has
+          // tests that ask for it.
+          'geet.merge.editor': 'separate',
         },
       },
       null,

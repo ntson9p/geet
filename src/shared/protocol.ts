@@ -16,6 +16,7 @@ import type { ResetMode } from '../scm/dialogs/resetArgs';
 import type { RollbackKind } from '../scm/dialogs/rollbackPlan';
 import type { StashPushArgsOptions } from '../scm/dialogs/stashArgs';
 import type { NewWorktreeOptions } from '../branches/worktreeArgs';
+import type { OpenChunk } from '../merge/chunks/chunkModel';
 
 export type {
   CherryPickOptions,
@@ -2215,9 +2216,15 @@ export const MERGE_EDITOR_METHODS = {
   complete: 'mergeEditor/complete',
   /** webview → host request: `DocumentPositionDto` → the hovers' Markdown, `string[] | null`. */
   hover: 'mergeEditor/hover',
+  /**
+   * webview → host request: `MergeEditorSeparateDto` → `{ reopened }`. POST-P14dn,
+   * `Reopen in Separate Editors`: the merge so far, handed to the separate editors (`handover.ts`).
+   */
+  separate: 'mergeEditor/separate',
 } as const;
 
 export type { CompletionItemDto, CompletionListDto, DocumentPositionDto } from '../merge/languageBridge';
+export type { OpenChunk as MergeEditorOpenChunkDto } from '../merge/chunks/chunkModel';
 
 export type MergeEditorCommand =
   | 'next'
@@ -2227,7 +2234,9 @@ export type MergeEditorCommand =
   | 'applyRight'
   | 'resolveSimple'
   | 'toggleSyncScroll'
-  | 'apply';
+  | 'apply'
+  /** POST-P14dn: `Reopen in Separate Editors`. */
+  | 'separate';
 
 export interface MergeEditorInitDto {
   /** Repository-relative path, forward slashes. */
@@ -2260,6 +2269,16 @@ export interface MergeEditorApplyDto {
   /** Chunks left unresolved: the host asks before applying over them. */
   changes: number;
   conflicts: number;
+}
+
+/** POST-P14dn: the merge so far, for the separate editors to go on with. */
+export interface MergeEditorSeparateDto {
+  /** The Result as it stands. */
+  text: string;
+  /** The changes not yet dealt with, top to bottom (`ChunkModel.openChunks`). */
+  chunks: OpenChunk[];
+  /** The Result is no longer what the editor opened with. */
+  modified: boolean;
 }
 
 /** A TextMate grammar an installed extension contributes for the file's language. */

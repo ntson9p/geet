@@ -5,6 +5,9 @@ import * as vscode from 'vscode';
 import type { Core, RepoHandle } from '../../../src/core/core';
 import type { Phase13Registry } from '../../../src/scm/dialogs/register';
 import { countMerge, mergeStatusText } from '../../../src/merge/applyNonConflicting';
+import { ArrayDocument, ChunkModel } from '../../../src/merge/chunks/chunkModel';
+import { splitLines } from '../../../src/merge/chunks/lines';
+import { buildChunks } from '../../../src/merge/chunks/mergeChunks';
 import type { ConflictSession } from '../../../src/merge/conflictSession';
 import type { ConnectedMergeEditors } from '../../../src/merge/connectedEditor';
 import type { TriEditorManager } from '../../../src/merge/triEditor';
@@ -313,7 +316,7 @@ suite('P13 merge parity', () => {
     const config = vscode.workspace.getConfiguration('geet.merge');
     const info = config.inspect<string>('editor');
     assert.strictEqual(info?.defaultValue, 'connected', 'connected panes by default');
-    assert.strictEqual(info?.workspaceValue, 'threeEditors', 'this run keeps the three editors (runTests.ts)');
+    assert.strictEqual(info?.workspaceValue, 'separate', 'this run keeps the separate editors (runTests.ts)');
     const connected = (core.debugRegistry.get('phase06') as { connected: ConnectedMergeEditors }).connected;
     assert.ok(connected, 'the connected editors are registered');
 
@@ -345,7 +348,59 @@ suite('P13 merge parity', () => {
         assert.strictEqual(mergeTabs().length, 0);
         assert.ok(repo.model.snapshot.statusEntries.some((e) => e.kind === 'unmerged' && e.path === REL));
       } finally {
-        await config.update('editor', 'threeEditors', vscode.ConfigurationTarget.Workspace);
+        await config.update('editor', 'separate', vscode.ConfigurationTarget.Workspace);
+      }
+    } finally {
+      await cleanup();
+    }
+  });
+
+  test('POST-P14dn: Reopen in Separate Editors goes on with the merge in the three editors', async function () {
+    this.timeout(180_000);
+    const config = vscode.workspace.getConfiguration('geet.merge');
+    const connected = (core.debugRegistry.get('phase06') as { connected: ConnectedMergeEditors }).connected;
+    await startConflict();
+    try {
+      const session = lifecycle.get(repo.root)!;
+      const file = session.files().find((f) => f.path === REL)!;
+      await config.update('editor', 'connected', vscode.ConfigurationTarget.Workspace);
+      try {
+        await vscode.commands.executeCommand('geet.merge.open', { session, path: REL, kind: file.kind });
+        const editor = connected.get(repo.root, REL);
+        assert.ok(editor, 'the connected editor should be open');
+
+        // What the page sends after the left side of the first conflict was taken
+        // (the connected panes' own model, on the same three texts).
+        const [left, base, right] = [OURS, BASE, THEIRS].map(splitLines) as [string[], string[], string[]];
+        const doc = new ArrayDocument(base);
+        const model = new ChunkModel(buildChunks(left, base, right), { left, base, right }, doc);
+        model.replaceChange(0, 'left');
+        const handed = { text: doc.all().join('\n'), chunks: model.openChunks(), modified: true };
+        assert.strictEqual(handed.chunks.length, 2, 'two conflicts, one side of the first taken');
+
+        const outcome = await editor.reopenInSeparateEditors(handed);
+        assert.deepStrictEqual(outcome, { reopened: true });
+        await waitFor(() => connected.count === 0, 10_000);
+        const webviewTabs = vscode.window.tabGroups.all
+          .flatMap((g) => g.tabs)
+          .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.includes('geet.mergeEditor'));
+        assert.strictEqual(webviewTabs.length, 0, 'the connected tab is closed');
+
+        const tri = triEditors.get(repo.root, REL);
+        assert.ok(tri, 'the three editors are open on the file');
+        assert.strictEqual(tri.resultText(), handed.text, 'their Result is the connected panes\' Result');
+        assert.strictEqual(tri.blocks.length, 2, 'a block for each change still open');
+        assert.strictEqual(tri.unresolvedCount, 2, 'both still to decide');
+        assert.deepStrictEqual(
+          tri.blocks.map((t) => [t.startLine, t.endLine, t.leftStart, t.rightStart]),
+          handed.chunks.map((c) => [c.start, c.end, c.leftStart, c.rightStart]),
+        );
+
+        // Nothing was written: the file is conflicted until Apply.
+        assert.ok(repo.model.snapshot.statusEntries.some((e) => e.kind === 'unmerged' && e.path === REL));
+        await tri.close();
+      } finally {
+        await config.update('editor', 'separate', vscode.ConfigurationTarget.Workspace);
       }
     } finally {
       await cleanup();

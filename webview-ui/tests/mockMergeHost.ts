@@ -99,6 +99,10 @@ export const mockMergeHostScript = `
         case 'mergeEditor/acceptSide':
           res({ accepted: true });
           break;
+        case 'mergeEditor/separate':
+          // POST-P14dn: a host that cannot open the separate editors; the page stays.
+          res({ reopened: false });
+          break;
         case 'mergeEditor/details':
           res(msg.params.side === 'left' ? 'Yours — 1a2b3c4 · Ada · 2026-11-20 · Add illustrated' : 'Theirs — 5d6e7f8 · Lin · 2026-11-21 · Add weight');
           break;

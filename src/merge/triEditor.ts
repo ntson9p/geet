@@ -14,7 +14,7 @@ import { makeRevUri, REV_SCHEME } from '../core/vdocs/revContentProvider';
 import { countMerge, mergeStatusText, type ApplySide } from './applyNonConflicting';
 import type { ConflictSession } from './conflictSession';
 import { describeSide } from './sideDetails';
-import { splitKeepEol, type ConflictBlock, type MergeComputation } from './mergeCompute';
+import { bothLines, splitKeepEol, type ConflictBlock, type MergeComputation } from './mergeCompute';
 
 export type BlockSide = 'ours' | 'theirs' | 'both';
 
@@ -36,6 +36,12 @@ function labeledRel(rel: string, label: string): string {
 }
 
 const SCROLL_GUARD_MS = 80;
+
+/** How an editor opens: POST-P14dn, on a merge the connected panes hand over. */
+export interface TriEditorOpenOptions {
+  /** Work was done on the merge before it came here: closing without Apply loses it. */
+  modified?: boolean;
+}
 
 export class TriMergeEditor {
   readonly blocks: TrackedBlock[] = [];
@@ -64,7 +70,9 @@ export class TriMergeEditor {
     readonly session: ConflictSession,
     private readonly merge: MergeComputation,
     private readonly deps: TriEditorDeps,
+    options: TriEditorOpenOptions = {},
   ) {
+    this.edited = options.modified === true;
     let left = 0;
     let right = 0;
     for (const seg of merge.segments) {
@@ -78,8 +86,8 @@ export class TriMergeEditor {
         block: seg.block,
         startLine: range?.startLine ?? 0,
         endLine: range?.endLine ?? 0,
-        leftStart: left,
-        rightStart: right,
+        leftStart: range?.leftStart ?? left,
+        rightStart: range?.rightStart ?? right,
       });
       left += seg.block.ours.length;
       right += seg.block.theirs.length;
@@ -125,10 +133,16 @@ export class TriMergeEditor {
     session: ConflictSession,
     merge: MergeComputation,
     deps: TriEditorDeps,
+    options: TriEditorOpenOptions = {},
   ): Promise<TriMergeEditor> {
-    const editor = new TriMergeEditor(repo, rel, session, merge, deps);
+    const editor = new TriMergeEditor(repo, rel, session, merge, deps, options);
     await editor.openPanes();
     return editor;
+  }
+
+  /** The Result's document: a `geet-merge:` one, or the file itself in markers mode. */
+  get resultUri(): vscode.Uri {
+    return this.centerUri;
   }
 
   private async openPanes(): Promise<void> {
@@ -171,8 +185,11 @@ export class TriMergeEditor {
       }
     } else {
       this.centerUri = makeMergeUri(this.repo.root, this.rel);
+      const key = this.centerUri.toString();
+      const openBefore = vscode.workspace.textDocuments.some((d) => d.uri.toString() === key);
       this.deps.mergeFs.seed(this.centerUri, this.merge.initialText);
       this.centerDoc = await vscode.workspace.openTextDocument(this.centerUri);
+      if (openBefore) await this.followSeed(this.merge.initialText);
     }
 
     const leftDoc = await vscode.workspace.openTextDocument(this.leftUri);
@@ -198,6 +215,32 @@ export class TriMergeEditor {
       vscode.window.tabGroups.onDidChangeTabs((e) => this.onTabsClosed(e)),
     );
     this.paint();
+  }
+
+  /**
+   * POST-P14dn: the Result's document can be open already, holding older
+   * text: the connected merge editor's mirror has its address (D52), and so
+   * has this file's last merge. It then follows the seeded text a moment
+   * later, which the listeners must not take for the user's typing, so they
+   * wait for it. Line ends and a byte order mark aside: VS Code gives a
+   * document one kind of line end and keeps the mark out of its text.
+   */
+  private async followSeed(text: string): Promise<void> {
+    const plain = (t: string): string => t.replace(/^﻿/, '').replace(/\r\n|\r/g, '\n');
+    const want = plain(text);
+    for (let i = 0; i < 200 && plain(this.centerDoc.getText()) !== want; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    if (plain(this.centerDoc.getText()) === want) return;
+    // Still not: an edit, which the document cannot miss. (It leaves it dirty,
+    // as typing would; Apply saves it and closing reverts it.)
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(
+      this.centerUri,
+      this.centerDoc.validateRange(new vscode.Range(0, 0, Number.MAX_SAFE_INTEGER, 0)),
+      text,
+    );
+    await vscode.workspace.applyEdit(edit);
   }
 
   // ---- anchors ---------------------------------------------------------------
@@ -245,7 +288,7 @@ export class TriMergeEditor {
       b.resolution = 'ours';
     } else if (text === joined(b.theirs)) {
       b.resolution = 'theirs';
-    } else if (text === joined([...b.ours, ...b.theirs])) {
+    } else if (text === joined(bothLines(b))) {
       b.resolution = 'both';
     } else {
       b.resolution = 'manual';
@@ -258,8 +301,7 @@ export class TriMergeEditor {
     const tracked = this.blocks.find((t) => t.block.id === blockId);
     if (!tracked) return;
     const b = tracked.block;
-    const lines =
-      side === 'ours' ? b.ours : side === 'theirs' ? b.theirs : [...b.ours, ...b.theirs];
+    const lines = side === 'ours' ? b.ours : side === 'theirs' ? b.theirs : bothLines(b);
     const edit = new vscode.WorkspaceEdit();
     edit.replace(
       this.centerUri,
@@ -711,6 +753,7 @@ export class TriEditorManager implements vscode.Disposable {
     rel: string,
     session: ConflictSession,
     merge: MergeComputation,
+    options: TriEditorOpenOptions = {},
   ): Promise<TriMergeEditor> {
     const key = this.key(repo.root, rel);
     const existing = this.open.get(key);
@@ -722,10 +765,14 @@ export class TriEditorManager implements vscode.Disposable {
     // editor per file, or the second's panes close under the first (POST-QA).
     const pending = this.opening.get(key);
     if (pending) return pending;
-    const opened = TriMergeEditor.open(repo, rel, session, merge, {
-      mergeFs: this.mergeFs,
-      decorations: this.decorations,
-    });
+    const opened = TriMergeEditor.open(
+      repo,
+      rel,
+      session,
+      merge,
+      { mergeFs: this.mergeFs, decorations: this.decorations },
+      options,
+    );
     this.opening.set(key, opened);
     let editor: TriMergeEditor;
     try {

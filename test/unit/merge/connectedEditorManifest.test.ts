@@ -1,8 +1,9 @@
 /**
  * POST-P14dm. The connected merge editor as package.json declares it: the
- * setting that chooses between it and the three-editor merge, IntelliJ's
- * auto-apply option, the four colours of a change, and the palette commands
- * that answer in whichever merge editor is open.
+ * setting that chooses between it and the separate editors (the three-editor
+ * merge), IntelliJ's auto-apply option, the four colours of a change, and the
+ * palette commands that answer in whichever merge editor is open.
+ * POST-P14dn: the second choice's name, and Reopen in Separate Editors.
  */
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
@@ -23,7 +24,7 @@ const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'
     configuration: Array<{ properties?: Record<string, Property> }>;
     colors: Array<{ id: string; description: string; defaults: Record<string, string> }>;
     menus: Record<string, Array<{ command: string; when?: string }>>;
-    commands: Array<{ command: string }>;
+    commands: Array<{ command: string; title?: string; icon?: string }>;
   };
 };
 const nls = JSON.parse(readFileSync(path.join(root, 'package.nls.json'), 'utf8')) as Record<string, string>;
@@ -37,13 +38,13 @@ const text = (placeholder: string | undefined): string | undefined =>
 describe('geet.merge.editor', () => {
   const setting = property('geet.merge.editor');
 
-  it('offers the connected panes and the three editors, the connected panes first and by default', () => {
-    expect(setting?.enum).toEqual(['connected', 'threeEditors']);
+  it('offers the connected panes and the separate editors, the connected panes first and by default', () => {
+    expect(setting?.enum).toEqual(['connected', 'separate']);
     expect(setting?.default).toBe('connected');
   });
 
   it('has a label and a description for each choice, and one for itself', () => {
-    expect(setting?.enumItemLabels?.map(text)).toEqual(['Connected panes', 'Three editors']);
+    expect(setting?.enumItemLabels?.map(text)).toEqual(['Connected panes', 'Separate editors']);
     expect(setting?.enumDescriptions).toHaveLength(2);
     for (const d of setting?.enumDescriptions ?? []) expect(text(d)?.length ?? 0).toBeGreaterThan(20);
     expect(text(setting?.description)?.length ?? 0).toBeGreaterThan(20);
@@ -120,5 +121,14 @@ describe('the palette', () => {
 
   it('keeps the command that needs a caret in a pane to the three editors', () => {
     expect(palette.find((e) => e.command === 'geet.merge.acceptFocusedSide')?.when).toBe('geet.merge.triEditorActive');
+  });
+
+  it('offers Reopen in Separate Editors while the connected panes are open, and only then', () => {
+    const command = manifest.contributes.commands.find((c) => c.command === 'geet.merge.reopenInSeparateEditors');
+    expect(text(command?.title)).toBe('Reopen in Separate Editors');
+    expect(command?.icon).toBe('$(split-horizontal)');
+    expect(palette.find((e) => e.command === 'geet.merge.reopenInSeparateEditors')?.when).toBe(
+      'geet.merge.connectedEditorActive',
+    );
   });
 });

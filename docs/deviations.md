@@ -66,7 +66,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D49](#d49--every-push-can-go-without-the-push-dialog) | A push of one repository goes straight away by default, without the Push dialog; the project's Push and a push of several open it. `geet.push.dialog`: *Always*, or *Never* (`Don't show this dialog again`). The dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
 | [D50](#d50--the-push-dialog-lists-only-what-has-something-to-push) | The Push dialog lists only the repositories with something to push, and those named; *Show all repositories* lists the rest. The project's Push checks every repository with something to push | Deliberate (owner's request) |
 | [D51](#d51--nothing-starts-ticked-in-the-commit-window) | Nothing starts ticked in the Commit window, tracked changes neither; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and all changes | Deliberate (owner's request) |
-| [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; `geet.merge.editor: threeEditors` |
+| [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; Reopen in Separate Editors; `geet.merge.editor: separate` |
 
 ---
 
@@ -292,7 +292,7 @@ because line-range granularity covers essentially every real commit-shaping case
 
 Geet has two merge editors, chosen by `geet.merge.editor`.
 
-**Three editors** (`threeEditors`, the only one until POST-P14dm): three **real** VS Code
+**Separate editors** (`separate`, the only one until POST-P14dm): three **real** VS Code
 editors side by side (left read-only, center writable, right read-only). The center pane
 keeps what language extensions give an editor: autocomplete, diagnostics, formatting. What
 it cannot have is IntelliJ's picture of a merge, each change joined across the gaps to its
@@ -311,7 +311,8 @@ place in the result, and that is a limit of the platform, measured in VS Code 1.
 
 **Connected panes** (`connected`, the default since POST-P14dm): one webview with three
 panes of its own and the connections between them, which is how the picture can be had at
-all. What it gives up is recorded in D52.
+all. What it gives up is recorded in D52. Its **Reopen in Separate Editors** (POST-P14dn)
+carries one merge in progress over to the separate editors (D52).
 
 P13-T8 closed the three-editor toolbar's gaps (Left/All/Right apply-non-conflicting, live
 conflict counter, per-side Show Details).
@@ -1599,6 +1600,22 @@ tries, and the Result then has the editor's own word list.
   panes have Monaco's default keys.
 - **A closed tab cannot ask first.** A webview tab closes when told to; Geet then says what
   happened, with **Reopen** (the three editors behave the same way).
+
+**The way out, for one merge: Reopen in Separate Editors** (POST-P14dn, in the toolbar and
+the Command Palette). The merge goes on in the separate editors (D14), where the Result is a
+real editor. What crosses (`handover.ts`): the Result as it stands, typed lines included,
+and a block for every change not yet dealt with on both sides, where the Result has it,
+unresolved while it holds the base's lines. What does not: which side a change already
+dealt with came from (it is plain text there), the undo history, and the connected panes'
+way with a conflict one side of which was taken. That conflict stays to decide, holding the
+side taken, but the separate editors decide it their way: Accept Yours or Accept Theirs
+writes that side alone, Accept Both the two, yours first, where the connected panes' arrow
+would append the other side. A change typed over is a block resolved by hand, as typing in
+a block is there. Since the separate editors otherwise only ever show conflicts, a change
+one side made has no Accept Both there, and `Alt+Enter` on it in the Result takes it.
+Measured in VS Code 1.146: the Result arrived line for line, typed line included, while the
+host's IntelliSense document had fallen behind it; Accept Both and Apply then wrote and
+staged the file.
 
 **What IntelliJ's window has that this one does not yet:**
 `Collapse unchanged fragments`; the ignore-whitespace and highlighting policies; a menu on a

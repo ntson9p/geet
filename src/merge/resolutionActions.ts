@@ -12,6 +12,7 @@ import {
   applyNonConflicting,
   countMerge,
   mergeStatusText,
+  nonConflictingSide,
   type ApplySide,
 } from './applyNonConflicting';
 import type { ConnectedMergeEditors } from './connectedEditor';
@@ -67,12 +68,18 @@ export class MergeCodeLensProvider implements vscode.CodeLensProvider {
       }
       const range = this.lensRange(t.startLine);
       if (t.block.resolution === undefined) {
+        // POST-P14dn: a change one side made (handed over from the connected
+        // panes) has nothing to put together: both would repeat its lines.
+        if (nonConflictingSide(t.block) === undefined) {
+          lenses.push(
+            new vscode.CodeLens(range, {
+              title: vscode.l10n.t('Accept Both (Yours First)'),
+              command: 'geet.merge.acceptBoth',
+              arguments: args,
+            }),
+          );
+        }
         lenses.push(
-          new vscode.CodeLens(range, {
-            title: vscode.l10n.t('Accept Both (Yours First)'),
-            command: 'geet.merge.acceptBoth',
-            arguments: args,
-          }),
           new vscode.CodeLens(range, {
             title: vscode.l10n.t('Ignore (Keep Base)'),
             command: 'geet.merge.ignoreBlock',
@@ -161,7 +168,10 @@ export function registerResolutionActions(
     if (!owned) return;
     const block = owned.editor.blockAt(owned.pane, active.selection.active.line);
     if (!block) return;
-    const side = owned.pane === 'left' ? 'ours' : owned.pane === 'right' ? 'theirs' : 'both';
+    // In the Result: both sides of a conflict; a change one side made (POST-P14dn), that change.
+    const alone = nonConflictingSide(block.block);
+    const center = alone === undefined ? 'both' : alone === 'right' ? 'theirs' : 'ours';
+    const side = owned.pane === 'left' ? 'ours' : owned.pane === 'right' ? 'theirs' : center;
     await owned.editor.applyBlockResolution(block.block.id, side);
   });
 

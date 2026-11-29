@@ -1189,8 +1189,19 @@ greys Revert, Drop and Squash Commits.
   the magic wand can weave.
 * **Toolbar**: previous / next change (`Shift+F7` / `F7`, wrapping) ·
   `Apply non-conflicting changes:` **Left · All · Right** · the magic wand ·
-  synchronized scrolling · the counter, *6 changes, 1 conflict.* / *No changes. 1 conflict.* /
-  *All changes applied.* Neither All nor the wand writes over lines typed in the Result.
+  synchronized scrolling · **Reopen in Separate Editors** · the counter,
+  *6 changes, 1 conflict.* / *No changes. 1 conflict.* / *All changes applied.* Neither All
+  nor the wand writes over lines typed in the Result.
+* **Reopen in Separate Editors** (POST-P14dn; also in the Command Palette while the
+  connected panes are open): the merge goes on in the separate editors below, for what only
+  a real editor has. Their Result is the connected panes' Result as it stands, typed lines
+  included; every change not yet dealt with on both sides is a block there, unresolved while
+  its lines are still the base's. A conflict one side of which was taken stays to decide,
+  holding that side: Accept Both then writes the two, yours first. A change typed over is a
+  block resolved by hand (or yours, or theirs, when it reads as one). A change already dealt
+  with is plain text from then on: which side it came from does not carry over, and neither
+  does the undo history. A change one side made has no Accept Both there, and `Alt+Enter`
+  on it in the Result takes it. Nothing is written to the file until Apply.
 * **Scrolling** one pane scrolls the other two by lines, not by pixels: the line a third of
   the way down the view stays level with its twin, and through a chunk the shorter side
   waits for the longer one. It can be switched off.
@@ -1217,12 +1228,13 @@ greys Revert, Drop and Squash Commits.
   side made are applied as the editor opens, as one step of undo.
 * **Deviations:** the panes are not VS Code editors: diagnostics, navigation, semantic
   colouring and the user's own keybindings do not reach them, and completions know the
-  file, not the project (D52). `geet.merge.editor: threeEditors` opens the three real
-  editors instead (D14).
+  file, not the project (D52). `geet.merge.editor: separate` opens the three real
+  editors instead (D14), and Reopen in Separate Editors moves one merge there.
 
 ### The tri-editor (shape)
 
-`geet.merge.editor: threeEditors`: the merge editor until POST-P14dm, as it was.
+`geet.merge.editor: separate` (*Separate editors*): the merge editor until POST-P14dm, as it
+was.
 
 * Clicking `Merge…` opens **three real VS Code editors**: Left "Yours" (`:2`, read-only),
   **Center "Result"** (writable `geet-merge:` document), Right "Theirs" (`:3`, read-only).

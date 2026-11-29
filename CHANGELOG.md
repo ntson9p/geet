@@ -29,7 +29,11 @@ pre-release convention (odd minor = pre-release).
 - **Drag the curves between two panes** to give one the other's width; double-click them
   for equal widths again. `F7` / `Shift+F7` walk the changes, `Alt+Enter` in a side pane
   takes the change under the caret, `Ctrl+Alt+Enter` applies.
-- **New setting `geet.merge.editor`**: *Connected panes* (the default) or *Three editors*,
+- **Reopen in Separate Editors**, in the toolbar and the Command Palette, carries a merge in
+  progress over to three of VS Code's own editors, for your language's diagnostics and
+  navigation in the Result: the Result as it stands, and every change not yet dealt with as
+  a block to decide there. Which side a change already taken came from does not carry over.
+- **New setting `geet.merge.editor`**: *Connected panes* (the default) or *Separate editors*,
   the merge editor from before, which is as it was.
 - **New setting `geet.merge.autoApplyNonConflicting`** (off): applies the changes only one
   side made as the editor opens, so only the conflicts are left. IntelliJ's option of that

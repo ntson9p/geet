@@ -3238,5 +3238,41 @@ Testing (written, **not run**, by the owner's standing instruction):
 - **Webview:** `mergeEditor.spec.ts` (18), on `mockMergeHost.ts`.
 - **Integration:** `phase13merge`, one test: the setting's default, the connected editor as one webview tab, a second open, a close without Apply. The run pins `threeEditors` (`runTests.ts`), as the merge suites drive real editors.
 
-**Left as it was, for the owner to decide:** the README's merge section and `docs/images/merge.png` still show the three editors, and `npm run screenshots` keeps them so (its profile pins `threeEditors`).
+**Left as it was, for the owner to decide:** the README's merge section and `docs/images/merge.png` still show the three editors, and `npm run screenshots` keeps them so (its profile pins `threeEditors`). Decided 2026-11-29: POST-P14dn.
 **Not built:** the other language features in the Result (diagnostics, go to definition, formatting; D52), collapse unchanged fragments, the ignore-whitespace policies, a state kept when the tab is closed by mistake.
+
+POST-P14dn ✅ 2026-11-29 (branch `merge-connections`): **The owner's decisions on the connected merge editor, and Reopen in Separate Editors.** Asked to rank the options for each open question of POST-P14dm and to choose, the owner chose:
+- **Default editor:** the connected panes, with a toolbar button that reopens the file in the three editors and keeps the Result's text.
+- **Names:** the second value of `geet.merge.editor` is renamed from `threeEditors` to **`separate`**, labelled **Separate editors** (nothing was published under the old name); `connected` / *Connected panes*, `geet.merge.autoApplyNonConflicting` (off) and the eight colours `geet.merge.{modified,inserted,deleted,conflict}{Background,Border}` stay as built. The button is **Reopen in Separate Editors**, `geet.merge.reopenInSeparateEditors`.
+- **README:** the merge picture retaken with the connected panes, the merge section and its Highlights line rewritten, one line on the separate editors.
+
+**What was built:**
+- **The handover** (`src/merge/handover.ts`, pure): `mergeForSeparateEditors` turns the connected panes' Result and the changes still open (`ChunkModel.openChunks`) into the separate editors' model (`MergeComputation`). A change not yet dealt with on both sides is a block where the Result has it: unresolved while it holds the base's lines, or, for a conflict one side of which was taken, that side's; typed over, it is what typing in a block makes it there (by hand, or yours, theirs or both when it reads as one). A change already dealt with is plain text. The lines carry the Result's line end. A block at the foot of the file starts on the line above, which all three sides then hold: a whole-line region with nothing below it cannot otherwise add or remove the line end of the line above (a side that deleted the last lines, lines added after a last line with no line end). `isHandover` checks what the page sends before anything is closed.
+- **The separate editors take it** (`triEditor.ts`): a block's lines in the side files from the handover (`BlockRange.leftStart` / `rightStart`); work carried over counts as work, so closing without Apply says it was discarded; and the Result's document, if it was open already (and so may hold older text), is waited for until it follows the seeded text, so that VS Code's reload is not taken for the user's typing; one that will not follow within a second gets the text by an edit. It can be open: the connected panes' IntelliSense document has the same address (D52), and so has the file's last merge. A document that was not open is read fresh and not waited for: a file with a byte order mark, or read in another encoding, would otherwise wait every time.
+- **The host** (`connectedEditor.ts`, `register.ts`): `mergeEditor/separate` builds the model, opens the separate editors first (a merge they cannot take stays where it is, with an error), then closes the connected tab without the "discarded" warning. The IntelliSense document is handed on, not dropped (or dropped, in `markers` mode, where the Result is the file). The command answers in the connected panes' toolbar and, while they are open, in the Command Palette.
+- **The page** (`App.tsx`, `MergeView.ts`): the button after synchronized scrolling (`$(split-horizontal)`), sending the Result, the open changes and whether anything was done.
+- **Accept Both at the foot** (`ConflictBlock.bothLines`, `bothLines()`): yours then theirs as they stand would run yours' last line into theirs' first there; such a block says what Accept Both writes. And since the separate editors otherwise only ever had conflicts, a change one side made has no Accept Both lens there, and `Alt+Enter` on it in the Result takes it (`resolutionActions.ts`).
+- **Rename:** `threeEditors` → `separate` in the manifest, its strings, `register.ts`, `conflictsDialog.ts`, the integration run's pinned setting, the tests and the docs (`docs/settings.md` regenerated).
+- **README** and `docs/images/merge.png`: the screenshot scene now waits for the connected panes (`scenes.mjs`), and its profile no longer pins the editor (`vscode.mjs`). Retaken with `capture.mjs --only merge`: the demo's `money.ts`, *3 changes, 2 conflicts.*
+
+**Found on the way:** with the foot block's line above shared by all three sides, Accept Both wrote `a\nB1a\nB2` (the line above twice, and yours' last line run into theirs'): hence `bothLines`. A scratch check (`handover-check2.ts`) then compared every way of taking every block of fifteen merges (line ends `\n` and `\r\n`, final line end or none, changes at the foot, an empty file) with what the connected panes write: the same in all but one kind of case, which is by design: a conflict one side of which was taken, where the separate editors' Accept Theirs writes theirs alone and Accept Both the two, yours first, while the connected panes' arrow would append the side not yet taken.
+
+**Verified in a real VS Code 1.146.0** on a real merge (`scratchpad/mergeview/reopen.mjs`), 16 of 16:
+
+| Step | What happened |
+| --- | --- |
+| L0–L1 | The conflicts dialog's `Merge…` opens the connected panes |
+| — | All, a line typed in the Result (each letter asks for completions, so the host's IntelliSense document holds the text), then the conflict's left side by its arrow (which asks nothing, so that document falls behind) |
+| L2–L3 | The palette offers *Reopen in Separate Editors*; the toolbar has the button |
+| L4–L5b | The button: three editor tabs (`Book (Yours).java`, `Book.java`, `Book (Theirs).java`), the connected tab gone; their Result is the connected Result line for line, the typed line included, and not dirty. A probe build (removed again) showed the case was the one meant: the document was open and stale when the editors opened, and followed in 43 ms; the second file's was not open and was not waited for |
+| L6–L8 | The conflict is a block still to decide (Accept Both / Ignore in the Result, Accept Yours and Accept Theirs in the side panes); the status bar: *No changes. 1 conflict. · 0/1 resolved*; nothing says work was discarded |
+| L9–L11 | Accept Both appends their lines after yours; Apply writes the file and stages it (`ls-files -u` empty); the editors close |
+| L12–L13 | With `geet.merge.editor: separate`, a file from the Conflicts view opens in the three editors; the palette does not offer the command there |
+| L14 | The trace has no failure |
+
+Gates: typecheck (root, webview, integration) clean; lint of every touched file clean; extension and webviews built; VSIX packaged to the scratchpad: 1.76 MB (1 842 738 bytes; budget 2.5 MB).
+
+Testing (written, **not run**, by the owner's standing instruction):
+- **Unit:** `handover` (new: nothing done; what was done; taking each side of each block of twelve merges against the connected panes' own model; the foot; `\r\n`; order; `isHandover`), `chunkModel` (`openChunks`), `connectedEditorManifest` (the value `separate` and its label; the command, its icon and when it is offered). Expected values were first read from the code by a scratch script.
+- **Webview:** `mergeEditor.spec.ts`, one more (19): the button sends the Result and the conflict still open; a host that refuses leaves the page as it was.
+- **Integration:** `phase13merge`, one more: the connected editor hands over a merge with one side of a conflict taken; the three editors open on its Result, with its two blocks where they were, unresolved; nothing is written. The run pins `separate` (`runTests.ts`).

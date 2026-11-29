@@ -17,6 +17,7 @@ import {
   type Chunk,
   type ChunkState,
   type ConflictResolver,
+  type OpenChunk,
   type ResultDocument,
 } from '../../../src/merge/chunks/chunkModel';
 import { splitLines, type Eol, type LineRange } from '../../../src/merge/chunks/lines';
@@ -418,6 +419,11 @@ export class MergeView {
 
   counts(): { changes: number; conflicts: number } {
     return this.model.counts();
+  }
+
+  /** POST-P14dn: the changes not yet dealt with, for the separate editors to go on with. */
+  openChunks(): OpenChunk[] {
+    return this.model.openChunks();
   }
 
   focus(): void {

@@ -276,15 +276,15 @@
             "type": "string",
             "enum": [
               "connected",
-              "threeEditors"
+              "separate"
             ],
             "enumItemLabels": [
               "%geet.config.merge.editor.connected.label%",
-              "%geet.config.merge.editor.threeEditors.label%"
+              "%geet.config.merge.editor.separate.label%"
             ],
             "enumDescriptions": [
               "%geet.config.merge.editor.connected%",
-              "%geet.config.merge.editor.threeEditors%"
+              "%geet.config.merge.editor.separate%"
             ],
             "default": "connected",
             "description": "%geet.config.merge.editor.description%"
@@ -1813,6 +1813,11 @@
         "icon": "$(wand)"
       },
       {
+        "command": "geet.merge.reopenInSeparateEditors",
+        "title": "%geet.command.merge.reopenInSeparateEditors.title%",
+        "icon": "$(split-horizontal)"
+      },
+      {
         "command": "geet.stash.push",
         "title": "%geet.command.stash.push.title%",
         "icon": "$(add)"
@@ -2919,6 +2924,10 @@
         {
           "command": "geet.merge.applyNonConflicting.right",
           "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
+        },
+        {
+          "command": "geet.merge.reopenInSeparateEditors",
+          "when": "geet.merge.connectedEditorActive"
         }
       ],
       "editor/title": [

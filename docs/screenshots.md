@@ -61,7 +61,7 @@ folder: `failed-<scene>.png` in it shows the window at the failure, and
 | `branches.png` | `branches` | The branches popup for the `web` repository. |
 | `rebase.png` | `rebase` | The interactive rebase editor, two fixups planned. |
 | `push.png` | `push` | The Push dialog with two repositories ticked and the commands it will run. |
-| `merge.png` | `merge` | The three-pane merge editor on a real conflict in `shared`. |
+| `merge.png` | `merge` | The merge editor (the connected panes, the default) on a real conflict in `shared`. |
 | `blame.png` | `blame` | Blame beside the code, three authors and an uncommitted line. |
 
 ## Nothing personal in the images

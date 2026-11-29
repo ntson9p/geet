@@ -304,6 +304,41 @@ describe('ChunkModel: undo', () => {
   });
 });
 
+/** POST-P14dn: what is left of a merge when the separate editors take it over. */
+describe('ChunkModel: the chunks still open', () => {
+  it('at the start: every chunk, with its place and its lines on each side', () => {
+    const { model } = fresh();
+    expect(model.openChunks()).toEqual([
+      { start: 1, end: 2, leftStart: 1, rightStart: 1, left: ['B'], base: ['b'], right: ['b'], conflict: false },
+      { start: 3, end: 3, leftStart: 3, rightStart: 3, left: [], base: [], right: ['x'], conflict: false },
+      { start: 4, end: 5, leftStart: 4, rightStart: 5, left: ['E1'], base: ['e'], right: ['E2'], conflict: true },
+      { start: 6, end: 7, leftStart: 6, rightStart: 7, left: ['g'], base: ['g'], right: [], conflict: false },
+    ]);
+  });
+
+  it('leaves out what was taken or ignored; the rest are where the result has them now', () => {
+    const { model } = fresh();
+    model.replaceChange(0, 'left');
+    model.replaceChange(1, 'right');
+    model.ignoreChange(3, 'right');
+    // The inserted line moved the conflict down by one in the result, not in the sides.
+    expect(model.openChunks()).toEqual([
+      { start: 5, end: 6, leftStart: 4, rightStart: 5, left: ['E1'], base: ['e'], right: ['E2'], conflict: true },
+    ]);
+  });
+
+  it('says which side of a conflict was taken; one ignored side is not taken', () => {
+    const taken = fresh().model;
+    taken.replaceChange(2, 'right');
+    expect(taken.openChunks()[2]?.taken).toBe('right');
+
+    const ignored = fresh().model;
+    ignored.ignoreChange(2, 'left');
+    expect(ignored.openChunks()[2]?.conflict).toBe(true);
+    expect(ignored.openChunks()[2]?.taken).toBeUndefined();
+  });
+});
+
 describe('updateRangeOnModification', () => {
   // A range [5, 7) or [5, 9), and an edit of lines [changeStart, changeEnd) that moves the text below by `shift`.
   it('an edit below leaves the range; an edit above moves it', () => {

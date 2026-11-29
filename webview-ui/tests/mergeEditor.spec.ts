@@ -405,4 +405,38 @@ test.describe('POST-P14dm connected merge editor', () => {
     expect(posted.find((m) => m.method === 'mergeEditor/acceptSide')?.params).toEqual({ side: 'left', modified: false });
     expect(posted.find((m) => m.method === 'mergeEditor/cancel')?.params).toEqual({ modified: false });
   });
+
+  // POST-P14dn: the merge so far goes on in the separate editors.
+  test('Reopen in Separate Editors hands the host the Result and the changes still open', async ({ page }) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Apply Non-Conflicting Changes: All' }).click();
+    await expect(status(page)).toHaveText('No changes. 1 conflict.');
+    const reopen = page.getByRole('button', { name: 'Reopen in Separate Editors' });
+    await reopen.click();
+    await page.waitForFunction(() =>
+      (
+        (window as unknown as { __postedMessages?: Array<{ method?: string }> }).__postedMessages ?? []
+      ).some((m) => m.method === 'mergeEditor/separate'),
+    );
+    const sent = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __postedMessages: Array<{
+              method?: string;
+              params?: { text: string; modified: boolean; chunks: Array<Record<string, unknown>> };
+            }>;
+          }
+        ).__postedMessages.find((m) => m.method === 'mergeEditor/separate')?.params,
+    );
+    expect(sent?.modified).toBe(true);
+    // All took the six changes: the conflict alone is left, with its three sides.
+    expect(sent?.chunks).toHaveLength(1);
+    expect(sent?.chunks[0]?.['conflict']).toBe(true);
+    expect(sent?.chunks[0]?.['taken']).toBeUndefined();
+    for (const side of ['left', 'base', 'right']) expect(Array.isArray(sent?.chunks[0]?.[side])).toBe(true);
+    // The mock host says no (`reopened: false`): the page carries on, and its Result is what was sent.
+    await expect(reopen).toBeEnabled();
+    expect(sent?.text).toBe(await resultText(page));
+  });
 });

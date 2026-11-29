@@ -26,8 +26,8 @@ same.
   and outgoing commits, folders and favorites, and every branch's own menu.
 - **Interactive rebase** in an editor: reorder, pick, reword, squash, fixup or
   drop.
-- **A three-pane merge editor**: yours, the result, theirs, with the result a
-  real editor.
+- **A merge editor like IntelliJ's**: yours, the result and theirs in one tab,
+  every change joined to its place in the result, and the result an editor.
 - **Dialogs that show the command.** Push, Merge, Rebase, Reset, Cherry-Pick,
   Stash and the rest expose git's real options and show the exact command
   they will run.
@@ -82,12 +82,17 @@ one changes, and the exact `git push` command for each repository.
 
 ### Three-pane merge
 
-When a merge stops on conflicts, Geet lists the files and opens each one in
-three editors: yours, the result and theirs. Accept a side, both, or neither
-for each conflict, apply every change that does not conflict in one go, and
-edit the result as you edit any other file.
+When a merge stops on conflicts, Geet lists the files and opens each one as
+IntelliJ does: yours, the result and theirs side by side, every change joined
+to its place in the result. Take a change with its arrow or leave it with its
+cross, apply every change that does not conflict in one go, and type in the
+result as in any editor.
 
-![The three-pane merge editor: yours on the left, the result in the middle, theirs on the right, with two conflicts and their accept actions](docs/images/merge.png)
+![The merge editor: yours on the left, the result in the middle, theirs on the right, each change joined to its place in the result, with three changes and two conflicts left](docs/images/merge.png)
+
+For your language's diagnostics and navigation in the result, **Reopen in
+Separate Editors** carries the merge over to three of VS Code's own editors;
+`geet.merge.editor` opens them every time.
 
 ### Blame
 

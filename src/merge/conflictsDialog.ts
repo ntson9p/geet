@@ -116,7 +116,7 @@ export async function showConflictsDialog(
   // its Apply button is where a toast comes up: saying "opened" would cover it.
   const opensConnected =
     result.action === 'merge' &&
-    vscode.workspace.getConfiguration('geet.merge').get<string>('editor', 'connected') !== 'threeEditors';
+    vscode.workspace.getConfiguration('geet.merge').get<string>('editor', 'connected') !== 'separate';
   if (!opensConnected) showInfo(message);
   return message;
 }

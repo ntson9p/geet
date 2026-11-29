@@ -13,7 +13,8 @@
  *
  * The host's part is small. It hands the page the three stages' texts, takes
  * the result back on Apply, writes it and stages the file, exactly as the
- * three-editor merge does (`TriMergeEditor.apply`).
+ * three-editor merge does (`TriMergeEditor.apply`). `Reopen in Separate
+ * Editors` (POST-P14dn) takes the merge so far to those three editors.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -27,6 +28,7 @@ import {
   type MergeEditorGrammarDto,
   type MergeEditorInitDto,
   type MergeEditorLanguageDto,
+  type MergeEditorSeparateDto,
   type MergeEditorStateDto,
   type MergeEditorTokenThemeDto,
 } from '../shared/protocol';
@@ -35,6 +37,7 @@ import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/we
 import { mergeStatusText, unprocessedText } from './applyNonConflicting';
 import { dominantEol } from './chunks/lines';
 import type { ConflictSession } from './conflictSession';
+import { isHandover, mergeForSeparateEditors } from './handover';
 import {
   completionListDto,
   hoverTexts,
@@ -168,6 +171,17 @@ export interface ConnectedEditorDeps {
   extensionUri: vscode.Uri;
   mergeFs: MergeFsProvider;
   trace: (line: string) => void;
+  /**
+   * POST-P14dn: opens the separate editors on a merge handed over from these
+   * panes, and answers their Result's address. Throws when they cannot open.
+   */
+  openSeparate?: (
+    repo: RepoHandle,
+    rel: string,
+    session: ConflictSession,
+    merge: MergeComputation,
+    options: { modified: boolean },
+  ) => Promise<vscode.Uri>;
 }
 
 export class ConnectedMergeEditor {
@@ -187,6 +201,12 @@ export class ConnectedMergeEditor {
    */
   private readonly mirrorUri: vscode.Uri;
   private readonly mirror = new MirrorTrack();
+  /**
+   * The merge is going to the separate editors: the mirror is no longer fed,
+   * and closing does not drop it (their Result has its address) or say that
+   * work was lost.
+   */
+  private handingOver = false;
   private readonly _onDidClose = new vscode.EventEmitter<void>();
   readonly onDidClose = this._onDidClose.event;
   private readonly _onDidChangeState = new vscode.EventEmitter<void>();
@@ -197,7 +217,7 @@ export class ConnectedMergeEditor {
     readonly rel: string,
     readonly session: ConflictSession,
     private readonly deps: ConnectedEditorDeps,
-    init: MergeEditorInitDto,
+    private readonly init: MergeEditorInitDto,
     index: ContributionIndex,
   ) {
     const title = vscode.l10n.t('Merge: {0}', path.posix.basename(rel));
@@ -247,6 +267,7 @@ export class ConnectedMergeEditor {
       this.complete(params as DocumentPositionDto & { trigger?: string }),
     );
     this.rpc.on(MERGE_EDITOR_METHODS.hover, (params) => this.hover(params as DocumentPositionDto));
+    this.rpc.on(MERGE_EDITOR_METHODS.separate, (params) => this.reopenInSeparateEditors(params));
     const retheme = (): void => this.rpc.notify(MERGE_EDITOR_METHODS.tokenTheme, tokenThemeNow(index));
     this.subscriptions.push(
       vscode.window.onDidChangeActiveColorTheme(retheme),
@@ -340,7 +361,7 @@ export class ConnectedMergeEditor {
    * with (a later question overtook this one, or the mirror is given up).
    */
   private async mirrored(at: DocumentPositionDto): Promise<vscode.TextDocument | 'ask' | 'none'> {
-    if (this.closed) return 'none';
+    if (this.closed || this.handingOver) return 'none';
     const step = this.mirror.step(at);
     if (step.do === 'ask') return 'ask';
     if (step.do === 'off') return 'none';
@@ -428,6 +449,48 @@ export class ConnectedMergeEditor {
     return { closed: true };
   }
 
+  /**
+   * POST-P14dn · `Reopen in Separate Editors`: the merge so far, from the page,
+   * goes on in the three editors (`handover.ts`). They open first, so that a
+   * merge they cannot take stays here; then this tab closes, with nothing to
+   * say about discarded work, since none was.
+   */
+  async reopenInSeparateEditors(params: unknown): Promise<{ reopened: boolean }> {
+    if (this.closed || this.handingOver) return { reopened: false };
+    const openSeparate = this.deps.openSeparate;
+    if (!openSeparate) return { reopened: false };
+    if (!isHandover(params)) {
+      this.deps.trace('reopen in separate editors: the page sent no merge to hand over');
+      return { reopened: false };
+    }
+    const dto = params as MergeEditorSeparateDto;
+    this.handingOver = true;
+    try {
+      const merge = mergeForSeparateEditors(dto, this.init.eol, {
+        base: this.init.base.text,
+        ours: this.init.left.text,
+        theirs: this.init.right.text,
+      });
+      const resultUri = await openSeparate(this.repo, this.rel, this.session, merge, {
+        modified: dto.modified === true,
+      });
+      // Their Result is the mirror's document now, unless it is the file itself (markers mode).
+      if (this.mirror.seeded && resultUri.toString() !== this.mirrorUri.toString()) {
+        this.deps.mergeFs.drop(this.mirrorUri);
+      }
+    } catch (err) {
+      this.handingOver = false;
+      const why = err instanceof Error ? err.message : String(err);
+      this.deps.trace(`reopen in separate editors failed: ${why}`);
+      void vscode.window.showErrorMessage(
+        vscode.l10n.t('{0} could not be reopened in the separate editors: {1}', this.rel, why),
+      );
+      return { reopened: false };
+    }
+    this.close();
+    return { reopened: true };
+  }
+
   /** The whole file from one side (`Accept Yours` / `Accept Theirs`), asking first when work would be lost. */
   async acceptSide(side: 'left' | 'right'): Promise<{ accepted: boolean }> {
     if (this.state.modified) {
@@ -448,8 +511,8 @@ export class ConnectedMergeEditor {
   private onDisposed(): void {
     if (this.closed) return;
     this.closed = true;
-    const lost = !this.settled && this.state.modified;
-    if (this.mirror.seeded) this.deps.mergeFs.drop(this.mirrorUri);
+    const lost = !this.settled && !this.handingOver && this.state.modified;
+    if (this.mirror.seeded && !this.handingOver) this.deps.mergeFs.drop(this.mirrorUri);
     for (const s of this.subscriptions) s.dispose();
     this.rpc.dispose();
     this._onDidClose.fire();

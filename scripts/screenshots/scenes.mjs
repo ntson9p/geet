@@ -386,7 +386,7 @@ export const SCENES = [
   },
   {
     name: 'merge',
-    title: 'the three-pane merge editor on a real conflict',
+    title: 'the connected merge editor on a real conflict',
     files: ['merge.png'],
     async run(d) {
       await layout(d, { width: 1600, height: 720, sidebar: false, panel: false });
@@ -399,8 +399,11 @@ export const SCENES = [
       // Geet notices the conflict and opens "Files Merged with Conflicts" by itself.
       const dialog = await d.frame('[data-testid="conflicts-list"]');
       await d.clickRaw(dialog.getByRole('button', { name: 'Merge…' }));
-      await d.page.locator('.tab', { hasText: 'money (Theirs).ts' }).first().waitFor({ timeout: 20000 });
+      // POST-P14dn: the connected panes, the default editor: one tab, a page.
+      const merge = await d.frame('[data-testid="merge-editor"] .monaco-editor', 20000);
+      await merge.locator('[data-testid="merge-status"]').filter({ hasText: /\S/ }).waitFor({ timeout: 20000 });
       await layout(d, { width: 1600, height: 720, sidebar: false, panel: false });
+      // The code's colours come from VS Code's grammar, asked for by the page.
       await d.sleep(2000);
       await d.blur();
       await d.parkMouse();

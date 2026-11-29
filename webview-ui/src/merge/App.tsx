@@ -3,7 +3,8 @@
  * in one tab.
  *
  * Top: previous / next change, `Apply non-conflicting changes:` Left · All ·
- * Right, the magic wand, the live counter. Then the three panes with their
+ * Right, the magic wand, synchronized scrolling, `Reopen in Separate Editors`
+ * (POST-P14dn), the live counter. Then the three panes with their
  * titles (`MergeView` draws them and what joins them). Foot: `Accept Yours`
  * and `Accept Theirs` for the whole file, `Cancel`, `Apply`.
  *
@@ -19,6 +20,7 @@ import {
   type MergeEditorApplyDto,
   type MergeEditorCommand,
   type MergeEditorInitDto,
+  type MergeEditorSeparateDto,
   type MergeEditorStateDto,
   type MergeEditorTokenThemeDto,
 } from '../../../src/shared/protocol';
@@ -186,6 +188,24 @@ export function App() {
     }
   }, [busy]);
 
+  // POST-P14dn: the merge so far goes on in the separate editors, and this tab closes.
+  const reopenSeparate = useCallback(async () => {
+    const v = view.current;
+    if (!v || busy) return;
+    setBusy(true);
+    try {
+      const dto: MergeEditorSeparateDto = {
+        text: v.resultText(),
+        chunks: v.openChunks(),
+        modified: state?.modified ?? false,
+      };
+      await rpc.request(MERGE_EDITOR_METHODS.separate, dto, 600_000);
+    } finally {
+      // Reopened, the page is gone; refused, it carries on.
+      setBusy(false);
+    }
+  }, [busy, state?.modified]);
+
   // The panes are built once; the key in them reaches whatever Apply is now.
   const applyRef = useRef<() => void>(() => undefined);
   applyRef.current = () => void apply();
@@ -219,9 +239,12 @@ export function App() {
         case 'apply':
           void apply();
           break;
+        case 'separate':
+          void reopenSeparate();
+          break;
       }
     },
-    [apply, state?.syncScroll],
+    [apply, reopenSeparate, state?.syncScroll],
   );
 
   // Palette commands and keys the host routes to the editor that is open.
@@ -279,6 +302,13 @@ export function App() {
           <span className="codicon codicon-sync" />,
           state !== undefined,
           state?.syncScroll ?? true,
+        )}
+        <span className="gm-sep" />
+        {tool(
+          'separate',
+          'Reopen in Separate Editors',
+          <span className="codicon codicon-split-horizontal" />,
+          state !== undefined && !busy,
         )}
         <span className="gm-grow" />
         <span className={`gm-status${done ? ' gm-done' : ''}`} data-testid="merge-status" role="status">

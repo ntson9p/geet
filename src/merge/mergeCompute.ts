@@ -25,6 +25,17 @@ export interface ConflictBlock {
   resolution?: 'ours' | 'theirs' | 'both' | 'auto' | 'manual';
   /** Content for 'auto' (wand) and 'manual' (live editor) resolutions. */
   resolvedLines?: string[];
+  /**
+   * POST-P14dn: what Accept Both writes, when it is not `ours` then `theirs`
+   * as they stand: a block at the foot of a merge handed over from the
+   * connected panes, whose sides end without a line end (`handover.ts`).
+   */
+  bothLines?: string[];
+}
+
+/** What Accept Both writes for a block: yours first, then theirs. */
+export function bothLines(block: Pick<ConflictBlock, 'ours' | 'theirs' | 'bothLines'>): string[] {
+  return block.bothLines ?? [...block.ours, ...block.theirs];
 }
 
 export type MergeSegment =
@@ -36,6 +47,14 @@ export interface BlockRange {
   blockId: number;
   startLine: number;
   endLine: number;
+  /**
+   * POST-P14dn: the line the block's lines start at in the left (yours) and
+   * right (theirs) files. Absent, they are counted from the segments, which
+   * holds for git's own re-merge; a merge handed over from the connected
+   * panes (`handover.ts`) says where they are.
+   */
+  leftStart?: number;
+  rightStart?: number;
 }
 
 export interface MergeComputation {
@@ -43,7 +62,9 @@ export interface MergeComputation {
   /** The conflict blocks in order — same objects as in `segments`. */
   blocks: ConflictBlock[];
   /** Common segments verbatim; unresolved conflicts render their BASE text
-   *  (IntelliJ parity — unresolved regions show the base). */
+   *  (IntelliJ parity — unresolved regions show the base). A merge handed
+   *  over from the connected panes (POST-P14dn, `handover.ts`) is its Result
+   *  as it stood, where a conflict one side of which was taken shows that side. */
   initialText: string;
   /** Line ranges of each block inside `initialText` (pre-edit anchors). */
   initialRanges: BlockRange[];
@@ -179,7 +200,7 @@ export function serializeResult(segments: MergeSegment[]): string {
         parts.push(...b.theirs);
         break;
       case 'both':
-        parts.push(...b.ours, ...b.theirs);
+        parts.push(...bothLines(b));
         break;
       case 'auto':
       case 'manual': {
