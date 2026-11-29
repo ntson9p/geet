@@ -1353,6 +1353,23 @@ URL and does not enumerate a provider's repositories. Registered as D11.
   again: the state before a `reset --hard` comes back whole, not just its edits.
 * **Recovery:** dangling-commit recovery from the reflog for the cases a snapshot cannot cover
   (a bad `reset --hard` of committed work).
+* **Work lost by a command run outside Geet** (a terminal, another tool) gets a warning that
+  says what was lost, in plain words, with only the buttons that can get it back (POST-P14dp):
+  - *Commit 5b751d4 "Fix login" is no longer on any branch, after a reset to HEAD~1.* ·
+    **Create Branch recovered/5b751d4**: commits that no branch, tag, remote branch or stash
+    holds any more, and whose work left the files too;
+  - *Uncommitted changes to 3 files are gone, after switching from main to feature.* ·
+    **Restore from Local History…** (VS Code's *Find Entry to Restore*, which keeps every save;
+    Geet's own Local History when VS Code's is off): changes to tracked files that a reset or
+    a forced checkout threw away, no stash having taken them;
+  - **Don't Show Again** turns it off (`geet.localHistory.warnAfterExternalLoss`).
+
+  Everything that leaves the work in place says nothing: switching branches (a branch ahead
+  of the one switched to keeps its commits), changes carried over a checkout, `git stash`,
+  undoing a commit with `git reset --soft` or `--mixed`. Until POST-P14dp it said *That looked
+  destructive: "checkout: moving from feature to main"* for every one of those, offered both
+  buttons every time, and missed a forced checkout over changes. Geet's own operations take a
+  snapshot first, and say so in the status bar.
 * **Deviation:** a bespoke store rather than VS Code's Timeline — `TimelineProvider` is a
   proposed API and cannot ship in a published extension (D12).
 

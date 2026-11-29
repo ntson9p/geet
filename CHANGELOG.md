@@ -30,6 +30,15 @@ pre-release convention (odd minor = pre-release).
 
 - **The Branches popup's Recent section** lists the branches you were on last, the last used
   first. It ranked them by a score, dated by the commits rather than by when you switched.
+- **No more "That looked destructive" after an ordinary git command run outside Geet.**
+  Switching away from a branch ahead of the one you switch to, `git stash`, and undoing a
+  commit with `git reset --soft` raised it while nothing was lost. Now a reset or checkout run
+  in a terminal or another tool warns only when it lost work: commits no branch, tag or remote
+  branch holds any more (with **Create Branch**), or uncommitted changes no stash took (with
+  **Restore from Local History…**, VS Code's own, which keeps every save). It says what was
+  lost in plain words, and it now also catches a forced checkout over changes.
+- **New setting `geet.localHistory.warnAfterExternalLoss`** (on): the warning's **Don't Show
+  Again** turns it off.
 
 ## [0.2.1] — 2026-11-29
 

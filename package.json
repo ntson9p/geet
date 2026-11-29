@@ -738,6 +738,11 @@
             "type": "boolean",
             "default": true,
             "description": "%geet.config.localHistory.taskLabels.description%"
+          },
+          "geet.localHistory.warnAfterExternalLoss": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.localHistory.warnAfterExternalLoss.description%"
           }
         }
       },

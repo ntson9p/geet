@@ -159,7 +159,7 @@ integrations (D11) — plus IntelliJ-platform features with no VS Code analogue.
 | `Show History` opens the view on demand, not a standing pane | ✅ | POST-P14m; `geet.history.show` reveals the hidden view, as IntelliJ's Show History opens its window (**D26**) |
 | Snapshot before every destructive operation | ✅ | P9-T2; table-driven coverage test over `SNAPSHOT_LABELS` |
 | Byte-exact restore, paranoia snapshot, undo restore | ✅ | P9-T3 |
-| Dangling-commit recovery from the reflog | ✅ | P9-T4 |
+| Dangling-commit recovery from the reflog | ✅ | P9-T4; POST-P14dp: warns only when work was lost (commits no ref holds, changes no stash took), in plain words, `geet.localHistory.warnAfterExternalLoss` |
 | Save-centric timeline (every save, refactoring, test run) | 🟡 | operation-centric by default; save snapshots opt-in (**D12**) |
 
 ## §9 Dialogs, popups, action hub
