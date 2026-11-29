@@ -33,9 +33,11 @@ describe('sameSettingValue', () => {
 });
 
 describe('no settings write targets the workspace on its own', () => {
-  // Every `.update(…, ConfigurationTarget.Workspace)` in src must be the one
-  // documented exception: the one-shot cleanup that *removes* a value.
-  it('leaves only the documented cleanup', () => {
+  // Every `.update(…, ConfigurationTarget.Workspace)` in src must be one of the
+  // documented exceptions: a one-shot cleanup that *removes* a value (`undefined`).
+  // POST-P14dj: the old `geet.push.showDialog` is removed wherever it is kept, so
+  // it cannot speak for `geet.push.dialog` (`pushDialogMode.ts`).
+  it('leaves only the documented cleanups', () => {
     const root = path.resolve(__dirname, '../../../src');
     const hits: string[] = [];
     const walk = (dir: string): void => {
@@ -50,6 +52,9 @@ describe('no settings write targets the workspace on its own', () => {
       }
     };
     walk(root);
-    expect(hits).toEqual([expect.stringMatching(/^core[\\/]core\.ts: \.update\('enabled', undefined, /u)]);
+    expect(hits).toEqual([
+      expect.stringMatching(/^core[\\/]core\.ts: \.update\('enabled', undefined, /u),
+      expect.stringMatching(/^scm[\\/]dialogs[\\/]pushDialogMode\.ts: \.update\(LEGACY, undefined, /u),
+    ]);
   });
 });

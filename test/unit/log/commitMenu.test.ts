@@ -41,6 +41,7 @@ const enablementOf = (command: string): string | undefined =>
 /**
  * Evaluates the few `when`/`enablement` forms this menu uses against a
  * selection's context keys — enough to read the menu as a user sees it.
+ * POST-P14dj: a setting compared with a value (`config.geet.push.dialog == 'always'`).
  */
 function holds(expr: string | undefined, keys: Record<string, unknown>): boolean {
   if (expr === undefined) return true;
@@ -49,13 +50,19 @@ function holds(expr: string | undefined, keys: Record<string, unknown>): boolean
     if (term.startsWith("webviewId") || term.startsWith('webviewSection')) return true;
     const eq = /^([\w.]+) == (\d+)$/u.exec(term);
     if (eq) return keys[eq[1]!] === Number(eq[2]);
+    const text = /^([\w.]+) (==|!=) '([^']*)'$/u.exec(term);
+    if (text) return (keys[text[1]!] === text[3]) === (text[2] === '==');
     if (term.startsWith('!')) return keys[term.slice(1)] !== true;
     return keys[term] === true;
   });
 }
 
+/** The settings the menu reads, at their defaults. */
+const DEFAULT_SETTINGS = { 'config.geet.push.dialog': 'exceptOneRepository' };
+
 /** The menu for a selection: each visible row's title, `(off)` when greyed. */
-function menuFor(keys: Record<string, unknown>): string[] {
+function menuFor(selection: Record<string, unknown>): string[] {
+  const keys = { ...DEFAULT_SETTINGS, ...selection };
   const rows: string[] = [];
   let lastGroup: string | undefined;
   for (const entry of menu) {
@@ -82,7 +89,8 @@ describe('the log commit menu (IntelliJ’s Vcs.Log.ContextMenu)', () => {
       '—',
       'Drop Commits',
       'Squash Commits…',
-      'Push All up to Here… (off)',
+      // POST-P14dj: by default a push of one repository goes without the dialog, so no "…".
+      'Push All up to Here (off)',
       '—',
       'New Branch… (off)',
       'New Tag… (off)',
@@ -133,7 +141,7 @@ describe('the log commit menu (IntelliJ’s Vcs.Log.ContextMenu)', () => {
       'Squash Into…',
       'Drop Commit',
       'Interactively Rebase from Here…',
-      'Push All up to Here…',
+      'Push All up to Here',
       '—',
       'Branches…',
       'New Branch…',
@@ -144,6 +152,14 @@ describe('the log commit menu (IntelliJ’s Vcs.Log.ContextMenu)', () => {
       '—',
       'Open on Remote',
     ]);
+  });
+
+  it('says Push All up to Here… when the Push dialog always opens (geet.push.dialog), and shows it once', () => {
+    const always = menuFor({ 'geet.commitCount': 1, 'config.geet.push.dialog': 'always' });
+    expect(always).toContain('Push All up to Here…');
+    expect(always).not.toContain('Push All up to Here');
+    const never = menuFor({ 'geet.commitCount': 1, 'config.geet.push.dialog': 'never' });
+    expect(never.filter((r) => r.startsWith('Push All up to Here'))).toEqual(['Push All up to Here']);
   });
 
   it('greys nothing for one commit: no command is disabled without a selection', () => {
