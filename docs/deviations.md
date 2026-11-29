@@ -28,7 +28,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D11](#d11--no-provider-integrations) | No GitHub/GitLab integration, no accounts, no remote actions | No (project constraint) |
 | [D12](#d12--local-history-is-bespoke) | Local History is a bespoke store, not the Timeline API | Yes, if the API stabilizes |
 | [D13](#d13--inclusion-is-line-granular) | Per-change inclusion is line-range granular | Yes (small) |
-| [D14](#d14--tri-editor-merge-layout) | Merge uses three real editors, not IntelliJ's pane chrome | Deliberate (a win) |
+| [D14](#d14--tri-editor-merge-layout) | The three-editor merge cannot draw IntelliJ's connections between its panes: nothing of an extension's reaches the gap between two editors. `geet.merge.editor` chooses it or the connected panes (D52) | Platform |
 | [D15](#d15--push-tags-current-branch-means---follow-tags) | `Push tags: Current Branch` maps to `--follow-tags` | No (no git equivalent) |
 | [D16](#d16--worktree-lockprunable-flags-are-derived-on-git--236) | Worktree lock/prunable derived from disk on git &lt; 2.36 | Yes (drop when git 2.36 is the floor) |
 | [D17](#d17--apply-non-conflicting-changes-acts-on-conflict-blocks-not-the-whole-diff) | `Apply non-conflicting changes` acts on conflict blocks; git pre-applies the rest | Only by dropping git's own re-merge |
@@ -66,6 +66,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D49](#d49--every-push-can-go-without-the-push-dialog) | A push of one repository goes straight away by default, without the Push dialog; the project's Push and a push of several open it. `geet.push.dialog`: *Always*, or *Never* (`Don't show this dialog again`). The dialog still opens, saying why, when a push needs it, a rewrite of pushed commits among them | Deliberate (owner's request) |
 | [D50](#d50--the-push-dialog-lists-only-what-has-something-to-push) | The Push dialog lists only the repositories with something to push, and those named; *Show all repositories* lists the rest. The project's Push checks every repository with something to push | Deliberate (owner's request) |
 | [D51](#d51--nothing-starts-ticked-in-the-commit-window) | Nothing starts ticked in the Commit window, tracked changes neither; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and all changes | Deliberate (owner's request) |
+| [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page, so language extensions (IntelliSense), semantic colouring and the user's keybindings do not reach them | Platform; `geet.merge.editor: threeEditors` |
 
 ---
 
@@ -289,12 +290,33 @@ because line-range granularity covers essentially every real commit-shaping case
 
 ## D14 · Tri-editor merge layout
 
-Geet's merge uses three **real** VS Code editors (left read-only, center writable, right
-read-only) rather than reproducing IntelliJ's exact pane chrome. The center pane therefore keeps
-full language support — autocomplete, diagnostics, formatting — while resolving conflicts, which
-a webview merge view would lose. Recorded as a deviation for honesty, but it is a **win**, and
-P13-T8 closes the toolbar gaps (Left/All/Right apply-non-conflicting, live conflict counter,
-per-side Show Details).
+Geet has two merge editors, chosen by `geet.merge.editor`.
+
+**Three editors** (`threeEditors`, the only one until POST-P14dm): three **real** VS Code
+editors side by side (left read-only, center writable, right read-only). The center pane
+keeps what language extensions give an editor: autocomplete, diagnostics, formatting. What
+it cannot have is IntelliJ's picture of a merge, each change joined across the gaps to its
+place in the result, and that is a limit of the platform, measured in VS Code 1.146:
+
+- **Nothing can be drawn between two editors.** Between the text of one editor and the
+  text of the next lie 68px that are VS Code's own (the next editor's line numbers and
+  margin, the sash). Decorations stop at an editor's edge.
+- **A column of its own for the drawing cannot be narrow.** The connections could be drawn
+  by a webview in an editor group between each pair of editors, but an editor group is
+  never narrower than **220px** (dragged as far as it goes), and has its own tab row.
+- **An extension learns of scrolling by whole lines, and afterwards.** The API has
+  `TextEditor.visibleRanges` and its change event: line ranges, no pixel offset, after the
+  frame that scrolled. A connection that follows the text needs both editors' offsets to
+  the pixel in the same frame.
+
+**Connected panes** (`connected`, the default since POST-P14dm): one webview with three
+panes of its own and the connections between them, which is how the picture can be had at
+all. What it gives up is recorded in D52.
+
+P13-T8 closed the three-editor toolbar's gaps (Left/All/Right apply-non-conflicting, live
+conflict counter, per-side Show Details).
+**Revisitable:** only if VS Code lets an extension draw across editor groups, or gives a
+webview the editor's language features.
 
 ## D15 · `Push tags: Current Branch` means `--follow-tags`
 
@@ -331,8 +353,10 @@ whitespace-only divergence) — while `Left` and `Right` take only a block a sin
 otherwise report `No non-conflicting changes to apply` with the live counter rather than quietly
 taking a side. The toolbar shape matches the reference and the semantics stay honest; the
 "take my side everywhere" verbs are the separate `Accept Yours` / `Accept Theirs` actions.
-**Revisitable:** only by abandoning git's own re-merge and computing the full three-way diff
-ourselves, which would lose byte-exact parity with what git would have written.
+**Since POST-P14dm this is the three-editor merge alone.** The connected merge editor does
+compute the full three-way difference itself (D52), so there every change one side made is a
+change to apply, and Left, All and Right are IntelliJ's.
+**Revisitable:** for the three editors, only by abandoning git's own re-merge there too.
 
 ## D18 · Change bars sit at the content edge
 
@@ -1524,3 +1548,60 @@ the rule before and none as the other choices (POST-P14dk), then nothing ticked 
 
 **Revisitable:** yes. `AutoTickMode`, `DEFAULT_AUTO_TICK` and `ChangelistService.reconcile`/`retick`/
 `untickTrackedForNone` in `src/commit/changelists/changelistService.ts`.
+
+## D52 · The connected merge editor's panes are editors in a page
+
+**IntelliJ:** the merge window's three panes are its own editors, with everything the IDE
+gives an editor, and the changes are drawn between them.
+**VS Code:** an extension can put real editors side by side, but cannot draw between them
+(D14).
+**Geet:** the connected merge editor (`geet.merge.editor: connected`, the default) is one
+webview. Its panes are Monaco editors, the component VS Code's own editor is built on,
+running in the page; the page draws the connections, the line numbers and each change's
+buttons between them.
+
+**What that keeps:** the editor's own behaviour (caret, selection, several cursors, word
+operations, find and replace, undo and redo, bracket matching, comment toggling,
+indentation rules), the window's theme, editor font and `editor.*` settings, and the code's
+colours: the page runs the same TextMate grammars with the same engine as VS Code, on the
+grammar and theme files of the installed extensions, so a pane and an editor on the same
+text agree character for character (measured: 605 of 605).
+
+**What it gives up, against a real editor:**
+
+- **Language extensions do not reach it.** No IntelliSense, no diagnostics, no hovers, no
+  go-to-definition, no formatting in the Result. They attach to VS Code's documents, and a
+  pane is not one. (In the three-editor merge they attach to the Result only when its
+  document is one the extension accepts: many, TypeScript's among them, take only files on
+  disk, which is `geet.merge.resultMode: markers`.)
+- **Semantic colouring**, which a language server adds over the grammar's, is not there.
+- **The user's keybindings and editor extensions** (a Vim mode, say) do not apply: the
+  panes have Monaco's default keys.
+- **A closed tab cannot ask first.** A webview tab closes when told to; Geet then says what
+  happened, with **Reopen** (the three editors behave the same way).
+
+**What IntelliJ's window has that this one does not yet:** panes resized by dragging;
+`Collapse unchanged fragments`; the ignore-whitespace and highlighting policies; a menu on a
+selection of changes; conflicts in imports resolved by the language. The left pane has no
+scrollbar of its own (IntelliJ puts it at the pane's far edge).
+
+**Also different from the three-editor merge, on purpose:**
+
+- The Result starts as the common ancestor and every difference is a chunk, as in IntelliJ.
+  The three editors start from git's own merge and show only conflicts (D17).
+- Apply with chunks left **asks**; the three editors refuse. Lines typed over a conflict
+  settle it without marking it, so refusing would get in the way.
+- A side that only changed its line ends shows no change. The result is written with one
+  line end throughout, the user's side's.
+- Chunks come from Geet's own comparison of the three texts, not from `git merge-file`. On
+  800 random merges full of repeated lines the two gave the same result in 779. In the
+  other 21, lines that repeat (`}`) were paired differently: Geet saw a conflict git did
+  not in 2 and the reverse in 3. Either reading is a correct merge: no change of either
+  side is lost outside a conflict.
+
+**Why:** the owner asked for IntelliJ's connections between the panes (2026-11-28), and a
+single page is the only place they can be drawn (D14).
+**Revisitable:** language features could be carried into the page: `vscode.execute…Provider`
+commands answer for a document the host keeps in step with the Result. Not built, and
+not tried. The size it adds to the package (about 1.2 MB, to 1.74 MB of the 2.5 MB budget) could
+be trimmed by sharing one icon font and dropping the editor's background worker.

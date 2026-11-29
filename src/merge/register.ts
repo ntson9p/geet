@@ -8,6 +8,7 @@ import { filesCount } from '../ui/counts';
 import type { Core, RepoHandle } from '../core/core';
 import { MERGE_SCHEME, MergeFsProvider } from '../core/vdocs/mergeFs';
 import { confirmModal } from '../ui/confirm';
+import { ConnectedMergeEditors } from './connectedEditor';
 import { isSpecialConflict, type ConflictSession } from './conflictSession';
 import { ConflictsViewProvider, type ConflictNode } from './conflictsView';
 import { MergeLifecycle } from './lifecycle';
@@ -24,10 +25,12 @@ export function registerPhase06MergeEngine(context: vscode.ExtensionContext, cor
     vscode.workspace.registerFileSystemProvider(MERGE_SCHEME, mergeFs, { isCaseSensitive: true }),
     mergeFs,
   );
-  const triEditors = new TriEditorManager(mergeFs);
-  context.subscriptions.push(triEditors);
-  registerResolutionActions(context, triEditors);
   const trace = (l: string): void => core.output.appendLine(`[merge] ${l}`);
+  const triEditors = new TriEditorManager(mergeFs);
+  // POST-P14dm: the connected merge editor, one tab with the panes joined.
+  const connected = new ConnectedMergeEditors({ extensionUri: context.extensionUri, mergeFs, trace });
+  context.subscriptions.push(triEditors, connected);
+  registerResolutionActions(context, triEditors, connected);
   const view = vscode.window.createTreeView('geet.conflicts', {
     treeDataProvider: viewProvider,
   });
@@ -148,19 +151,36 @@ export function registerPhase06MergeEngine(context: vscode.ExtensionContext, cor
     // underscore-prefixed VS Code command was the single least stable API this
     // extension touched, and the tri-editor it fell back to has been the
     // default throughout.
-    await triEditors.openEditor(node.session.repo, node.path, node.session, input.merge);
+    // POST-P14dm: `geet.merge.editor` says which editor. A file already open
+    // in one stays there: two editors on one file would each write over the other.
+    const wanted = vscode.workspace.getConfiguration('geet.merge').get<string>('editor', 'connected');
+    const inThree = triEditors.get(node.session.repo.root, node.path) !== undefined;
+    const inConnected = connected.get(node.session.repo.root, node.path) !== undefined;
+    if (inConnected || (wanted !== 'threeEditors' && !inThree)) {
+      await connected.openEditor(node.session.repo, node.path, node.session, input.merge);
+    } else {
+      await triEditors.openEditor(node.session.repo, node.path, node.session, input.merge);
+    }
   });
   register('geet.merge.apply', async () => {
-    await triEditors.active()?.apply();
+    const page = connected.active();
+    if (page) page.command('apply');
+    else await triEditors.active()?.apply();
   });
   register('geet.merge.nextConflict', () => {
-    triEditors.active()?.jumpToConflict(1);
+    const page = connected.active();
+    if (page) page.command('next');
+    else triEditors.active()?.jumpToConflict(1);
   });
   register('geet.merge.prevConflict', () => {
-    triEditors.active()?.jumpToConflict(-1);
+    const page = connected.active();
+    if (page) page.command('previous');
+    else triEditors.active()?.jumpToConflict(-1);
   });
   register('geet.merge.toggleSyncScroll', () => {
-    triEditors.active()?.toggleSyncScroll();
+    const page = connected.active();
+    if (page) page.command('toggleSyncScroll');
+    else triEditors.active()?.toggleSyncScroll();
   });
   register('geet.merge.acceptYoursFile', async (arg) => {
     const node = arg as ConflictNode | undefined;
@@ -257,6 +277,7 @@ export function registerPhase06MergeEngine(context: vscode.ExtensionContext, cor
     getSession: (repoRoot: string) => lifecycle.get(repoRoot),
     viewProvider,
     triEditors,
+    connected,
     lifecycle,
   });
 }

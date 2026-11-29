@@ -445,5 +445,19 @@
   "geet.command.commit.unstageAll.title": "Unstage All Changes",
   "geet.command.commit.expandAll.title": "Expand All",
   "geet.command.commit.collapseAll.title": "Collapse All",
-  "geet.view.repositoryList.name": "Repositories"
+  "geet.view.repositoryList.name": "Repositories",
+  "geet.config.merge.editor.description": "The editor that opens for a conflicted file (Merge… in the Conflicts list).",
+  "geet.config.merge.editor.connected.label": "Connected panes",
+  "geet.config.merge.editor.connected": "One tab with three panes, Yours · Result · Theirs, and every change joined to its place in the result across the gaps, as in IntelliJ's merge window. Each change has its own arrow and cross.",
+  "geet.config.merge.editor.threeEditors.label": "Three editors",
+  "geet.config.merge.editor.threeEditors": "Three of VS Code's own editors side by side, with nothing drawn between them. The Result is a real editor, so extensions' language features work in it. Only conflicts are shown: changes one side made alone are applied before it opens.",
+  "geet.config.merge.autoApplyNonConflicting.description": "Connected panes: apply the changes only one side made as soon as the merge editor opens, so only the conflicts are left to resolve. Off, every change waits for its arrow, or for Apply non-conflicting changes: All.",
+  "geet.merge.modifiedBackground.description": "Merge editor: lines a side modified, and their connection to the result.",
+  "geet.merge.insertedBackground.description": "Merge editor: lines a side inserted, and their connection to the result.",
+  "geet.merge.deletedBackground.description": "Merge editor: lines a side deleted, and their connection to the result.",
+  "geet.merge.conflictBackground.description": "Merge editor: lines both sides changed differently, and their connections to the result.",
+  "geet.merge.modifiedBorder.description": "Merge editor: the dotted edges of a modified block once it is dealt with, and its mark in the scrollbar.",
+  "geet.merge.insertedBorder.description": "Merge editor: the dotted edges of an inserted block once it is dealt with, and its mark in the scrollbar.",
+  "geet.merge.deletedBorder.description": "Merge editor: the dotted edges of a deleted block once it is dealt with, and its mark in the scrollbar.",
+  "geet.merge.conflictBorder.description": "Merge editor: the dotted edges of a conflict once it is dealt with, and its mark in the scrollbar."
 }

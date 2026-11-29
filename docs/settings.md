@@ -210,6 +210,21 @@ After a history rewrite that replaced commits already pushed (a Rebase, a Reword
 
 ## Geet Merge
 
+### `geet.merge.editor`
+
+The editor that opens for a conflicted file (Merge… in the Conflicts list).
+
+- Type: `string` · Default: `"connected"`
+- Values:
+  - `connected` — One tab with three panes, Yours · Result · Theirs, and every change joined to its place in the result across the gaps, as in IntelliJ's merge window. Each change has its own arrow and cross.
+  - `threeEditors` — Three of VS Code's own editors side by side, with nothing drawn between them. The Result is a real editor, so extensions' language features work in it. Only conflicts are shown: changes one side made alone are applied before it opens.
+
+### `geet.merge.autoApplyNonConflicting`
+
+Connected panes: apply the changes only one side made as soon as the merge editor opens, so only the conflicts are left to resolve. Off, every change waits for its arrow, or for Apply non-conflicting changes: All.
+
+- Type: `boolean` · Default: `false`
+
 ### `geet.merge.resultMode`
 
 Where the center Result pane lives during a 3-pane merge.

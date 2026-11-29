@@ -16,11 +16,11 @@ any of them in Keyboard Shortcuts):
 | `Ctrl+Enter` (`Cmd+Enter`) | `geet.commit.fromMessageBox` | commit tool window's message box (`geet.commitMessageFocus`) — commits as the Commit button does, as VS Code's Source Control box takes the key (POST-P14bs). Not in the change tree: the owner's choice, where IntelliJ takes it anywhere in its Commit window (D42). The window commits, not the host: the box sends its message on a 250 ms debounce, and the button's path sends it first |
 | `Shift+Alt+R` (`⌥⌘R` on macOS, `Ctrl+Alt+R` on Linux) | `geet.revealFileInOS.windows` / `.mac` / `.linux` | commit tool window's change tree (`geet.commitTreeFocus`) — the keyboard's file or folder row in the system's file manager (VS Code's own key for Reveal in File Explorer; POST-P14bq). On Windows the tree answers `Shift+Alt+R` itself: passed on to VS Code from a webview, Alt+R also opens the Run menu |
 | `Ctrl+Alt+Enter` | `geet.stage.selectedRanges` | diff editor — stages the selected lines/hunk |
-| `F7` / `Shift+F7` | `geet.merge.nextConflict` / `prevConflict` | merge tri-editor |
+| `F7` / `Shift+F7` | `geet.merge.nextConflict` / `prevConflict` | merge tri-editor. In the connected merge editor the panes take the same keys themselves: next / previous change |
 | `Alt+F5` / `Shift+Alt+F5` | VS Code's own Next / Previous Change | any diff. On a diff from a list of files they carry on into the next or previous file (see below) |
 | `Shift+Alt+→` / `Shift+Alt+←` (`Cmd+Shift+Alt+→` / `←`) | `geet.diff.nextFile` / `prevFile` | a diff from a list of files |
 | `Alt+Enter` | `geet.merge.acceptFocusedSide` | merge tri-editor — chevron accept |
-| `Ctrl+Alt+Enter` | `geet.merge.apply` | merge tri-editor (outside diff editors) |
+| `Ctrl+Alt+Enter` | `geet.merge.apply` | merge tri-editor (outside diff editors). In the connected merge editor a pane takes the key itself: Apply |
 | `Ctrl+Alt+G F` (`Cmd+Alt+G F`) | `geet.log.focusFilter` | anywhere — reveals the log and focuses its search box |
 | `Ctrl+Alt+G B` (`Cmd+Alt+G B`) | `geet.blame.toggle` | text editor — toggle blame annotations |
 | `Ctrl+Alt+G H` (`Cmd+Alt+G H`) | `geet.change.showActions` | text editor — actions for the change under the cursor (P14-T3) |
@@ -178,6 +178,21 @@ The panels fold, resize and move as VS Code's views do, with VS Code's own keys.
 **Merge tri-editor** — see the default bindings above (`F7`, `Alt+Enter`,
 `Ctrl+Alt+Enter`); all three panes are ordinary editors, so VS Code's own
 editor navigation applies.
+
+**Connected merge editor** (POST-P14dm) — a webview, so its keys are its own:
+
+| Key | Action |
+| --- | --- |
+| `F7` / `Shift+F7` | next / previous change still to deal with, wrapping |
+| `Ctrl+Alt+Enter` | Apply |
+| `Ctrl`+click on a conflict's `»` `«` or `✕` | resolve the whole conflict with that one action |
+| `Ctrl+Z` / `Ctrl+Y` | undo / redo: typed text, applies and ignores alike |
+| `Ctrl+F` | find in the pane with the caret |
+
+The panes are Monaco editors with its default keys: the user's own keybindings and
+editor extensions do not apply there (D52). The palette's merge commands (`Apply Merge
+Result`, `Next Conflict`, `Apply Non-Conflicting Changes: …`, the magic wand) act on the
+connected editor while its tab is the active one.
 
 ## Accessibility provisions
 

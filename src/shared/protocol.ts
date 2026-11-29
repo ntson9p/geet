@@ -2179,3 +2179,110 @@ export interface BranchesActionDto {
   /** Group boundary before this entry — the menu draws a rule. */
   readonly separator?: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// The connected merge editor (POST-P14dm)
+// ---------------------------------------------------------------------------
+
+/**
+ * One tab, three panes with their changes joined across the gaps: IntelliJ's
+ * merge window. The page computes the chunks and keeps the result; the host
+ * hands it the three texts and takes the result back on Apply.
+ */
+export const MERGE_EDITOR_METHODS = {
+  /** webview → host request → `MergeEditorInitDto`. */
+  init: 'mergeEditor/init',
+  /** webview → host event: `MergeEditorStateDto`, whenever the counters move. */
+  state: 'mergeEditor/state',
+  /** webview → host request: `MergeEditorApplyDto` → `{ applied }`. */
+  apply: 'mergeEditor/apply',
+  /** webview → host request: `{ modified }` → `{ closed }`. */
+  cancel: 'mergeEditor/cancel',
+  /** webview → host request: `{ side, modified }` → `{ accepted }`. The whole file from one side. */
+  acceptSide: 'mergeEditor/acceptSide',
+  /** webview → host request: `{ side }` → the revision behind a pane, as text. */
+  details: 'mergeEditor/details',
+  /** host → webview event: `{ command }`, a palette command or key for the open editor. */
+  evtCommand: 'mergeEditor/command',
+  /** webview → host request: `{ scopeName }` → `MergeEditorGrammarDto | null`. */
+  grammar: 'mergeEditor/grammar',
+  /** webview → host request → `MergeEditorTokenThemeDto | null`; also host → webview when the theme changes. */
+  tokenTheme: 'mergeEditor/tokenTheme',
+} as const;
+
+export type MergeEditorCommand =
+  | 'next'
+  | 'previous'
+  | 'applyLeft'
+  | 'applyAll'
+  | 'applyRight'
+  | 'resolveSimple'
+  | 'toggleSyncScroll'
+  | 'apply';
+
+export interface MergeEditorInitDto {
+  /** Repository-relative path, forward slashes. */
+  path: string;
+  /** VS Code's language id for the file. */
+  languageId: string;
+  left: { text: string; title: string };
+  base: { text: string };
+  right: { text: string; title: string };
+  /** The line end the result is written with: the user's side's. */
+  eol: '\n' | '\r\n';
+  /** `geet.merge.autoApplyNonConflicting`. */
+  autoApply: boolean;
+  /** `geet.merge.autoResolveWhitespace`, for the magic wand. */
+  wandWhitespace: boolean;
+  /** The window's `editor.*` settings the panes follow. */
+  editorOptions: Record<string, unknown>;
+  /** How to colour the file as VS Code does, when its grammar was found. */
+  language?: MergeEditorLanguageDto;
+}
+
+export interface MergeEditorStateDto {
+  changes: number;
+  conflicts: number;
+  modified: boolean;
+}
+
+export interface MergeEditorApplyDto {
+  text: string;
+  /** Chunks left unresolved: the host asks before applying over them. */
+  changes: number;
+  conflicts: number;
+}
+
+/** A TextMate grammar an installed extension contributes for the file's language. */
+export interface MergeEditorLanguageDto {
+  scopeName: string;
+  /** Scope → language id, for the code a grammar embeds (CSS in HTML). */
+  embeddedLanguages: Record<string, string>;
+  /** Scope → `string` | `comment` | `other`, where the grammar says so. */
+  tokenTypes: Record<string, string>;
+  balancedBracketScopes: string[];
+  unbalancedBracketScopes: string[];
+  /** Grammars that inject themselves into a scope: target scope → injecting scopes. */
+  injections: Record<string, string[]>;
+  /** The language's configuration file (brackets, comments), as its JSON text; absent when it has none. */
+  configuration?: string;
+}
+
+export interface MergeEditorGrammarDto {
+  /** The grammar file's text: JSON or a property list. */
+  content: string;
+  /** Its file name, which says which of the two it is. */
+  path: string;
+}
+
+/** The colours of the code in the window's theme. */
+export interface MergeEditorTokenThemeDto {
+  name: string;
+  /** `tokenColors` of the theme and of everything it includes, in order, then the user's own. */
+  rules: Array<{
+    scope?: string | string[];
+    settings: { foreground?: string; background?: string; fontStyle?: string };
+  }>;
+  /** A theme written as a property list (`.tmTheme`): its text, which the page parses. */
+  plist?: string;
+}

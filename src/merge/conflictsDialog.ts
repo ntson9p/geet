@@ -112,6 +112,11 @@ export async function showConflictsDialog(
   });
   if (!result) return undefined;
   const message = await applyConflictsResult(session, result);
-  showInfo(message);
+  // POST-P14dm: the connected merge editor is its own answer to Merge…, and
+  // its Apply button is where a toast comes up: saying "opened" would cover it.
+  const opensConnected =
+    result.action === 'merge' &&
+    vscode.workspace.getConfiguration('geet.merge').get<string>('editor', 'connected') !== 'threeEditors';
+  if (!opensConnected) showInfo(message);
   return message;
 }

@@ -14,6 +14,7 @@ import {
   mergeStatusText,
   type ApplySide,
 } from './applyNonConflicting';
+import type { ConnectedMergeEditors } from './connectedEditor';
 import { resolveBlock, type WandOptions } from './resolver/autoResolver';
 import type { TriEditorManager, TriMergeEditor } from './triEditor';
 import { showInfo } from '../ui/notices';
@@ -105,6 +106,8 @@ export class MergeCodeLensProvider implements vscode.CodeLensProvider {
 export function registerResolutionActions(
   context: vscode.ExtensionContext,
   manager: TriEditorManager,
+  /** POST-P14dm: the connected merge editors. The one in the active tab answers first. */
+  connected?: ConnectedMergeEditors,
 ): void {
   const provider = new MergeCodeLensProvider(manager);
   context.subscriptions.push(
@@ -164,6 +167,11 @@ export function registerResolutionActions(
 
   /** File-level accept-all (editor title on the result doc; confirm modal). */
   const acceptAllBlocks = async (side: 'ours' | 'theirs'): Promise<void> => {
+    const page = connected?.active();
+    if (page) {
+      await page.acceptSide(side === 'ours' ? 'left' : 'right');
+      return;
+    }
     const editor = manager.active();
     if (!editor) return;
     const ok = await confirmModal(
@@ -183,11 +191,18 @@ export function registerResolutionActions(
 
   /** Abort file: discard the partial result, keep the file unmerged. */
   register('geet.merge.abortFile', async () => {
-    await manager.active()?.close();
+    const page = connected?.active();
+    if (page) page.close();
+    else await manager.active()?.close();
   });
 
   /** Magic Wand over the current file's unresolved blocks (toolbar $(wand)). */
   register('geet.merge.magicWand', async () => {
+    const page = connected?.active();
+    if (page) {
+      page.command('resolveSimple');
+      return;
+    }
     const editor = manager.active();
     if (!editor) return;
     const opts = wandOptions();
@@ -242,14 +257,20 @@ export function registerResolutionActions(
   };
 
   register('geet.merge.applyNonConflicting.left', async () => {
+    const page = connected?.active();
+    if (page) return page.command('applyLeft');
     const editor = manager.active();
     if (editor) await applySide(editor, 'left');
   });
   register('geet.merge.applyNonConflicting.all', async () => {
+    const page = connected?.active();
+    if (page) return page.command('applyAll');
     const editor = manager.active();
     if (editor) await applySide(editor, 'all');
   });
   register('geet.merge.applyNonConflicting.right', async () => {
+    const page = connected?.active();
+    if (page) return page.command('applyRight');
     const editor = manager.active();
     if (editor) await applySide(editor, 'right');
   });

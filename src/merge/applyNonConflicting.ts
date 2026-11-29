@@ -126,3 +126,15 @@ export function mergeStatusText(counts: MergeCounts): string {
   if (counts.conflicts === 0) return `${plural(counts.changes, 'change')}, no conflicts.`;
   return `${plural(counts.changes, 'change')}, ${plural(counts.conflicts, 'conflict')}.`;
 }
+
+/**
+ * POST-P14dm: what is left when Apply is pressed early, in words:
+ * `2 changes and 1 conflict`. The connected merge editor asks with it.
+ */
+export function unprocessedText(changes: number, conflicts: number): string {
+  const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const parts: string[] = [];
+  if (changes > 0) parts.push(plural(changes, 'change'));
+  if (conflicts > 0) parts.push(plural(conflicts, 'conflict'));
+  return parts.join(' and ');
+}

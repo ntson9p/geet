@@ -70,6 +70,8 @@ export const SETTINGS = {
   'geet.whatsNew.enabled': false,
   'geet.commit.groupBy': 'changelist',
   'geet.log.showTagNames': true,
+  // POST-P14dm: the README's merge image is the three editors', until the default is settled.
+  'geet.merge.editor': 'threeEditors',
 };
 
 /**

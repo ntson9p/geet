@@ -18,6 +18,14 @@ export interface WebviewHtmlOptions {
   title: string;
   /** Serialized onto window.__geetInitialState before the bundle loads. */
   initialState?: unknown;
+  /**
+   * POST-P14dm: what the connected merge editor's page needs beyond the other
+   * pages, and only it gets. `worker`: the code editor's background worker,
+   * started from a blob the page itself builds (never from a URL).
+   * `wasm`: the regular-expression engine of VS Code's grammars, a
+   * WebAssembly file fetched from the extension's own folder.
+   */
+  allow?: { worker?: boolean; wasm?: boolean };
 }
 
 export function webviewResourceRoots(extensionUri: vscode.Uri): vscode.Uri[] {
@@ -53,10 +61,12 @@ export function buildWebviewHtml(options: WebviewHtmlOptions): string {
     // The entry script carries the nonce; its module-graph imports (shared
     // vite chunks) load from the extension's webview origin — still no
     // remote code, the origin only serves localResourceRoots.
-    `script-src 'nonce-${nonce}' ${webview.cspSource}`,
+    `script-src 'nonce-${nonce}' ${webview.cspSource}${options.allow?.wasm === true ? " 'wasm-unsafe-eval'" : ''}`,
     // React needs inline style attributes (virtual list transforms).
     `style-src ${webview.cspSource} 'unsafe-inline'`,
     `font-src ${webview.cspSource}`,
+    ...(options.allow?.worker === true ? ['worker-src blob:'] : []),
+    ...(options.allow?.wasm === true ? [`connect-src ${webview.cspSource}`] : []),
   ].join('; ');
   const state =
     options.initialState === undefined

@@ -1,0 +1,420 @@
+/* POST-P14dm · the connected merge editor.
+   A change is tinted by what it is, as in IntelliJ: modified blue, inserted
+   green, deleted grey, a conflict red. The four colours are Geet's own theme
+   colours (`geet.merge.*`), so a theme or a user can set them; the values
+   beside them are IntelliJ's own, for a page VS Code has not themed. A
+   colour id keeps its second dot in the variable's name: hence the `\.`. */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  padding: 0;
+}
+
+.gm-root {
+  --gm-modified: var(--vscode-geet-merge\.modifiedBackground, #385570);
+  --gm-inserted: var(--vscode-geet-merge\.insertedBackground, #294436);
+  --gm-deleted: var(--vscode-geet-merge\.deletedBackground, #484a4a);
+  --gm-conflict: var(--vscode-geet-merge\.conflictBackground, #45302b);
+  /* The brighter tone: a resolved change's dotted edges, the marks in the scrollbar. */
+  --gm-modified-mark: var(--vscode-geet-merge\.modifiedBorder, #43698d);
+  --gm-inserted-mark: var(--vscode-geet-merge\.insertedBorder, #447152);
+  --gm-deleted-mark: var(--vscode-geet-merge\.deletedBorder, #656e76);
+  --gm-conflict-mark: var(--vscode-geet-merge\.conflictBorder, #8f5247);
+  --gm-page: var(--vscode-editor-background, #1e1e1e);
+  --gm-rule: var(--vscode-editorGroup-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+  --gm-link-left: 110px;
+  --gm-link-right: 80px;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  background: var(--gm-page);
+}
+
+body.vscode-light .gm-root,
+body.vscode-high-contrast-light .gm-root {
+  --gm-modified: var(--vscode-geet-merge\.modifiedBackground, #cad9fa);
+  --gm-inserted: var(--vscode-geet-merge\.insertedBackground, #bee6be);
+  --gm-deleted: var(--vscode-geet-merge\.deletedBackground, #d6d6d6);
+  --gm-conflict: var(--vscode-geet-merge\.conflictBackground, #ffd5cc);
+  --gm-modified-mark: var(--vscode-geet-merge\.modifiedBorder, #7f9fe0);
+  --gm-inserted-mark: var(--vscode-geet-merge\.insertedBorder, #6fbf6f);
+  --gm-deleted-mark: var(--vscode-geet-merge\.deletedBorder, #9a9a9a);
+  --gm-conflict-mark: var(--vscode-geet-merge\.conflictBorder, #e8907c);
+}
+
+/* ---- toolbar ---- */
+
+.gm-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-height: 30px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--gm-rule);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.gm-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.gm-tool:hover:not(:disabled) {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.gm-tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.gm-tool.gm-pressed {
+  background: var(--vscode-inputOption-activeBackground);
+  color: var(--vscode-inputOption-activeForeground);
+  border-color: var(--vscode-inputOption-activeBorder, transparent);
+}
+
+.gm-glyph {
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: -1px;
+}
+
+.gm-tool-label {
+  margin: 0 4px 0 2px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.gm-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--gm-rule);
+}
+
+.gm-grow {
+  flex: 1 1 auto;
+}
+
+.gm-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.gm-status.gm-done {
+  color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+/* ---- pane titles ---- */
+
+.gm-heads,
+.gm-body {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) var(--gm-link-left) minmax(0, 1fr) var(--gm-link-right)
+    minmax(0, 1fr);
+}
+
+.gm-heads {
+  flex: none;
+  min-height: 24px;
+  border-bottom: 1px solid var(--gm-rule);
+}
+
+.gm-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.gm-head-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gm-details {
+  margin-left: 8px;
+  color: var(--vscode-descriptionForeground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gm-link-button {
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gm-link-button:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+/* ---- panes and links ---- */
+
+.gm-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.gm-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.gm-link {
+  position: relative;
+  overflow: hidden;
+  background: var(--vscode-editorGutter-background, var(--gm-page));
+}
+
+.gm-link-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.gm-gutter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+}
+
+.gm-gutter-rows {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.gm-ln {
+  position: absolute;
+  box-sizing: border-box;
+  padding-right: 4px;
+  text-align: right;
+  color: var(--vscode-editorLineNumber-foreground);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: var(--vscode-editor-font-size, 13px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.gm-ops {
+  position: absolute;
+  display: flex;
+  align-items: center;
+}
+
+.gm-op {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+  font-size: 15px;
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.gm-op.codicon {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.gm-op:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+/* The other side of a conflict was taken: this arrow appends, so it points down too. */
+.gm-op-append.gm-op-left {
+  transform: rotate(45deg);
+}
+
+.gm-op-append.gm-op-right {
+  transform: rotate(-45deg);
+}
+
+/* ---- connections ---- */
+
+.gm-fill.gm-modified {
+  fill: var(--gm-modified);
+}
+.gm-fill.gm-inserted {
+  fill: var(--gm-inserted);
+}
+.gm-fill.gm-deleted {
+  fill: var(--gm-deleted);
+}
+.gm-fill.gm-conflict {
+  fill: var(--gm-conflict);
+}
+
+.gm-outline {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+.gm-outline.gm-modified {
+  stroke: var(--gm-modified-mark);
+}
+.gm-outline.gm-inserted {
+  stroke: var(--gm-inserted-mark);
+}
+.gm-outline.gm-deleted {
+  stroke: var(--gm-deleted-mark);
+}
+.gm-outline.gm-conflict {
+  stroke: var(--gm-conflict-mark);
+}
+
+/* ---- a change's lines in a pane ---- */
+
+.gm-root .gm-modified {
+  --gm-tone: var(--gm-modified);
+  --gm-mark: var(--gm-modified-mark);
+}
+.gm-root .gm-inserted {
+  --gm-tone: var(--gm-inserted);
+  --gm-mark: var(--gm-inserted-mark);
+}
+.gm-root .gm-deleted {
+  --gm-tone: var(--gm-deleted);
+  --gm-mark: var(--gm-deleted-mark);
+}
+.gm-root .gm-conflict {
+  --gm-tone: var(--gm-conflict);
+  --gm-mark: var(--gm-conflict-mark);
+}
+
+.monaco-editor .gm-line {
+  background: var(--gm-tone);
+}
+
+/* Its differing words carry the full colour: the block itself is lighter. */
+.monaco-editor .gm-line.gm-soft {
+  background: color-mix(in srgb, var(--gm-tone) 45%, var(--gm-page));
+}
+
+.monaco-editor .gm-word {
+  background: var(--gm-tone);
+}
+
+/* Dealt with: only the dotted edges stay. */
+.monaco-editor .gm-edge-top {
+  background: repeating-linear-gradient(90deg, var(--gm-mark) 0 2px, transparent 2px 4px) top / 100% 1.5px
+    no-repeat;
+}
+
+.monaco-editor .gm-edge-bottom {
+  background: repeating-linear-gradient(90deg, var(--gm-mark) 0 2px, transparent 2px 4px) bottom / 100% 1.5px
+    no-repeat;
+}
+
+/* A place between two lines, where a side has nothing: a line two pixels thick. */
+.monaco-editor .gm-point-bottom {
+  box-shadow:
+    inset 0 -1px 0 0 var(--gm-tone),
+    0 1px 0 0 var(--gm-tone);
+}
+
+.monaco-editor .gm-point-top {
+  box-shadow: inset 0 2px 0 0 var(--gm-tone);
+}
+
+.monaco-editor .gm-point-bottom.gm-resolved {
+  box-shadow: none;
+  background: repeating-linear-gradient(90deg, var(--gm-mark) 0 2px, transparent 2px 4px) bottom / 100% 1.5px
+    no-repeat;
+}
+
+.monaco-editor .gm-point-top.gm-resolved {
+  box-shadow: none;
+  background: repeating-linear-gradient(90deg, var(--gm-mark) 0 2px, transparent 2px 4px) top / 100% 1.5px
+    no-repeat;
+}
+
+/* ---- foot ---- */
+
+.gm-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 6px 8px;
+  border-top: 1px solid var(--gm-rule);
+}
+
+.gm-button {
+  min-width: 70px;
+  padding: 4px 12px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  cursor: pointer;
+}
+
+.gm-button:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.gm-button.gm-secondary {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+}
+
+.gm-button.gm-secondary:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.gm-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.gm-message {
+  padding: 16px;
+}

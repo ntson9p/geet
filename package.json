@@ -272,6 +272,28 @@
       {
         "title": "%geet.config.merge.title%",
         "properties": {
+          "geet.merge.editor": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "threeEditors"
+            ],
+            "enumItemLabels": [
+              "%geet.config.merge.editor.connected.label%",
+              "%geet.config.merge.editor.threeEditors.label%"
+            ],
+            "enumDescriptions": [
+              "%geet.config.merge.editor.connected%",
+              "%geet.config.merge.editor.threeEditors%"
+            ],
+            "default": "connected",
+            "description": "%geet.config.merge.editor.description%"
+          },
+          "geet.merge.autoApplyNonConflicting": {
+            "type": "boolean",
+            "default": false,
+            "description": "%geet.config.merge.autoApplyNonConflicting.description%"
+          },
           "geet.merge.resultMode": {
             "type": "string",
             "enum": [
@@ -907,6 +929,86 @@
           "dark": "#ffffff33",
           "highContrast": "contrastBorder",
           "highContrastLight": "contrastBorder"
+        }
+      },
+      {
+        "id": "geet.merge.modifiedBackground",
+        "description": "%geet.merge.modifiedBackground.description%",
+        "defaults": {
+          "light": "#cad9fa",
+          "dark": "#385570",
+          "highContrast": "#385570",
+          "highContrastLight": "#cad9fa"
+        }
+      },
+      {
+        "id": "geet.merge.insertedBackground",
+        "description": "%geet.merge.insertedBackground.description%",
+        "defaults": {
+          "light": "#bee6be",
+          "dark": "#294436",
+          "highContrast": "#294436",
+          "highContrastLight": "#bee6be"
+        }
+      },
+      {
+        "id": "geet.merge.deletedBackground",
+        "description": "%geet.merge.deletedBackground.description%",
+        "defaults": {
+          "light": "#d6d6d6",
+          "dark": "#484a4a",
+          "highContrast": "#484a4a",
+          "highContrastLight": "#d6d6d6"
+        }
+      },
+      {
+        "id": "geet.merge.conflictBackground",
+        "description": "%geet.merge.conflictBackground.description%",
+        "defaults": {
+          "light": "#ffd5cc",
+          "dark": "#45302b",
+          "highContrast": "#45302b",
+          "highContrastLight": "#ffd5cc"
+        }
+      },
+      {
+        "id": "geet.merge.modifiedBorder",
+        "description": "%geet.merge.modifiedBorder.description%",
+        "defaults": {
+          "light": "#7f9fe0",
+          "dark": "#43698d",
+          "highContrast": "#6fa8dc",
+          "highContrastLight": "#3b65b8"
+        }
+      },
+      {
+        "id": "geet.merge.insertedBorder",
+        "description": "%geet.merge.insertedBorder.description%",
+        "defaults": {
+          "light": "#6fbf6f",
+          "dark": "#447152",
+          "highContrast": "#6fbf6f",
+          "highContrastLight": "#2f7d32"
+        }
+      },
+      {
+        "id": "geet.merge.deletedBorder",
+        "description": "%geet.merge.deletedBorder.description%",
+        "defaults": {
+          "light": "#9a9a9a",
+          "dark": "#656e76",
+          "highContrast": "#a0a0a0",
+          "highContrastLight": "#5a5a5a"
+        }
+      },
+      {
+        "id": "geet.merge.conflictBorder",
+        "description": "%geet.merge.conflictBorder.description%",
+        "defaults": {
+          "light": "#e8907c",
+          "dark": "#8f5247",
+          "highContrast": "#f48771",
+          "highContrastLight": "#b5200d"
         }
       }
     ],
@@ -2640,19 +2742,19 @@
         },
         {
           "command": "geet.merge.apply",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.nextConflict",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.prevConflict",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.toggleSyncScroll",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.acceptYours",
@@ -2680,19 +2782,19 @@
         },
         {
           "command": "geet.merge.acceptFileYours",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.acceptFileTheirs",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.abortFile",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.magicWand",
-          "when": "geet.merge.triEditorActive"
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         },
         {
           "command": "geet.merge.magicWandSession",
@@ -2805,6 +2907,18 @@
         {
           "command": "geet.log.pushAllUpToHereNow",
           "when": "false"
+        },
+        {
+          "command": "geet.merge.applyNonConflicting.left",
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
+        },
+        {
+          "command": "geet.merge.applyNonConflicting.all",
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
+        },
+        {
+          "command": "geet.merge.applyNonConflicting.right",
+          "when": "geet.merge.triEditorActive || geet.merge.connectedEditorActive"
         }
       ],
       "editor/title": [

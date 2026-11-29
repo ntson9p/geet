@@ -6,6 +6,31 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Added — a merge editor that joins each change to its place in the result
+
+- **`Merge…` opens one tab with three panes**, Yours · Result · Theirs, as IntelliJ's merge
+  window does, and every change is drawn across the gap from its lines in one pane to its
+  lines in the next: blue for modified lines, green for inserted, grey for deleted, red for a
+  conflict. The connections follow the panes as they scroll.
+- **Every change is shown, not only the conflicts.** The Result starts as the common
+  ancestor. A change one side made has its own `»` (take it) and `✕` (ignore it) beside its
+  lines, and `Apply non-conflicting changes:` **Left · All · Right** takes them in one go.
+  The counter reads as IntelliJ's: *6 changes, 1 conflict.*
+- **A conflict has two sides.** Take one, and the other side's arrow appends its lines below;
+  `✕` ignores a side. `Ctrl`+click on either closes the conflict with that one action. The
+  magic wand resolves the conflicts that weave.
+- **The Result is an editor.** Type in it, undo and redo (the changes' states come back with
+  the text), find, use several cursors. Code is coloured by VS Code's own grammars and theme.
+  Language extensions do not reach it: it has no IntelliSense (D52).
+- **Apply** asks first when changes or conflicts are left unprocessed, then writes the file
+  and marks it resolved. **Accept Yours** and **Accept Theirs** take the whole file.
+- **New setting `geet.merge.editor`**: *Connected panes* (the default) or *Three editors*,
+  the merge editor from before, which is as it was.
+- **New setting `geet.merge.autoApplyNonConflicting`** (off): applies the changes only one
+  side made as the editor opens, so only the conflicts are left. IntelliJ's option of that
+  name.
+- **Eight theme colours**, `geet.merge.*`: the four tints of a change and their borders.
+
 ### Changed — nothing starts ticked in the Commit window, and a setting says what does
 
 - **Every change starts unticked.** A change to a file Git tracks started ticked, a new file Git

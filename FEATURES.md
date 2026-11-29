@@ -1166,12 +1166,59 @@ greys Revert, Drop and Squash Commits.
 * The **`geet.conflicts` tree view remains** the persistent surface for ongoing work —
   IntelliJ gates on the modal and keeps a view; so does Geet.
 
+### The merge editor: connected panes (shape + behaviour)
+
+`geet.merge.editor: connected`, the default since POST-P14dm.
+
+* **`Merge…` opens one tab**: Yours (read-only) · **Result** (editable) · Theirs
+  (read-only), IntelliJ's merge window. Between each pair of panes is a **link**: the
+  panes' line numbers, each change's buttons, and the change's **connection**, a band from
+  its lines in one pane to its lines in the next, curved as IntelliJ curves it. The
+  connections are drawn in the frame the panes scroll in, on the pixel.
+* **Every difference is a chunk**, as IntelliJ counts them: the stretches between lines all
+  three versions keep. One side changed, or both the same way: a *change*, tinted by what
+  it is (modified blue, inserted green, deleted grey). Both changed differently: a
+  *conflict*, red. Two changes on lines next to each other are one conflict, as they are
+  to git. The words that differ are picked out in full colour on a lighter block.
+* **The Result starts as the common ancestor**: nothing is applied until asked. Per change,
+  `»` / `«` takes that side's lines and `✕` ignores it. A change that is dealt with keeps
+  only dotted edges, in the panes and in its connection.
+* **A conflict has two sides.** Taking one leaves it open, and the other side's arrow,
+  turned downward, **appends** its lines. `✕` closes one side. `Ctrl`+click on either
+  resolves the whole conflict. A wand beside a conflict in the Result's gutter marks one
+  the magic wand can weave.
+* **Toolbar**: previous / next change (`Shift+F7` / `F7`, wrapping) ·
+  `Apply non-conflicting changes:` **Left · All · Right** · the magic wand ·
+  synchronized scrolling · the counter, *6 changes, 1 conflict.* / *No changes. 1 conflict.* /
+  *All changes applied.* Neither All nor the wand writes over lines typed in the Result.
+* **Scrolling** one pane scrolls the other two by lines, not by pixels: the line a third of
+  the way down the view stays level with its twin, and through a chunk the shorter side
+  waits for the longer one. It can be switched off.
+* **The Result is an editor in the page** (Monaco, the editor VS Code itself is built on):
+  typing, selection, several cursors, find, undo and redo. Undo takes back an apply, an
+  ignore or a typed line alike, and the chunks' states come back with the text. Code is
+  coloured by the grammar and the theme VS Code itself uses, read from the installed
+  extensions; the window's editor font and `editor.*` settings apply.
+* **Foot**: **Accept Yours** · **Accept Theirs** (the whole file, asking first when work
+  would be lost) · **Cancel** · **Apply**. Apply with changes or conflicts left asks
+  (*2 changes and 1 conflict left unprocessed…* · **Apply Anyway**), as IntelliJ does;
+  then the Result is written and the file staged. The file keeps the line ends of the
+  user's side.
+* **`geet.merge.autoApplyNonConflicting`** (off, as IntelliJ's option is): the changes one
+  side made are applied as the editor opens, as one step of undo.
+* **Deviations:** the panes are not VS Code editors, so language extensions (IntelliSense,
+  diagnostics), semantic colouring and the user's own keybindings do not reach them (D52).
+  `geet.merge.editor: threeEditors` opens the three real editors instead (D14).
+
 ### The tri-editor (shape)
+
+`geet.merge.editor: threeEditors`: the merge editor until POST-P14dm, as it was.
 
 * Clicking `Merge…` opens **three real VS Code editors**: Left "Yours" (`:2`, read-only),
   **Center "Result"** (writable `geet-merge:` document), Right "Theirs" (`:3`, read-only).
-* **Deviation, and a win:** the centre pane is a real editor, so autocomplete, diagnostics and
-  formatting all work while resolving. A webview merge view would lose them (D14).
+* **What it keeps over the connected panes:** the centre pane is a real editor, so what
+  language extensions give an editor (autocomplete, diagnostics, formatting) can work while
+  resolving. What it cannot have: anything drawn between the panes (D14).
 
 ### Toolbar (shape)
 

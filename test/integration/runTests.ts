@@ -55,6 +55,11 @@ async function main(): Promise<void> {
           // written for the rule before it (tracked changes ticked, new
           // untracked files not) and commit what it ticks, so they keep it.
           'geet.commit.autoTick': 'tracked',
+          // POST-P14dm: a conflicted file opens in the connected merge editor by
+          // default, which is a webview. The merge suites drive the three real
+          // editors through the editor API (decorations, CodeLenses, documents),
+          // so they keep those; the connected editor has a test that asks for it.
+          'geet.merge.editor': 'threeEditors',
         },
       },
       null,

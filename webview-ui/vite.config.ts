@@ -14,6 +14,7 @@ const apps: Record<string, string> = {
   demo: path.resolve(__dirname, 'src/demo/main.tsx'),
   dialogs: path.resolve(__dirname, 'src/dialogs/main.tsx'),
   log: path.resolve(__dirname, 'src/log/main.tsx'),
+  merge: path.resolve(__dirname, 'src/merge/main.tsx'),
   rebase: path.resolve(__dirname, 'src/rebase/main.tsx'),
   // pr:     added in P8
   // NOTE: `kit` is deliberately absent — kit.html is a dev/Playwright harness

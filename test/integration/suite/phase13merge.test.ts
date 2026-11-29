@@ -6,6 +6,7 @@ import type { Core, RepoHandle } from '../../../src/core/core';
 import type { Phase13Registry } from '../../../src/scm/dialogs/register';
 import { countMerge, mergeStatusText } from '../../../src/merge/applyNonConflicting';
 import type { ConflictSession } from '../../../src/merge/conflictSession';
+import type { ConnectedMergeEditors } from '../../../src/merge/connectedEditor';
 import type { TriEditorManager } from '../../../src/merge/triEditor';
 import { activateGeet, gitWithRetry, waitFor, workspaceRepoC } from '../setup';
 
@@ -300,6 +301,52 @@ suite('P13 merge parity', () => {
         () => !repo.model.snapshot.statusEntries.some((e) => e.kind === 'unmerged'),
         20_000,
       );
+    } finally {
+      await cleanup();
+    }
+  });
+
+  // ---- POST-P14dm · the connected merge editor -------------------------------
+
+  test('POST-P14dm: geet.merge.editor chooses the editor; the connected one is one tab', async function () {
+    this.timeout(180_000);
+    const config = vscode.workspace.getConfiguration('geet.merge');
+    const info = config.inspect<string>('editor');
+    assert.strictEqual(info?.defaultValue, 'connected', 'connected panes by default');
+    assert.strictEqual(info?.workspaceValue, 'threeEditors', 'this run keeps the three editors (runTests.ts)');
+    const connected = (core.debugRegistry.get('phase06') as { connected: ConnectedMergeEditors }).connected;
+    assert.ok(connected, 'the connected editors are registered');
+
+    await startConflict();
+    try {
+      const session = lifecycle.get(repo.root)!;
+      const file = session.files().find((f) => f.path === REL)!;
+      await config.update('editor', 'connected', vscode.ConfigurationTarget.Workspace);
+      try {
+        const node = { session, path: REL, kind: file.kind };
+        await vscode.commands.executeCommand('geet.merge.open', node);
+        const editor = connected.get(repo.root, REL);
+        assert.ok(editor, 'the connected editor should be open');
+        assert.strictEqual(triEditors.get(repo.root, REL), undefined, 'not the three editors as well');
+        const mergeTabs = (): vscode.Tab[] =>
+          vscode.window.tabGroups.all
+            .flatMap((g) => g.tabs)
+            .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.includes('geet.mergeEditor'));
+        assert.strictEqual(mergeTabs().length, 1, 'one tab holds all three panes');
+
+        // A second open of the same file shows that tab; it opens no other.
+        await vscode.commands.executeCommand('geet.merge.open', node);
+        assert.strictEqual(connected.count, 1);
+        assert.strictEqual(mergeTabs().length, 1);
+
+        // Closed without Apply: nothing was written, the file is still conflicted.
+        editor.close();
+        await waitFor(() => connected.count === 0, 10_000);
+        assert.strictEqual(mergeTabs().length, 0);
+        assert.ok(repo.model.snapshot.statusEntries.some((e) => e.kind === 'unmerged' && e.path === REL));
+      } finally {
+        await config.update('editor', 'threeEditors', vscode.ConfigurationTarget.Workspace);
+      }
     } finally {
       await cleanup();
     }

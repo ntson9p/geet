@@ -5,6 +5,7 @@ import {
   mergeStatusText,
   nonConflictingSide,
   sideResolution,
+  unprocessedText,
 } from '../../../src/merge/applyNonConflicting';
 import type { ConflictBlock } from '../../../src/merge/mergeCompute';
 
@@ -191,5 +192,18 @@ describe('mergeStatusText', () => {
     expect(mergeStatusText({ changes: 0, conflicts: 0, left: 0, right: 0 })).toBe(
       'All changes applied.',
     );
+  });
+});
+
+/** POST-P14dm: what the connected merge editor says is left when Apply is pressed early. */
+describe('unprocessedText', () => {
+  it('names changes and conflicts, each in the singular or the plural', () => {
+    expect(unprocessedText(2, 1)).toBe('2 changes and 1 conflict');
+    expect(unprocessedText(1, 0)).toBe('1 change');
+    expect(unprocessedText(0, 3)).toBe('3 conflicts');
+  });
+
+  it('says nothing when nothing is left', () => {
+    expect(unprocessedText(0, 0)).toBe('');
   });
 });
