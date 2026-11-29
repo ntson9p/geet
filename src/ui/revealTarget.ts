@@ -106,3 +106,16 @@ function insideRepo(raw: string): string | undefined {
 export function revealPath(root: string, target: RevealTarget): string {
   return path.join(root, ...target.relPath.split('/'));
 }
+
+/**
+ * POST-P14dq: the folders a deleted file or folder was in, nearest first, up to
+ * the repository's own (`.`): where *Reveal Folder in Explorer View* looks for
+ * the first one still on disk. `src/a/b.ts` → `src/a`, `src`, `.`.
+ */
+export function enclosingFolders(relPath: string): string[] {
+  const parts = relPath === REPOSITORY_FOLDER ? [] : relPath.split('/').filter((p) => p.length > 0);
+  const out: string[] = [];
+  for (let n = parts.length - 1; n > 0; n--) out.push(parts.slice(0, n).join('/'));
+  out.push(REPOSITORY_FOLDER);
+  return relPath === REPOSITORY_FOLDER ? [] : out;
+}

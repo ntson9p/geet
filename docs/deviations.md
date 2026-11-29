@@ -1280,6 +1280,7 @@ as VS Code names and keys it everywhere else:
 | No key in the default keymap | `Shift+Alt+R` · `⌥⌘R` · `Ctrl+Alt+R`, VS Code's own, in the Commit window's change tree | The key VS Code users already press for it; IntelliJ's own VS Code keymap binds `RevealIn` to `Shift+Alt+R` too |
 | The lead selection | The row the menu was opened on, alone | One row, one window: a selection over twenty folders must not open twenty. VS Code's Git view reveals the clicked file alone too |
 | Offered on what exists | Left out on a deleted file, and in a remote window (from VS Code 1.113 a WSL window has it) | Nothing on disk to select; a remote window's files are on another machine |
+| *Select In…* (Alt+F1) › *Project View*, from anywhere; nothing in the Commit tree's menu | **Reveal in Explorer View** right after the file manager's item, on file, folder and repository rows; **Reveal Folder in Explorer View** on a deleted row (POST-P14dq) | The owner's request: the change in VS Code's own file tree, named and placed as VS Code's Git view, editor tabs and search results have it. A deleted row shows the folder it was in, where VS Code's Git view offers its item and does nothing. No key, as in VS Code |
 
 It runs VS Code's own `revealFileInOS`, so the file manager is the one VS Code opens: Explorer,
 Finder, or on Linux whichever answers the file-manager portal or `org.freedesktop.FileManager1`

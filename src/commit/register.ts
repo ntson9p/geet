@@ -43,6 +43,7 @@ import { readCommitGroupByDirectory, writeCommitGroupBy, writeCommitGroupByDirec
 import { InclusionModel } from './window/inclusion';
 import { CommitOptionsStore, type DeferredChecksOutcome } from './window/options';
 import { repoRootOf } from '../ui/rowContext';
+import { registerRevealInExplorer } from '../scm/revealInExplorer';
 import { registerRevealInOS } from '../scm/revealInOS';
 import { COMMIT_FROM_MESSAGE_COMMAND } from './window/commitKey';
 import { STAGING_SIDES, stagingSideOf } from '../shared/protocol';
@@ -193,6 +194,9 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
   // Folder on the window's file and folder rows. The key asks the window for
   // the row the keyboard is on.
   registerRevealInOS(context, core, () => commitWindow.revealKeyboardRow());
+  // POST-P14dq: Reveal in Explorer View (and a deleted row's Reveal Folder in
+  // Explorer View), the same rows in VS Code's own Explorer.
+  registerRevealInExplorer(context, core);
 
   /**
    * The repository named, else the one the Commit window's message box is bound

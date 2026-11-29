@@ -26,10 +26,27 @@ pre-release convention (odd minor = pre-release).
 - **Starred branches come first in every order.** Folders are Name's alone: the other orders
   list whole names, so the branch you want is never shut away in a folder.
 
+### Added
+
+- **Reveal in Explorer View** in the Commit window's right-click menu, on a file, a folder or
+  a repository: shows it in VS Code's own Explorer, the side bar's file tree, opened down to
+  it and selected, as VS Code's Git view does. It sits right after Reveal in File Explorer, and
+  works in remote windows too. A deleted file offers **Reveal Folder in Explorer View**: the
+  folder it was in.
+
 ### Fixed
 
 - **The Branches popup's Recent section** lists the branches you were on last, the last used
   first. It ranked them by a score, dated by the commits rather than by when you switched.
+- **No more "That looked destructive" after an ordinary git command run outside Geet.**
+  Switching away from a branch ahead of the one you switch to, `git stash`, and undoing a
+  commit with `git reset --soft` raised it while nothing was lost. Now a reset or checkout run
+  in a terminal or another tool warns only when it lost work: commits no branch, tag or remote
+  branch holds any more (with **Create Branch**), or uncommitted changes no stash took (with
+  **Restore from Local History…**, VS Code's own, which keeps every save). It says what was
+  lost in plain words, and it now also catches a forced checkout over changes.
+- **New setting `geet.localHistory.warnAfterExternalLoss`** (on): the warning's **Don't Show
+  Again** turns it off.
 
 ## [0.2.1] — 2026-11-29
 

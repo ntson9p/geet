@@ -7,6 +7,7 @@ import { makeSnapUri } from '../../../src/core/vdocs/snapFs';
 import type { DestructionEvent, RecoveryWatch } from '../../../src/localHistory/recoveryWatch';
 import type { HistoryNode, LocalHistoryViewProvider, RestoreUx } from '../../../src/localHistory/restoreUx';
 import type { SnapshotManifest, SnapshotStore } from '../../../src/localHistory/snapshotStore';
+import type { NotificationsRegistry } from '../../../src/ui/notify';
 import { activateGeet, gitWithRetry, waitFor, withAutoConfirm, workspaceRepoB } from '../setup';
 
 interface Phase09RegistryShape {
@@ -213,8 +214,9 @@ suite('P9 local history — restore UX & destruction detection', () => {
     });
   });
 
-  test('T4: external reset --hard with dirty worktree fires detection; recover-branch resurrects the sha', async function () {
+  test('T4: an external reset --hard that drops a commit and a change says both; Create Branch brings the commit back', async function () {
     this.timeout(60_000);
+    const notes = (await activateGeet()).debugRegistry.get('notifications') as NotificationsRegistry;
     // Two of our own commits so HEAD~1 exists and only test data is at risk.
     write('lh4/x.txt', 'v1\n');
     git('add', 'lh4/x.txt');
@@ -224,13 +226,17 @@ suite('P9 local history — restore UX & destruction detection', () => {
     git('commit', '-m', 'p9t4 c2');
     const lostSha = git('rev-parse', 'HEAD').trim();
 
-    // Dirty worktree at reset time (the danger signal), visible to the model.
-    write('lh4/dirty.txt', 'uncommitted work\n');
+    // An uncommitted change to a tracked file, seen by the model at c2. POST-P14dp:
+    // an untracked file no longer counts, since a reset leaves it alone.
+    write('lh4/x.txt', 'v3 uncommitted\n');
     await repo.refresher.refreshNow();
     await waitFor(
-      () => repo.model.snapshot.statusEntries.some((e) => e.path.includes('dirty.txt')),
+      () =>
+        repo.model.snapshot.headSha === lostSha &&
+        repo.model.snapshot.statusEntries.some((e) => e.path === 'lh4/x.txt' && e.kind === 'ordinary'),
       10_000,
     );
+    notes.clear();
 
     const detected = new Promise<DestructionEvent>((resolve) => {
       const sub = reg.recovery.onDidDetectDestruction((e) => {
@@ -262,7 +268,7 @@ suite('P9 local history — restore UX & destruction detection', () => {
       const watch = reg.recovery as unknown as {
         watchers: unknown[];
         tails: Map<string, { offset: number }>;
-        dirtyByRepo: Map<string, boolean>;
+        changedByRepo: Map<string, unknown>;
       };
       const queue = repo.queue as unknown as { lastMutationEnd: number; mutationRunning: boolean };
       const logsHead = path.join(logsDir, 'HEAD');
@@ -273,7 +279,7 @@ suite('P9 local history — restore UX & destruction detection', () => {
           `the test's own watcher saw: [${seen.join(', ')}]`,
           `watchers: ${watch.watchers.length}; read up to ${watch.tails.get(repo.root)?.offset} of ${fs.statSync(logsHead).size} bytes`,
           `a mutation running: ${queue.mutationRunning}; the last one ended ${Date.now() - queue.lastMutationEnd} ms ago`,
-          `dirty: ${watch.dirtyByRepo.get(repo.root)}; the reflog's last lines: ${JSON.stringify(last)}`,
+          `changes seen: ${JSON.stringify(watch.changedByRepo.get(repo.root))}; the reflog's last lines: ${JSON.stringify(last)}`,
         ].join('\n'),
       );
     } finally {
@@ -281,19 +287,157 @@ suite('P9 local history — restore UX & destruction detection', () => {
     }
     assert.strictEqual(event.kind, 'reset');
     assert.strictEqual(event.oldSha, lostSha, 'event oldSha should be the lost commit');
-    assert.strictEqual(event.hadDirtyFiles, true, 'dirty worktree not recorded');
+    assert.strictEqual(event.hadDirtyFiles, true, 'the uncommitted change not recorded');
+    // POST-P14dp: what it lost, both of it.
+    assert.deepStrictEqual(event.lost, { commit: lostSha, files: ['lh4/x.txt'] });
 
-    // Recover commit — the toast's second action, driven directly.
+    // What the warning says, in plain words, and what it offers.
+    const short = lostSha.slice(0, 7);
+    await waitFor(() => notes.recent().some((n) => n.message.startsWith(`Commit ${short}`)), 10_000);
+    const said = notes.recent().find((n) => n.message.startsWith(`Commit ${short}`))!;
+    assert.strictEqual(said.kind, 'warning');
+    assert.strictEqual(
+      said.message,
+      `Commit ${short} "p9t4 c2" is no longer on any branch, and uncommitted changes to lh4/x.txt are gone, after a reset to HEAD~1.`,
+    );
+    assert.deepStrictEqual(said.actions, [`Create Branch recovered/${short}`, 'Restore from Local History…', "Don't Show Again"]);
+
+    // Create Branch — the warning's first button, driven directly.
     const branch = await reg.recovery.recoverCommit(repo, lostSha);
     assert.ok(branch, 'recoverCommit returned no branch');
-    assert.strictEqual(branch, `recovered/${lostSha.slice(0, 7)}`);
+    assert.strictEqual(branch, `recovered/${short}`);
     assert.strictEqual(git('rev-parse', branch).trim(), lostSha, 'recovered branch wrong sha');
 
-    // Tidy: drop the recovery branch and the untracked dirty file; the reset
-    // already left lh4/x.txt tracked and clean at c1.
+    // Tidy: drop the recovery branch; the reset already left lh4/x.txt tracked and clean at c1.
     git('branch', '-D', branch);
-    fs.rmSync(abs('lh4/dirty.txt'), { force: true });
     await repo.refresher.refreshNow();
+  });
+
+  // POST-P14dp: everyday moves run outside Geet lose nothing, and say nothing.
+  test('T4b: switching away from a branch ahead, stashing and undoing a commit outside Geet say nothing', async function () {
+    this.timeout(120_000);
+    const home = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+    const events: DestructionEvent[] = [];
+    const sub = reg.recovery.onDidDetectDestruction((e) => {
+      if (e.repo.root === repo.root) events.push(e);
+    });
+    /** Long enough for the watch to have judged what the reflog just said. */
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 1500));
+    /** The model sees `rel` changed, at HEAD as it is now. */
+    const seen = async (rel: string): Promise<void> => {
+      const head = git('rev-parse', 'HEAD').trim();
+      await repo.refresher.refreshNow();
+      await waitFor(
+        () =>
+          repo.model.snapshot.headSha === head &&
+          repo.model.snapshot.statusEntries.some((e) => e.path === rel && e.kind === 'ordinary'),
+        10_000,
+      );
+    };
+    try {
+      // Everything on branches of the test's own, so nothing of main moves.
+      git('switch', '-c', 'p9t4b/home');
+      write('lh4b/s.txt', 'v1\n');
+      git('add', 'lh4b/s.txt');
+      git('commit', '-m', 'p9t4b base');
+
+      // A branch with a commit of its own, then back: the commit stays on it.
+      git('switch', '-c', 'p9t4b/ahead');
+      write('lh4b/a.txt', 'ahead\n');
+      git('add', 'lh4b/a.txt');
+      git('commit', '-m', 'p9t4b ahead');
+      git('switch', 'p9t4b/home');
+      await settle();
+
+      // A change stashed (git stash resets), then popped back.
+      write('lh4b/s.txt', 'v2 stashed\n');
+      await seen('lh4b/s.txt');
+      git('stash');
+      await settle();
+      git('stash', 'pop');
+
+      // A commit undone with its work kept: --soft, then --mixed.
+      git('commit', '-am', 'p9t4b undo me');
+      git('reset', '--soft', 'HEAD~1');
+      await settle();
+      git('commit', '-m', 'p9t4b undo me again');
+      git('reset', 'HEAD~1');
+      await settle();
+      assert.deepStrictEqual(
+        events.map((e) => e.subject),
+        [],
+        'nothing was lost, so nothing is said',
+      );
+
+      // And a real loss, to show the watch was listening all along: the kept change, reset away.
+      await seen('lh4b/s.txt');
+      git('reset', '--hard');
+      await waitFor(() => events.length > 0, 20_000);
+      await settle();
+      assert.strictEqual(events.length, 1, `said: ${events.map((e) => e.subject).join(' | ')}`);
+      assert.deepStrictEqual(events[0]!.lost, { files: ['lh4b/s.txt'] });
+    } finally {
+      sub.dispose();
+      git('reset', '--hard');
+      git('switch', home);
+      git('branch', '-D', 'p9t4b/home', 'p9t4b/ahead');
+      await repo.refresher.refreshNow();
+    }
+  });
+
+  test('T4c: Don’t Show Again turns the warning off (geet.localHistory.warnAfterExternalLoss), and off it says nothing', async function () {
+    this.timeout(90_000);
+    const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('geet.localHistory');
+    const inspected = config().inspect<boolean>('warnAfterExternalLoss');
+    assert.strictEqual(inspected?.defaultValue, true, 'on unless turned off');
+    const home = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+    const events: DestructionEvent[] = [];
+    const sub = reg.recovery.onDidDetectDestruction((e) => {
+      if (e.repo.root === repo.root) events.push(e);
+    });
+    const loseAChange = async (text: string): Promise<void> => {
+      write('lh4c/t.txt', text);
+      const head = git('rev-parse', 'HEAD').trim();
+      await repo.refresher.refreshNow();
+      await waitFor(
+        () =>
+          repo.model.snapshot.headSha === head &&
+          repo.model.snapshot.statusEntries.some((e) => e.path === 'lh4c/t.txt' && e.kind === 'ordinary'),
+        10_000,
+      );
+      git('reset', '--hard');
+    };
+    // A toast cannot be clicked from a test: this runs the button of that title as if it were.
+    process.env['GEET_TEST_NOTIFICATION_ACTION'] = "Don't Show Again";
+    try {
+      git('switch', '-c', 'p9t4c/home');
+      write('lh4c/t.txt', 'v1\n');
+      git('add', 'lh4c/t.txt');
+      git('commit', '-m', 'p9t4c base');
+
+      await loseAChange('v2 lost\n');
+      await waitFor(() => events.length === 1, 20_000);
+      await waitFor(() => config().get<boolean>('warnAfterExternalLoss') === false, 10_000);
+
+      // Off: the same loss again says nothing.
+      await loseAChange('v3 lost too\n');
+      await new Promise((r) => setTimeout(r, 2500));
+      assert.strictEqual(events.length, 1, 'turned off, a loss says nothing');
+    } finally {
+      delete process.env['GEET_TEST_NOTIFICATION_ACTION'];
+      sub.dispose();
+      // Back to where it was found, in whichever scope the button wrote.
+      if (config().inspect('warnAfterExternalLoss')?.globalValue !== inspected?.globalValue) {
+        await config().update('warnAfterExternalLoss', inspected?.globalValue, vscode.ConfigurationTarget.Global);
+      }
+      if (config().inspect('warnAfterExternalLoss')?.workspaceValue !== inspected?.workspaceValue) {
+        await config().update('warnAfterExternalLoss', inspected?.workspaceValue, vscode.ConfigurationTarget.Workspace);
+      }
+      git('reset', '--hard');
+      git('switch', home);
+      git('branch', '-D', 'p9t4c/home');
+      await repo.refresher.refreshNow();
+    }
   });
 
   test('T4: own destructive ops hint at most once per session per op type', async function () {

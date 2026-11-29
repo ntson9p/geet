@@ -623,6 +623,12 @@ Record a labeled snapshot when a build/test task finishes, so states like "after
 
 - Type: `boolean` · Default: `true`
 
+### `geet.localHistory.warnAfterExternalLoss`
+
+Warn when a reset or a checkout run outside Geet (in a terminal, another tool) lost work: commits no branch, tag or remote branch holds any more (offering a branch for them), or uncommitted changes to tracked files that no stash took (offering VS Code's Local History, which keeps every save). Switching branches, stashing, and anything that leaves your work in place say nothing. Geet's own operations take a Local History snapshot instead. Turned off by the warning's Don't Show Again.
+
+- Type: `boolean` · Default: `true`
+
 ## Geet: Dialogs
 
 ### `geet.update.strategy`

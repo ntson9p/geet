@@ -93,6 +93,7 @@ describe('the Commit window menus (POST-P14bf)', () => {
     expect(shown('commitFolder', { ...folder, folderHasUnversioned: true, fileUnversioned: true })).toEqual([
       'Add to VCS',
       'Open Changes',
+      'Reveal in Explorer View',
       'Move to Another Changelist…',
       'Roll Back…',
       'Add to .gitignore',
@@ -100,6 +101,7 @@ describe('the Commit window menus (POST-P14bf)', () => {
     // Tracked files: nothing to add, nothing to ignore.
     expect(shown('commitFolder', { ...folder, folderHasUnversioned: false, fileUnversioned: false })).toEqual([
       'Open Changes',
+      'Reveal in Explorer View',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
@@ -107,6 +109,7 @@ describe('the Commit window menus (POST-P14bf)', () => {
     expect(shown('commitFolder', { ...folder, folderHasUnversioned: true, fileUnversioned: false })).toEqual([
       'Add to VCS',
       'Open Changes',
+      'Reveal in Explorer View',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
@@ -123,6 +126,9 @@ describe('the Commit window menus (POST-P14bf)', () => {
       'New Changelist…',
       'Shelve Changes…',
       'Rollback…',
+      // POST-P14dq: its folder in VS Code's Explorer (the OS file manager's item
+      // is not offered where the files are not on this computer, as here).
+      'Reveal in Explorer View',
       // POST-P14cb: then the Repositories panel's own menu for a repository.
       'Show in New Log Tab',
       'Update Repository…',
@@ -354,12 +360,14 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
       'Open Changes',
       'Open File',
       'Reveal in File Explorer',
+      'Reveal in Explorer View',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
     expect(shown('commitFolder', { ...on('isMac'), webviewSection: 'commitFolder' })).toEqual([
       'Open Changes',
       'Reveal in Finder',
+      'Reveal in Explorer View',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
@@ -431,6 +439,77 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
       // Not `focusedView`: VS Code clears it once focus is inside a webview, so
       // VS Code's own reveal took the key in the real window (POST-P14bq).
       expect(binding[0]!.when).not.toContain('focusedView');
+    }
+  });
+});
+
+/**
+ * POST-P14dq: a row shown in VS Code's own Explorer, the side bar's file tree:
+ * *Reveal in Explorer View*, as VS Code's Git view, editor tabs and search
+ * results say it, right after the OS file manager's item. A deleted row offers
+ * the folder it was in instead.
+ */
+describe('Reveal in Explorer View (POST-P14dq)', () => {
+  const OWN = 'Reveal in Explorer View';
+  const FOLDER = 'Reveal Folder in Explorer View';
+  const explorer = (titles: string[]): string[] => titles.filter((t) => t === OWN || t === FOLDER);
+  const local = { ...base, isWindows: true, 'geet.canRevealInOS': true };
+
+  it('names the items as VS Code names its own', () => {
+    expect(titleOf('geet.revealInExplorer')).toBe(OWN);
+    expect(titleOf('geet.revealFolderInExplorer')).toBe(FOLDER);
+  });
+
+  it("is on file, folder and repository rows, right after the OS file manager's item", () => {
+    for (const section of ['commitFile', 'commitFolder']) {
+      const titles = shown(section, { ...local, webviewSection: section });
+      expect(explorer(titles)).toEqual([OWN]);
+      expect(titles.indexOf(OWN)).toBe(titles.indexOf('Reveal in File Explorer') + 1);
+    }
+    const repository = shown('commitRepository', { ...local, webviewSection: 'commitRepository', repoHasTracked: true });
+    expect(explorer(repository)).toEqual([OWN]);
+    expect(repository.indexOf(OWN)).toBe(repository.indexOf('Reveal in File Explorer') + 1);
+  });
+
+  it('offers a deleted file, or a folder of deleted files, the folder it was in instead', () => {
+    expect(explorer(shown('commitFile', { ...local, webviewSection: 'commitFile', fileDeleted: true }))).toEqual([FOLDER]);
+    expect(explorer(shown('commitFolder', { ...local, webviewSection: 'commitFolder', folderDeleted: true }))).toEqual([
+      FOLDER,
+    ]);
+    // In the same place, where the OS item is left out.
+    const titles = shown('commitFile', { ...local, webviewSection: 'commitFile', fileDeleted: true });
+    expect(titles.indexOf(FOLDER)).toBe(titles.indexOf('Open File') + 1);
+  });
+
+  it("stays in a remote window, where the OS file manager's item goes: the Explorer is VS Code's", () => {
+    const away = { ...base, isWindows: true };
+    for (const section of ['commitFile', 'commitFolder']) {
+      const titles = shown(section, { ...away, webviewSection: section });
+      expect(titles).not.toContain('Reveal in File Explorer');
+      expect(explorer(titles)).toEqual([OWN]);
+    }
+  });
+
+  it('is on new, conflicted and staging-mode rows too', () => {
+    const file = { ...local, webviewSection: 'commitFile' };
+    expect(explorer(shown('commitFile', { ...file, fileUnversioned: true }))).toEqual([OWN]);
+    expect(explorer(shown('commitFile', { ...file, fileConflicted: true }))).toEqual([OWN]);
+    expect(explorer(shown('commitFile', { ...file, 'geet.paradigm': 'staging', stagingSide: 'staged' }))).toEqual([OWN]);
+  });
+
+  it('is not on a changelist, Merge Conflicts or shelf row, nor in the blank space', () => {
+    for (const section of ['commitGroup', 'commitRepo', 'commitConflicts', 'commitList', 'shelfEntry']) {
+      const row = { ...local, webviewSection: section, listCheckable: true, repoHasTracked: true };
+      expect(explorer(shown(section, row))).toEqual([]);
+    }
+  });
+
+  it('keeps both out of the Command Palette, and binds no key: they need a row, and VS Code binds none', () => {
+    const palette = manifest.contributes.menus['commandPalette'] ?? [];
+    const keys = (manifest.contributes as unknown as { keybindings: Array<{ command: string }> }).keybindings;
+    for (const command of ['geet.revealInExplorer', 'geet.revealFolderInExplorer']) {
+      expect(palette.find((e) => e.command === command)?.when).toBe('false');
+      expect(keys.some((k) => k.command === command)).toBe(false);
     }
   });
 });

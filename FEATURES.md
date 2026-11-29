@@ -633,6 +633,18 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
     from VS Code 1.113. A file deleted since the tree was drawn, or a deleted row reached by the
     key, says *… is no longer on disk.*
     ([D41](docs/deviations.md#d41--the-commit-windows-rows-open-the-file-manager))
+  - **Reveal in Explorer View** (POST-P14dq), right after it, on file, folder and repository
+    rows: the row's file or folder shown in VS Code's own Explorer, the side bar's file tree, its
+    folders opened down to it and it selected. VS Code's words and place for the item, as in its
+    Git view, editor tabs and search results. The Explorer takes the side bar, so the Commit
+    window leaves view there (with Geet moved to the Secondary Side Bar, both stay). Unlike the
+    file manager's item it works in a remote window too. A deleted file, or a folder of deleted
+    files, offers **Reveal Folder in Explorer View** instead: the folder it was in, or the nearest
+    one above still on disk (VS Code's Git view offers its item there and then does nothing). A
+    file gone since the list was drawn shows its folder and says why; one outside the folders
+    open in the window (a repository whose root is above the folder opened) says so. It shows the
+    row clicked, not the rest of a selection, and no key is bound, as in VS Code.
+    ([D41](docs/deviations.md#d41--the-commit-windows-rows-open-the-file-manager))
   - **Unversioned Files** (the row, a repository's share of it, or its row under a repository)
     has **Add to VCS**, into the default list, and **Move to Another Changelist…**, and none of
     a changelist's own actions: it is not one.
@@ -1353,6 +1365,23 @@ URL and does not enumerate a provider's repositories. Registered as D11.
   again: the state before a `reset --hard` comes back whole, not just its edits.
 * **Recovery:** dangling-commit recovery from the reflog for the cases a snapshot cannot cover
   (a bad `reset --hard` of committed work).
+* **Work lost by a command run outside Geet** (a terminal, another tool) gets a warning that
+  says what was lost, in plain words, with only the buttons that can get it back (POST-P14dp):
+  - *Commit 5b751d4 "Fix login" is no longer on any branch, after a reset to HEAD~1.* ·
+    **Create Branch recovered/5b751d4**: commits that no branch, tag, remote branch or stash
+    holds any more, and whose work left the files too;
+  - *Uncommitted changes to 3 files are gone, after switching from main to feature.* ·
+    **Restore from Local History…** (VS Code's *Find Entry to Restore*, which keeps every save;
+    Geet's own Local History when VS Code's is off): changes to tracked files that a reset or
+    a forced checkout threw away, no stash having taken them;
+  - **Don't Show Again** turns it off (`geet.localHistory.warnAfterExternalLoss`).
+
+  Everything that leaves the work in place says nothing: switching branches (a branch ahead
+  of the one switched to keeps its commits), changes carried over a checkout, `git stash`,
+  undoing a commit with `git reset --soft` or `--mixed`. Until POST-P14dp it said *That looked
+  destructive: "checkout: moving from feature to main"* for every one of those, offered both
+  buttons every time, and missed a forced checkout over changes. Geet's own operations take a
+  snapshot first, and say so in the status bar.
 * **Deviation:** a bespoke store rather than VS Code's Timeline — `TimelineProvider` is a
   proposed API and cannot ship in a published extension (D12).
 
