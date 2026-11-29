@@ -430,7 +430,10 @@ test.describe('push dialog — only what has something to push', () => {
     await showAll(page).check();
     await page.getByTestId('push-repo-lib-utils').check();
     await page.getByTestId('push-repo-demo-git').uncheck();
-    await showAll(page).uncheck();
+    // Unticked, it has nothing left to hide (the one ticked stays, the other has
+    // commits to push), so the box itself goes: `uncheck()` would wait for it.
+    await showAll(page).click();
+    await expect(showAll(page)).toHaveCount(0);
     await expect(repoRow(page, 'lib-utils')).toBeVisible();
     await expect(repoRow(page, 'demo-git')).toBeVisible();
     await pushButton(page).click();
