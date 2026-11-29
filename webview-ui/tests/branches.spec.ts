@@ -2213,6 +2213,12 @@ test.describe("the Repositories panel's ⋯ (POST-P14cq)", () => {
       'Checkout Branch in All Repositories…',
       'Clean Up Branches…',
       '—',
+      // POST-P14do: the order of the tab on show (Local, by Name as this file's tests ask).
+      '# Sort Local By',
+      'Recently Used',
+      '✓ Name',
+      'Last Commit',
+      '—',
       '# Show',
       '✓ Tags',
       '✓ Incoming / Outgoing Counts',
