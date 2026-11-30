@@ -2403,6 +2403,73 @@ test.describe('P4-T3/T4 log webview', () => {
       .toEqual(['log', 'log-2']);
   });
 
+  // POST-P14ds: Show in New Log Tab opened its tab while the Log was starting (the
+  // first time after VS Code starts, the panel hidden), and the Log came up on the tab
+  // it had in front last time, and made the host act on that one.
+
+  /**
+   * Starts the Log as VS Code does after a restart: the host's tabs (`log-1` on
+   * feature/f1, `log-2` on main) with `active` the one it has active, what the page
+   * kept in front last time (`remembered`), and the tab a command opened while the
+   * page was loading (`handedOver`, on the host's first answer).
+   */
+  async function startLog(
+    page: Page,
+    o: { active: string; remembered: string; handedOver?: string },
+  ): Promise<void> {
+    await page.addInitScript((opts) => {
+      const w = window as unknown as Record<string, unknown>;
+      w['__mockTabs'] = [
+        { id: 'log', filter: { sort: 'topo', refs: 'HEAD' }, closable: false },
+        { id: 'log-1', filter: { sort: 'topo', refs: ['feature/f1'] }, closable: true },
+        { id: 'log-2', filter: { sort: 'topo', refs: ['main'] }, closable: true },
+      ];
+      w['__mockActiveTab'] = opts.active;
+      if (opts.handedOver !== undefined) w['__mockInitTab'] = opts.handedOver;
+      sessionStorage.setItem('gt-mock-log-state', JSON.stringify({ tab: opts.remembered }));
+    }, o);
+    await page.addInitScript(mockLogHostScript);
+    await page.goto('/log.html');
+  }
+
+  test('Log tabs: a Log started by a command opens on the tab it opened, not the one in front before', async ({
+    page,
+  }) => {
+    await startLog(page, { active: 'log-2', remembered: 'log-1', handedOver: 'log-2' });
+    await expect(tabPanel(page, 'log-2').getByTestId('log-row-0')).toBeVisible();
+    await expect(stripTab(page, 'log-2')).toHaveAttribute('aria-selected', 'true');
+    await expect(stripTab(page, 'log-1')).toHaveAttribute('aria-selected', 'false');
+    // The old tab neither started nor became the one commands act on.
+    expect((await requests(page, 'log/init')).map((p) => p.logTab ?? 'log')).toEqual(['log-2']);
+    expect((await requests(page, 'log/activateTab')).map((p) => p.logTab)).not.toContain('log-1');
+  });
+
+  test('Log tabs: the Log tab in front at start is the one the host has active, not the page’s memory', async ({
+    page,
+  }) => {
+    // The host moved on (a tab picked while the page was not listening); the page remembers log-1.
+    await startLog(page, { active: 'log-2', remembered: 'log-1' });
+    await expect(tabPanel(page, 'log-2').getByTestId('log-row-0')).toBeVisible();
+    await expect(stripTab(page, 'log-2')).toHaveAttribute('aria-selected', 'true');
+    expect((await requests(page, 'log/activateTab')).map((p) => p.logTab)).not.toContain('log-1');
+  });
+
+  test('Log tabs: the Console in front before a restart comes back, unless a command opened a tab meanwhile', async ({
+    page,
+    context,
+  }) => {
+    // The host keeps no Console in front: the page's memory says so.
+    await startLog(page, { active: 'log-2', remembered: 'console' });
+    await expect(page.getByTestId('console-pane')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Console' })).toHaveAttribute('aria-selected', 'true');
+
+    const other = await context.newPage();
+    await startLog(other, { active: 'log-2', remembered: 'console', handedOver: 'log-2' });
+    await expect(tabPanel(other, 'log-2').getByTestId('log-row-0')).toBeVisible();
+    await expect(stripTab(other, 'log-2')).toHaveAttribute('aria-selected', 'true');
+    await expect(other.getByRole('tab', { name: 'Console' })).toHaveAttribute('aria-selected', 'false');
+  });
+
   // ---- Graph Options ▾: Sort · By Commit Date · Topologically, Options · First Parent · No Merges ----
 
   /** Starts the mock's main tab on `filter` instead of its topological default. */

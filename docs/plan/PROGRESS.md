@@ -3340,3 +3340,18 @@ POST-P14dq follow-up ✅ 2026-11-30 (main, before 0.2.2): **CI on the merge of P
 - **P9 T4c counted a loss T4b's clean-up made**: T4b deleted its branches before the watch had judged the switch away from them, so the commits were on no branch by then. T4b and T4c now wait for the watch before deleting their branches, start once what came before is judged, and T4c counts only its own file's losses.
 
 Checked locally: the four suites (P1, P9, P13 dialogs, the Branches panel), 152 passing; the unit files for reveal, the reflog and the Commit window's menus, 83 passing.
+
+POST-P14ds ✅ 2026-11-30 (branch `log-tab-focus`, from main): **Show in New Log Tab shows the tab it opens.** Customers reported that a branch's *Show in New Log Tab* added its tab but left an older Log tab in front. Reproduced in a real VS Code 1.146.0 (scratchpad `logtab/repro.mjs`, the screenshot pipeline's driver, a four-branch repository): with a tab on `topic-a` in front, the window reloaded with the panel hidden, *Show in New Log Tab* on `topic-b` added `Log: topic-b` and showed `Log: topic-a`; with the Log already showing, it worked. The cause: `openTab` focuses the Log, which creates the view when it does not exist yet, waits for the RPC host (set at once in `resolveWebviewView`), and sends `evtTabs` naming the new tab — while the page is still loading, so no one hears it. The page's first `log/tabs` answer carried nothing (POST-P14af's `pendingTab` was for the Console's `showTab` alone, and only before the view existed), and the page then restored the tab it had in front before the reload and told the host to make that one active, so commands acted on it too. Every command that opens or picks a Log tab did the same: a repository's Show in New Log Tab, File History, Compare with Current, an update's Show in Log, and a reused tab.
+
+**What was built:**
+- **`TabHandover`** (`logTabs.ts`, no `vscode`): a page is deaf from `resolveWebviewView` (and after `onDidDispose`) until it asks for its tabs, the first thing it does with its listeners in place; a tab a command brings forward meanwhile (`notifyTabs(show)`, `showTab`) waits there and rides on that answer, once. `logView` uses it in place of `pendingTab`; `showTab` now also covers a page still loading.
+- **The page** (`webview-ui/src/log/App.tsx`): at start, a tab handed over comes first; else the Console or Worktrees if one was in front before the reload (the host keeps no fixed tab); else the Log tab the host has active. Which Log tab is in front is the host's to say: the page no longer restores its own over it, nor tells the host to switch back.
+- **Docs:** FEATURES (the Log tabs), CHANGELOG `[Unreleased]`.
+
+**Checked in a real VS Code 1.146.0** with the fixed build, the same driver: after the reload, *Show in New Log Tab* on `topic-b` shows `Log: topic-b`; with the Console in front before a second reload, the same on `topic-c`, whose tab existed (the reused path), shows `Log: topic-c`; with the Log showing, and with the panel hidden but the view kept, as before.
+
+Gates: typecheck (root with tests, webview with its page tests) clean; lint of the touched files clean.
+
+Testing (written, **not run**, by the owner's standing instruction):
+- **Unit** (`logTabs`): `TabHandover` keeps a tab while the page cannot hear and hands it over once; keeps nothing once the page listens; starts deaf; the last of two; deaf again after the page goes.
+- **Page** (`log.spec.ts`): a Log started by a command opens on the tab it opened, not the one remembered, and never starts or activates the old one; the Log tab in front at start is the host's active one; the Console remembered comes back, unless a command handed a tab over.

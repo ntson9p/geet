@@ -10,6 +10,7 @@ import {
   openTab,
   restoreTabsState,
   sameView,
+  TabHandover,
   updateTab,
   type LogTabRecord,
 } from '../../../src/log/logTabs';
@@ -229,5 +230,51 @@ describe('restoreTabsState (lazy restore after a restart)', () => {
     expect(restoreTabsState('tabs').tabs).toHaveLength(1);
     expect(restoreTabsState({ tabs: 'none' }).tabs).toHaveLength(1);
     expect(restoreTabsState(null).active).toBe(MAIN_LOG_TAB);
+  });
+});
+
+// POST-P14ds: Show in New Log Tab opened its tab, and the Log showed an old one.
+describe('TabHandover (a tab a command brings forward while the page starts)', () => {
+  it('keeps the tab for the first `log/tabs` while the page cannot hear the event yet', () => {
+    const h = new TabHandover();
+    h.pageStarting();
+    h.bringForward('log-2');
+    expect(h.pageAsked()).toBe('log-2');
+    // Once: a later page, started for nothing in particular, opens as it would.
+    h.pageStarting();
+    expect(h.pageAsked()).toBeUndefined();
+  });
+
+  it('keeps nothing once the page listens: the event reaches it', () => {
+    const h = new TabHandover();
+    h.pageStarting();
+    expect(h.pageAsked()).toBeUndefined();
+    h.bringForward('log-3');
+    h.bringForward('console');
+    expect(h.pageAsked()).toBeUndefined();
+  });
+
+  it('starts as a page not yet listening: the view may not exist when the first command runs', () => {
+    const h = new TabHandover();
+    h.bringForward('console');
+    expect(h.pageAsked()).toBe('console');
+  });
+
+  it('hands over the last tab asked for, when two commands run before the page asks', () => {
+    const h = new TabHandover();
+    h.pageStarting();
+    h.bringForward('log-2');
+    h.bringForward('log');
+    expect(h.pageAsked()).toBe('log');
+  });
+
+  it('is deaf again once the page goes, or a new one loads', () => {
+    const h = new TabHandover();
+    h.pageStarting();
+    h.pageAsked();
+    // The view closed, or was created again: its page has to ask again.
+    h.pageStarting();
+    h.bringForward('log-4');
+    expect(h.pageAsked()).toBe('log-4');
   });
 });

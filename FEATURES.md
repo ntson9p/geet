@@ -916,7 +916,10 @@ docked bottom, tabs `Log | Console`").
   (`Log: <branch>`) and an update's `Show in Log`. A tab already
   showing exactly that (the sort aside) is brought forward instead, so running File History
   on one file twice lands on one tab. Navigation stays in the tab in front: blame's
-  Show in Log, Go to Hash/Branch/Tag, Go to Parent/Child.
+  Show in Log, Go to Hash/Branch/Tag, Go to Parent/Child. The tab such a command opens or
+  picks is the one in front even when the command is what opens the Git panel, the first
+  time after VS Code starts (POST-P14ds: the Log used to come up on the tab it had in front
+  last time).
 * **Cheap to keep open.** Only the tab in front re-pages when history moves; the others
   re-page when brought forward. Tabs are restored after a restart, lazily: a restored tab
   runs no `git` until it is first shown, and a tab already seen keeps its place when another

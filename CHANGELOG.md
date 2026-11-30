@@ -6,6 +6,13 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Show in New Log Tab shows the tab it opens.** When the Git panel was not open yet — the
+  first time after VS Code started, say — the new tab was added, but the Log came up on the
+  tab it had in front last time, and acted on that one. The same went for a repository's Show
+  in New Log Tab, File History, Compare with Current and an update's Show in Log.
+
 ## [0.2.2] — 2026-11-30
 
 ### Changed — the Branches panel: an order per tab, and no Recent tab
