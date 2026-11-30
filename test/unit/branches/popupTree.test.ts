@@ -5,10 +5,15 @@ import {
   childRows,
   flattenTree,
   HUB_VERBS,
+  matchRank,
   projectVerbs,
   rootRows,
+  SEARCH_HEADINGS,
+  searchRows,
+  whereText,
   type RepoRefs,
   type TreeContext,
+  type TreeRow,
 } from '../../../src/branches/popupTree';
 
 function ref(name: string, type: RefInfo['type']): RefInfo {
@@ -47,7 +52,9 @@ function ctxOf(repos: RepoRefs[]): TreeContext {
   };
 }
 
-const tagRows = (rows: ReturnType<typeof rootRows>) => rows.filter((r) => r.ref?.type === 'tag');
+/** A search's tag rows: one repository's, or (POST-P14du) one row for a tag several have. */
+const tagRows = (rows: ReturnType<typeof rootRows>) =>
+  rows.filter((r) => r.ref?.type === 'tag' || r.common?.kind === 'tag');
 
 describe('applyShowTags (geet.branches.showTags)', () => {
   it('leaves the context alone while Show Tags is on', () => {
@@ -188,5 +195,182 @@ describe('verb rows and their keys (POST-QA)', () => {
     expect(update?.verb?.accelerator).toBe('Ctrl+T');
     expect(update?.description).toBeUndefined();
     expect(verbs.every((r) => r.description === undefined)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST-P14du: the search — whole names under headings, the best match first
+// ---------------------------------------------------------------------------
+
+describe('matchRank (the best match first)', () => {
+  it('ranks the name itself, then a name starting with it, then a folder level that is it', () => {
+    expect(matchRank('login', 'login')).toBe(0);
+    expect(matchRank('Login', 'login')).toBe(0);
+    expect(matchRank('login-form', 'login')).toBe(1);
+    expect(matchRank('feature/login', 'login')).toBe(2);
+    expect(matchRank('origin/feature/login', 'feature/login')).toBe(2);
+  });
+
+  it('then a part starting with it, at / - _ or ., then anything else', () => {
+    expect(matchRank('feature/login', 'log')).toBe(3);
+    expect(matchRank('bugfix/login-crash', 'login')).toBe(3);
+    expect(matchRank('fix_login.v2', 'v2')).toBe(3);
+    expect(matchRank('blog', 'log')).toBe(4);
+  });
+
+  it('compares a query of several words whole, so its matches tie and the ties decide', () => {
+    expect(matchRank('#235568-dev-jackfruit-son3', 'jack son3')).toBe(4);
+  });
+});
+
+describe("whereText (the Branches panel's words)", () => {
+  it('says both or all, names the few, and counts past three', () => {
+    expect(whereText(['api', 'web'], 2)).toBe('in both');
+    expect(whereText(['api', 'shared', 'web'], 3)).toBe('in all 3');
+    expect(whereText(['web'], 3)).toBe('in web');
+    expect(whereText(['api', 'web'], 3)).toBe('in api, web');
+    expect(whereText(['a', 'b', 'c', 'd'], 7)).toBe('in 4 of 7');
+  });
+});
+
+describe('searchRows (POST-P14du)', () => {
+  /** A repository with these local and remote branch names, `current` checked out. */
+  function repoWith(
+    root: string,
+    o: {
+      locals: string[];
+      remotes?: string[];
+      tags?: string[];
+      current?: string;
+      favorites?: string[];
+      used?: Record<string, number>;
+    },
+  ): RepoRefs {
+    const current = o.current ?? 'main';
+    return {
+      root,
+      name: root.slice(1),
+      currentBranch: current,
+      locals: o.locals.map((n) => ({ ...ref(n, 'head'), isHead: n === current })),
+      remotes: (o.remotes ?? []).map((n) => ref(n, 'remote')),
+      tags: (o.tags ?? []).map((n) => ref(n, 'tag')),
+      favorites: new Set(o.favorites ?? []),
+      ...(o.used !== undefined ? { used: new Map(Object.entries(o.used)) } : {}),
+    };
+  }
+  const search = (repos: RepoRefs[], query: string, scope?: string): TreeRow[] =>
+    searchRows({ repos, commonLocals: [], commonRemotes: [], commonTags: [], showInOut: true }, query, scope);
+  /** Each row as `[heading] label`, the heading only on the row that starts a group. */
+  const shown = (rows: readonly TreeRow[]) =>
+    rows.map((r) => `${r.separator !== undefined ? `[${r.separator}] ` : ''}${r.label}`);
+
+  const web = repoWith('/web', {
+    locals: ['main', 'develop', 'feature/login', 'bugfix/login-crash', 'update-deps'],
+    remotes: ['origin/main', 'origin/feature/login'],
+    tags: ['login-v1'],
+  });
+
+  it('lists whole names under Local, Remote and Tags, no folder to open, the best first in each', () => {
+    expect(shown(search([web], 'login'))).toEqual([
+      '[Local] feature/login',
+      'bugfix/login-crash',
+      '[Remote] origin/feature/login',
+      '[Tags] login-v1',
+    ]);
+    const rows = search([web], 'login');
+    expect(rows.every((r) => r.depth === 0 && !r.expandable)).toBe(true);
+    // One repository's row: that repository's ref, which opens that ref's actions.
+    expect(rows[0]).toMatchObject({ kind: 'ref', repoRoot: '/web', ref: { name: 'feature/login' } });
+  });
+
+  it('puts the branches first and the matching actions after them, under their own heading', () => {
+    // A branch named update-deps is never beaten by Update Project….
+    expect(shown(search([web], 'update'))).toEqual([
+      '[Local] update-deps',
+      '[Actions] Update Project…',
+      'Update Project Without Fetching…',
+    ]);
+    // With no branch matching, the first row is an action.
+    expect(shown(search([web], 'commit'))).toEqual(['[Actions] Commit…']);
+    expect(SEARCH_HEADINGS).toMatchObject({ local: 'Local', remote: 'Remote', tag: 'Tags', actions: 'Actions' });
+  });
+
+  it('breaks ties by the branch checked out, then starred, then the last used, then A to Z', () => {
+    const r = repoWith('/r', {
+      locals: ['fix-c', 'fix-a', 'fix-b', 'fix-d', 'fix-e'],
+      current: 'fix-e',
+      favorites: ['fix-d'],
+      used: { 'fix-c': 200, 'fix-b': 100 },
+    });
+    expect(shown(search([r], 'fix'))).toEqual(['[Local] fix-e', 'fix-d', 'fix-c', 'fix-b', 'fix-a']);
+  });
+
+  it('matches a remote branch by its name on the remote too', () => {
+    const r = repoWith('/r', { locals: ['main'], remotes: ['origin/zeta/login', 'origin/login'] });
+    expect(shown(search([r], 'login'))).toEqual(['[Remote] origin/login', 'origin/zeta/login']);
+  });
+
+  it('offers to create a branch of the name typed only when nothing at all matches', () => {
+    const rows = search([web], 'brand-new');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'create', createName: 'brand-new', label: 'Create Branch "brand-new"…' });
+    // A name git would refuse is only told it matched nothing.
+    expect(search([web], 'no such thing')[0]).toMatchObject({ kind: 'info', label: 'No branches match "no such thing"' });
+    expect(search([web], '@')[0]?.kind).toBe('info');
+    // Something matched: no offer.
+    expect(search([web], 'login').some((r) => r.kind === 'create')).toBe(false);
+  });
+
+  describe('with several repositories', () => {
+    const api = repoWith('/api', { locals: ['main', 'develop', 'feature/login'] });
+    const both = [api, web];
+
+    it('draws a branch they share once, saying where, its actions acting in each that has it', () => {
+      const rows = search(both, 'login');
+      expect(shown(rows)).toEqual([
+        '[Local] feature/login',
+        'bugfix/login-crash',
+        '[Remote] origin/feature/login',
+        '[Tags] login-v1',
+      ]);
+      expect(rows[0]).toMatchObject({
+        kind: 'common',
+        common: { name: 'feature/login', kind: 'local' },
+        repoRoots: ['/api', '/web'],
+        description: 'in both',
+      });
+      // One repository alone has it: that repository's ref row, saying which.
+      expect(rows[1]).toMatchObject({ kind: 'ref', repoRoot: '/web' });
+      expect(rows[1]?.description).toMatch(/^in web/u);
+    });
+
+    it('lists the repositories whose names match after the branches, before the actions', () => {
+      expect(shown(search(both, 'web'))).toEqual(['[Repositories] web']);
+      const rows = search([api, web, repoWith('/website', { locals: ['main'] })], 'web');
+      expect(rows.filter((r) => r.kind === 'repo').map((r) => r.repoRoot)).toEqual(['/web', '/website']);
+    });
+
+    it('confined to one repository, lists its branches alone, and its own actions acting there', () => {
+      const rows = search(both, 'login', '/api');
+      expect(shown(rows)).toEqual(['[Local] feature/login']);
+      expect(rows[0]).toMatchObject({ kind: 'ref', repoRoot: '/api' });
+      expect(rows[0]?.description ?? '').not.toMatch(/^in /u);
+      const verbs = search(both, 'new', '/api').filter((r) => r.kind === 'verb');
+      expect(verbs.map((r) => [r.label, r.repoRoot])).toEqual([['New Branch…', '/api']]);
+      expect(search(both, 'zzz', '/api')[0]).toMatchObject({ kind: 'create', repoRoot: '/api' });
+    });
+
+    it('takes a shared branch as checked out or starred if it is so in any of them', () => {
+      const a = repoWith('/a', { locals: ['main', 'fix-1', 'fix-2'], current: 'fix-2' });
+      const b = repoWith('/b', { locals: ['main', 'fix-1', 'fix-2'], favorites: ['fix-1'] });
+      expect(shown(search([a, b], 'fix'))).toEqual(['[Local] fix-2', 'fix-1']);
+      expect(search([a, b], 'fix')[1]).toMatchObject({ favorite: true, icon: 'star-full' });
+    });
+  });
+
+  it('is what flattenTree lists while there is text in the box', () => {
+    const ctx = ctxOf([web]);
+    expect(flattenTree(ctx, new Set(), 'login').rows).toEqual(searchRows(ctx, 'login'));
+    expect(flattenTree(ctx, new Set(), '   ').rows.some((r) => r.kind === 'verb')).toBe(true);
   });
 });

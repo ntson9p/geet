@@ -13,6 +13,17 @@ pre-release convention (odd minor = pre-release).
   and the branch checked out stayed in its place by Name or Last Commit. With Group by Folder,
   both leave their folders for the top of the list, by their whole names, and every folder
   starts shut: the folder holding the branch you were on no longer opens by itself.
+- **In the Branches popup, a click or Enter on a branch opens its actions**, in the popup
+  itself, with Checkout first and selected: switching branch is Enter, Enter. **Back to
+  Branches** (or the ← in the title bar) brings the list back as you left it. A click on a
+  branch used to do nothing, and its actions were on a small `›` the keyboard could not reach;
+  the `›` is gone, the ★ stays, and Toggle Favorite is among the actions.
+- **Searching the Branches popup** lists whole branch names under Local, Remote and Tags, the
+  best match first, so Enter after typing a name opens that branch. Matching repositories and
+  actions follow the branches. With several repositories, a branch they share is one row saying
+  where it is (`in both`), and its actions act in each. When nothing matches, **Create Branch
+  "…"…** creates one with the name typed. The search used to lift a matching branch above the
+  folders it was in, and Enter on it did nothing.
 
 ## [0.2.2] — 2026-11-30
 

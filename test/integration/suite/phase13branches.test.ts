@@ -12,9 +12,13 @@ import {
 import {
   buildBranchActionItems,
   buildPopupItems,
+  commonActionItems,
   folderOf,
   HUB_VERBS,
+  refActionItems,
+  toQuickPickItems,
 } from '../../../src/branches/branchesPopup';
+import type { TreeRow } from '../../../src/branches/popupTree';
 import { activateGeet, gitWithRetry, waitFor, workspaceRepoB } from '../setup';
 
 /**
@@ -237,6 +241,68 @@ suite('P13 branches hub', () => {
         assert.ok(action.label(ctx, branch).length > 0, `${action.id} has an empty label`);
       }
     }
+  });
+
+  // ---- POST-P14du: a branch opens its actions in the popup's place ----------
+
+  test("POST-P14du: a branch row carries the star alone; a repository row keeps its ›", () => {
+    const flat = repo.model.snapshot.refs.find((r) => r.name === 'p13flat')!;
+    const refRow: TreeRow = {
+      id: 'ref:x',
+      kind: 'ref',
+      depth: 0,
+      icon: 'git-branch',
+      label: 'p13flat',
+      expandable: false,
+      actions: true,
+      searchText: 'p13flat',
+      ref: flat,
+      repoRoot: repo.root,
+    };
+    const repoRow: TreeRow = {
+      id: 'repo:x',
+      kind: 'repo',
+      depth: 0,
+      icon: 'repo',
+      label: 'b',
+      expandable: true,
+      actions: true,
+      searchText: 'b',
+      repoRoot: repo.root,
+    };
+    const [branchItem, repoItem] = toQuickPickItems([refRow, repoRow], new Set());
+    assert.deepStrictEqual(
+      (branchItem?.buttons ?? []).map((b) => b.tooltip),
+      ['Add to favorites'],
+      'a click opens the actions now: no ›',
+    );
+    assert.deepStrictEqual((repoItem?.buttons ?? []).map((b) => b.tooltip), ['Branch actions (→)']);
+  });
+
+  test("POST-P14du: a branch's actions in place: Checkout first, every one runnable, Toggle Favorite comes back", () => {
+    const ctx: BranchActionContext = { repo, name: 'p13flat', type: 'local', isCurrent: false };
+    const items = refActionItems(p2.actions, ctx, branch);
+    const runnable = items.filter((i) => i.kind !== vscode.QuickPickItemKind.Separator);
+    assert.strictEqual(runnable[0]?.label, 'Checkout', 'Checkout first, where the cursor goes');
+    assert.ok(runnable.every((i) => typeof i.run === 'function'), 'every action line runs its action');
+    // The same list the standalone menu shows, in the same order.
+    assert.deepStrictEqual(
+      runnable.map((i) => i.label),
+      buildBranchActionItems(p2.actions, ctx, branch)
+        .filter((i) => i.action !== undefined)
+        .map((i) => i.label),
+    );
+    const favorite = runnable.find((i) => i.label === 'Toggle Favorite');
+    assert.ok(favorite, 'Toggle Favorite, for the keyboard, now the row has only the star');
+    assert.strictEqual(favorite.stay, true, 'starring comes back to the list');
+    assert.ok(runnable.filter((i) => i !== favorite).every((i) => i.stay !== true));
+  });
+
+  test('POST-P14du: a branch several repositories have offers the actions that act in each', () => {
+    const items = commonActionItems([repo], { name: 'p13flat', kind: 'local' }, p2.actions);
+    assert.ok(items.length > 0, 'no common action for a local branch');
+    assert.match(items[0]?.label ?? '', /^Checkout in /u);
+    assert.ok(items.every((i) => typeof i.run === 'function'));
   });
 
   test('POST-P14bp: from the palette, with several repositories, Checkout Tag or Revision asks which', async function () {
