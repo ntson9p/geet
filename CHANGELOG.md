@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-11-30
+
 ### Changed — the Branches panel: an order per tab, and no Recent tab
 
 - **The Recent tab is gone.** It mixed the starred branches with a score of how often and
