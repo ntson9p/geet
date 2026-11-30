@@ -48,7 +48,10 @@ Keyboard reference: [keyboard.md](keyboard.md). Every setting: [settings.md](set
   behave exactly as on your command line.
 - **Authentication** — VS Code's credential UI answers git's prompts via
   Geet's askpass bridge; set `geet.terminalAuth` to extend that to
-  integrated terminals.
+  integrated terminals. For `https://github.com` it uses your GitHub account
+  in VS Code with the same scopes as VS Code's Git, and follows
+  `github.gitAuthentication` unless `geet.githubAuthentication` says On or
+  Off. Auto-fetch never asks.
 - **The index** — even the changelists paradigm leaves your staging area
   untouched unless you stage something yourself.
 

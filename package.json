@@ -117,6 +117,27 @@
             "scope": "window",
             "description": "%geet.config.terminalAuth.description%"
           },
+          "geet.githubAuthentication": {
+            "type": "string",
+            "enum": [
+              "followVSCode",
+              "on",
+              "off"
+            ],
+            "enumItemLabels": [
+              "%geet.config.githubAuthentication.followVSCode.label%",
+              "%geet.config.githubAuthentication.on.label%",
+              "%geet.config.githubAuthentication.off.label%"
+            ],
+            "enumDescriptions": [
+              "%geet.config.githubAuthentication.followVSCode%",
+              "%geet.config.githubAuthentication.on%",
+              "%geet.config.githubAuthentication.off%"
+            ],
+            "default": "followVSCode",
+            "scope": "window",
+            "description": "%geet.config.githubAuthentication.description%"
+          },
           "geet.keymap.intellij": {
             "type": "boolean",
             "default": false,

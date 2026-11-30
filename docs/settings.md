@@ -50,6 +50,17 @@ Export Geet's git credential helper (GIT_ASKPASS) into integrated terminals so c
 - Type: `boolean` · Default: `false`
 - Scope: `window`
 
+### `geet.githubAuthentication`
+
+Whether git's password prompts for `https://github.com` are answered with your GitHub account in VS Code, as VS Code's own Git does. git asks only when your own credential manager has nothing for GitHub; a sign-in then appears only for something you asked for, such as Push, Pull, Fetch or Update Project, never for auto-fetch. When off, Geet asks for a username and a password (a personal access token) instead.
+
+- Type: `string` · Default: `"followVSCode"`
+- Scope: `window`
+- Values:
+  - `followVSCode` — As VS Code's own Git: on unless github.gitAuthentication is off.
+  - `on` — Always answer with your GitHub account in VS Code.
+  - `off` — Never use your GitHub account in VS Code: a username and a password (a personal access token) are asked for instead.
+
 ### `geet.keymap.intellij`
 
 Enable the optional IntelliJ-flavored keybinding set (Ctrl+K commit, Ctrl+Shift+K push, Ctrl+T update, Alt+9 log, Ctrl+Alt+Z rollback). See docs/keyboard.md for conflicts with VS Code defaults.
