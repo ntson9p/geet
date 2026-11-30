@@ -62,7 +62,24 @@ suite('P9 local history — restore UX & destruction detection', () => {
     const s = reg.getStore(repoRoot);
     assert.ok(s, 'snapshot store missing for repoB');
     store = s;
+    // POST-P14dp: the run turns the lost-work warning off (runTests.ts); this
+    // suite tests it, so it turns it on, where the run keeps it: the workspace.
+    await warnConfig().update('warnAfterExternalLoss', true, vscode.ConfigurationTarget.Workspace);
   });
+
+  suiteTeardown(async function () {
+    this.timeout(30_000);
+    await warnConfig().update('warnAfterExternalLoss', warnedBefore, vscode.ConfigurationTarget.Workspace);
+  });
+
+  /** `geet.localHistory`, where the lost-work warning's switch is. */
+  const warnConfig = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('geet.localHistory');
+  /** The switch as the run set it, put back when the suite ends. */
+  const warnedBefore = vscode.workspace
+    .getConfiguration('geet.localHistory')
+    .inspect<boolean>('warnAfterExternalLoss')?.workspaceValue;
+  /** Long enough for the watch to have judged what the reflog last said. */
+  const settle = (ms = 1500): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
   test('T3: seed → snapshot → edits diverge → snap provider serves both directions', async function () {
     this.timeout(30_000);
@@ -317,12 +334,12 @@ suite('P9 local history — restore UX & destruction detection', () => {
   test('T4b: switching away from a branch ahead, stashing and undoing a commit outside Geet say nothing', async function () {
     this.timeout(120_000);
     const home = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+    // What the tests before did is judged before this one listens.
+    await settle();
     const events: DestructionEvent[] = [];
     const sub = reg.recovery.onDidDetectDestruction((e) => {
       if (e.repo.root === repo.root) events.push(e);
     });
-    /** Long enough for the watch to have judged what the reflog just said. */
-    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 1500));
     /** The model sees `rel` changed, at HEAD as it is now. */
     const seen = async (rel: string): Promise<void> => {
       const head = git('rev-parse', 'HEAD').trim();
@@ -380,6 +397,9 @@ suite('P9 local history — restore UX & destruction detection', () => {
       sub.dispose();
       git('reset', '--hard');
       git('switch', home);
+      // Judged while the branches still hold their commits: deleted first, the
+      // switch away from them would be a commit on no branch, said in the next test.
+      await settle();
       git('branch', '-D', 'p9t4b/home', 'p9t4b/ahead');
       await repo.refresher.refreshNow();
     }
@@ -391,9 +411,11 @@ suite('P9 local history — restore UX & destruction detection', () => {
     const inspected = config().inspect<boolean>('warnAfterExternalLoss');
     assert.strictEqual(inspected?.defaultValue, true, 'on unless turned off');
     const home = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+    // What the tests before did is judged before this one listens; and only its own losses count.
+    await settle();
     const events: DestructionEvent[] = [];
     const sub = reg.recovery.onDidDetectDestruction((e) => {
-      if (e.repo.root === repo.root) events.push(e);
+      if (e.repo.root === repo.root && e.lost.files?.includes('lh4c/t.txt') === true) events.push(e);
     });
     const loseAChange = async (text: string): Promise<void> => {
       write('lh4c/t.txt', text);
@@ -435,6 +457,8 @@ suite('P9 local history — restore UX & destruction detection', () => {
       }
       git('reset', '--hard');
       git('switch', home);
+      // Judged while the branch still holds its commit (see T4b).
+      await settle();
       git('branch', '-D', 'p9t4c/home');
       await repo.refresher.refreshNow();
     }

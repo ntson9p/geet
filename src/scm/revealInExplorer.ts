@@ -25,12 +25,22 @@
  * IntelliJ's Commit tool window has no such item (its *Select In…*, Alt+F1, does
  * it from anywhere); no key is bound, as in VS Code.
  */
+import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Core } from '../core/core';
 import { showInfo } from '../ui/notices';
-import { enclosingFolders, REPOSITORY_FOLDER, revealPath, revealTargetOf } from '../ui/revealTarget';
+import { enclosingFolders, folderHolding, REPOSITORY_FOLDER, revealPath, revealTargetOf } from '../ui/revealTarget';
+
+/** The path with links followed and Windows' 8.3 names expanded, or as it is when it cannot be read. */
+function realPathOf(p: string): string {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
 
 /** The row's own file or folder. */
 export const REVEAL_IN_EXPLORER = 'geet.revealInExplorer';
@@ -117,12 +127,20 @@ export async function revealRowInExplorer(core: Core, args: readonly unknown[], 
     full = folder;
     outcome = 'folder';
   }
-  const uri = vscode.Uri.file(full);
-  if (vscode.workspace.getWorkspaceFolder(uri) === undefined) {
+  // The Explorer knows a file by its folder's own address: the folder as it was
+  // opened (an 8.3 name, a link) may be spelled otherwise than the repository.
+  const folders = (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file');
+  const holding = folderHolding(
+    realPathOf(full),
+    folders.map((f) => realPathOf(f.uri.fsPath)),
+  );
+  const folder = holding !== undefined ? folders[holding.index] : undefined;
+  if (holding === undefined || folder === undefined) {
     record({ outcome: 'outside', path: full });
     showInfo(vscode.l10n.t("{0} is outside this window's folders, so the Explorer can't show it.", shown));
     return;
   }
+  const uri = vscode.Uri.joinPath(folder.uri, ...holding.parts);
   record({ outcome, path: full });
   // The tests leave the side bar to the views they drive.
   if (process.env['GEET_TEST'] === '1') return;

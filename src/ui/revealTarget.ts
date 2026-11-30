@@ -108,6 +108,39 @@ export function revealPath(root: string, target: RevealTarget): string {
 }
 
 /**
+ * POST-P14dq: which of the folders open in the window holds a path, as the same
+ * place however each is spelled. `real` and `folders` are real paths (Windows'
+ * 8.3 names expanded, links such as macOS' `/var` → `/private/var` followed),
+ * compared case-insensitively on Windows as every path here is. The deepest
+ * folder that holds it, and the path below it in `real`'s spelling; undefined
+ * when none does. The Explorer finds a file only by its folder's own address,
+ * so the reveal is built from that folder, never from the repository's spelling.
+ */
+export function folderHolding(
+  real: string,
+  folders: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): { readonly index: number; readonly parts: readonly string[] } | undefined {
+  const slashes = (p: string): string => {
+    const s = p.replace(/\\/gu, '/');
+    return s.length > 1 && s.endsWith('/') ? s.slice(0, -1) : s;
+  };
+  const fold = (p: string): string => (platform === 'win32' ? p.toLowerCase() : p);
+  const r = slashes(real);
+  let best: { index: number; parts: string[]; depth: number } | undefined;
+  folders.forEach((folder, index) => {
+    const f = slashes(folder);
+    const prefix = f.endsWith('/') ? f : `${f}/`;
+    const same = fold(r) === fold(f);
+    if (!same && !fold(r).startsWith(fold(prefix))) return;
+    if (best !== undefined && best.depth >= f.length) return;
+    const parts = same ? [] : r.slice(prefix.length).split('/').filter((p) => p.length > 0);
+    best = { index, parts, depth: f.length };
+  });
+  return best === undefined ? undefined : { index: best.index, parts: best.parts };
+}
+
+/**
  * POST-P14dq: the folders a deleted file or folder was in, nearest first, up to
  * the repository's own (`.`): where *Reveal Folder in Explorer View* looks for
  * the first one still on disk. `src/a/b.ts` → `src/a`, `src`, `.`.

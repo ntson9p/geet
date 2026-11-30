@@ -61,6 +61,12 @@ async function main(): Promise<void> {
           // so they keep those (`separate`, POST-P14dn); the connected editor has
           // tests that ask for it.
           'geet.merge.editor': 'separate',
+          // POST-P14dp: the suites set their scenes up with git run outside Geet,
+          // resets that drop a test's own commits among them, which the lost-work
+          // warning rightly reports. Those are not a user's losses, and its words
+          // would stand among what the suites read back from the notifications;
+          // P9's suite, which tests the warning, turns it on.
+          'geet.localHistory.warnAfterExternalLoss': false,
         },
       },
       null,

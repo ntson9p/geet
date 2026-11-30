@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canRevealInOS,
   enclosingFolders,
+  folderHolding,
   REPOSITORY_FOLDER,
   revealPath,
   revealTargetOf,
@@ -157,6 +158,41 @@ describe('a Commit-window repository row (POST-P14cb)', () => {
 
   it("leaves a list row as it was: a row's own file or folder, or nothing", () => {
     expect(revealTargetOf([{ webviewSection: 'commitRepo', repoRoot: 'D:/repos/api' }])).toBeUndefined();
+  });
+});
+
+// POST-P14dq: which folder open in the window holds a path, however each is spelled.
+describe('folderHolding', () => {
+  it('finds the folder and the path below it, in the path’s own spelling', () => {
+    expect(folderHolding('C:\\work\\web\\src\\a.ts', ['C:\\work\\api', 'C:\\work\\web'], 'win32')).toEqual({
+      index: 1,
+      parts: ['src', 'a.ts'],
+    });
+    expect(folderHolding('/home/me/web', ['/home/me/web'], 'linux')).toEqual({ index: 0, parts: [] });
+  });
+
+  it('compares Windows paths case-insensitively, as the drive letter VS Code writes in lower case', () => {
+    expect(folderHolding('D:\\Code\\Web\\src\\A.ts', ['d:\\code\\web'], 'win32')).toEqual({
+      index: 0,
+      parts: ['src', 'A.ts'],
+    });
+    // Elsewhere a case is a different name.
+    expect(folderHolding('/Code/Web/a.ts', ['/code/web'], 'linux')).toBeUndefined();
+  });
+
+  it('takes the deepest of nested folders, and a drive or the root as a folder too', () => {
+    expect(folderHolding('C:\\work\\web\\src\\a.ts', ['C:\\work', 'C:\\work\\web'], 'win32')).toEqual({
+      index: 1,
+      parts: ['src', 'a.ts'],
+    });
+    expect(folderHolding('C:\\work\\a.ts', ['C:\\'], 'win32')).toEqual({ index: 0, parts: ['work', 'a.ts'] });
+    expect(folderHolding('/srv/a.ts', ['/'], 'linux')).toEqual({ index: 0, parts: ['srv', 'a.ts'] });
+  });
+
+  it('holds nothing outside the folders, nor in a folder whose name only starts the same', () => {
+    expect(folderHolding('C:\\work\\website\\a.ts', ['C:\\work\\web'], 'win32')).toBeUndefined();
+    expect(folderHolding('C:\\elsewhere\\a.ts', ['C:\\work'], 'win32')).toBeUndefined();
+    expect(folderHolding('C:\\work\\a.ts', [], 'win32')).toBeUndefined();
   });
 });
 
