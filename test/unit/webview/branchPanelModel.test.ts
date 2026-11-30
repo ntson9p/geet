@@ -290,10 +290,10 @@ describe('the orders', () => {
       ...extra,
     });
 
-  it('lists Local by Recently Used at first: starred, the branch checked out, the last used, then the rest', () => {
+  it('lists Local by Recently Used at first: the branch checked out, starred, the last used, then the rest', () => {
     const model = buildPanel(state([web]), ui());
     expect(model.tab).toBe('local');
-    expect(names(model.branchRows)).toEqual(['develop', 'feature/login', 'main', 'bugfix/header']);
+    expect(names(model.branchRows)).toEqual(['feature/login', 'develop', 'main', 'bugfix/header']);
     // One list of whole names, the folder part dimmed, even with Group by Folder on.
     expect(model.rows.some((r) => r.kind === 'folder')).toBe(false);
     const header = model.rows.find((r) => r.kind === 'branch' && r.entry.name === 'bugfix/header');
@@ -320,34 +320,139 @@ describe('the orders', () => {
       'never-used',
       'never-used-older',
     ]);
+    // POST-P14dr: main, checked out, heads every order.
     expect(names(buildPanel(state([d], { localSortOrder: 'lastCommit' }), ui()).branchRows)).toEqual([
+      'main',
       'never-used',
       'fresh-commit',
       'never-used-older',
-      'main',
       'old-but-used',
     ]);
     expect(names(buildPanel(state([d], { localSortOrder: 'name' }), ui()).branchRows)).toEqual([
-      'fresh-commit',
       'main',
+      'fresh-commit',
       'never-used',
       'never-used-older',
       'old-but-used',
     ]);
   });
 
-  it('keeps starred branches first in every order', () => {
+  // POST-P14dr: IntelliJ's rule, in its Branches popup and its Branches tree alike.
+  it('puts the branch checked out first, then the starred ones, in every order', () => {
     const d = dated(
       [
-        ['main', 1, 0, { current: true }],
-        ['zz-starred', 9000, undefined],
+        ['zz-current', 9000, 0, { current: true }],
+        ['yy-starred', 8000, undefined],
+        ['bb-starred', 7000, undefined],
         ['aa', 2, 5],
       ],
-      { favorites: ['zz-starred'] },
+      { favorites: ['yy-starred', 'bb-starred'] },
     );
     for (const localSortOrder of ['recentlyUsed', 'name', 'lastCommit'] as const) {
-      expect(names(buildPanel(state([d], { localSortOrder }), ui()).branchRows)[0]).toBe('zz-starred');
+      expect(names(buildPanel(state([d], { localSortOrder }), ui()).branchRows), localSortOrder).toEqual([
+        'zz-current',
+        // The starred ones keep the order picked among themselves: by name, last
+        // commit, or (neither used) last commit.
+        'bb-starred',
+        'yy-starred',
+        'aa',
+      ]);
     }
+    // With Group by Folder off, the same.
+    expect(names(buildPanel(state([d], { localSortOrder: 'name', groupByFolder: false }), ui()).branchRows)).toEqual([
+      'zz-current',
+      'bb-starred',
+      'yy-starred',
+      'aa',
+    ]);
+  });
+
+  it('pins nothing when no branch is checked out and none is starred, as on a detached HEAD', () => {
+    const d = dated([
+      ['b', 5, undefined],
+      ['a', 1, undefined],
+    ]);
+    expect(names(buildPanel(state([d], { localSortOrder: 'name' }), ui()).branchRows)).toEqual(['a', 'b']);
+    expect(names(buildPanel(state([d], { localSortOrder: 'lastCommit' }), ui()).branchRows)).toEqual(['a', 'b']);
+  });
+
+  it('lifts the branch checked out and the starred ones out of their folders, above them by whole name', () => {
+    const d = dated(
+      [
+        ['feature/login', 60, 0, { current: true }],
+        ['feature/search', 30, undefined],
+        ['release/2.0', 600, undefined],
+        ['release/1.9', 900, undefined],
+        ['main', 120, 60],
+        ['develop', 5, 30],
+      ],
+      { favorites: ['release/2.0', 'develop'] },
+    );
+    const model = buildPanel(state([d], { localSortOrder: 'name' }), ui());
+    const top = model.branchRows.flatMap((r) =>
+      r.kind === 'branch' || r.kind === 'folder'
+        ? [r.kind === 'branch' ? [r.entry.name, r.prefix, r.label, r.depth] : [`${r.label}/`, r.count, r.open, r.depth]]
+        : [],
+    );
+    expect(top).toEqual([
+      // The branch checked out, then the starred ones by name, each whole, the folder part dimmed.
+      ['feature/login', 'feature/', 'login', 0],
+      ['develop', '', 'develop', 0],
+      ['release/2.0', 'release/', '2.0', 0],
+      // Then the folders, holding the rest alone and counting only them, every one shut.
+      ['feature/', 1, false, 0],
+      ['release/', 1, false, 0],
+      ['main', '', 'main', 0],
+    ]);
+    // Opened by hand, a folder holds what is left of it, not the pinned ones again.
+    const opened = buildPanel(
+      state([d], { localSortOrder: 'name' }),
+      ui({ toggled: new Set(['dir:local:feature/', 'dir:local:release/']) }),
+    );
+    expect(names(opened.branchRows)).toEqual([
+      'feature/login',
+      'develop',
+      'release/2.0',
+      'feature/search',
+      'release/1.9',
+      'main',
+    ]);
+    expect(opened.branchRows.filter((r) => r.kind === 'branch' && r.entry.name === 'feature/login')).toHaveLength(1);
+  });
+
+  it('a folder whose every branch is pinned is no folder at all', () => {
+    const d = dated([
+      ['feature/login', 60, 0, { current: true }],
+      ['main', 120, 60],
+    ]);
+    const model = buildPanel(state([d], { localSortOrder: 'name' }), ui());
+    expect(model.branchRows.some((r) => r.kind === 'folder')).toBe(false);
+    expect(names(model.branchRows)).toEqual(['feature/login', 'main']);
+  });
+
+  it('pins a branch checked out in any repository in view, each of them first', () => {
+    const a = repo('/a', { head: 'main', locals: [ref('main', { current: true }), ref('x')] });
+    const b = repo('/b', { head: 'topic/y', locals: [ref('main'), ref('topic/y', { current: true }), ref('x')] });
+    const byName = buildPanel(state([a, b], { localSortOrder: 'name' }), ui());
+    expect(names(byName.branchRows)).toEqual(['main', 'topic/y', 'x']);
+    // Narrowed to b, main is checked out in no repository in view: just a branch.
+    const onlyB = buildPanel(state([a, b], { localSortOrder: 'name' }), ui({ scope: ['/b'] }));
+    expect(names(onlyB.branchRows)).toEqual(['topic/y', 'main', 'x']);
+  });
+
+  it('pins nothing on Remote: a remote branch is never checked out or starred', () => {
+    const r = repo('/r', {
+      head: 'main',
+      locals: [ref('main', { current: true })],
+      remotes: [ref('origin/main', { remote: 'origin' }), ref('origin/a/b', { remote: 'origin' })],
+      favorites: ['main'],
+    });
+    const remote = buildPanel(state([r]), ui({ tab: 'remote' }));
+    // Folders first, as ever: a/ shut, then origin/main.
+    expect(remote.branchRows.flatMap((row) => (row.kind === 'folder' || row.kind === 'branch' ? [row.id] : []))).toEqual([
+      'dir:remote:origin:a/',
+      'br:remote:remote:origin/main',
+    ]);
   });
 
   it('takes the newest use across repositories, and counts a branch checked out in any as in use now', () => {
@@ -568,17 +673,22 @@ describe('buildPanel: one repository', () => {
     });
   });
 
-  it('folds Local by Name into folders, and opens the folder holding the current branch', () => {
+  it('folds Local by Name into folders, under the current branch and the starred ones (POST-P14dr)', () => {
     const local = onTab('local');
-    const feature = local.rows.find((r) => r.kind === 'folder' && r.label === 'feature');
+    // feature/login, checked out, left feature/ for the top: feature/ had nothing else.
+    expect(local.rows.some((r) => r.kind === 'folder' && r.label === 'feature')).toBe(false);
     const bugfix = local.rows.find((r) => r.kind === 'folder' && r.label === 'bugfix');
-    expect(feature?.kind === 'folder' && feature.open).toBe(true);
     expect(bugfix?.kind === 'folder' && bugfix.open).toBe(false);
     const login = local.rows.find((r) => r.kind === 'branch' && r.section === 'local' && r.entry.name === 'feature/login');
-    expect(login?.kind === 'branch' && login.label).toBe('login');
-    expect(login?.kind === 'branch' && login.depth).toBe(1);
-    // Starred first, then by name.
+    expect(login?.kind === 'branch' && [login.prefix, login.label, login.depth]).toEqual(['feature/', 'login', 0]);
+    // The current branch, the starred one, then the folders (bugfix/ shut), then by name.
     expect(names(local.rows)).toEqual(['feature/login', 'develop', 'main']);
+    expect(local.branchRows.flatMap((r) => (r.kind === 'branch' || r.kind === 'folder' ? [r.id] : []))).toEqual([
+      'br:local:local:feature/login',
+      'br:local:local:develop',
+      'dir:local:bugfix/',
+      'br:local:local:main',
+    ]);
   });
 
   it('lists every name flat when folders are off', () => {
@@ -605,12 +715,13 @@ describe('buildPanel: one repository', () => {
     expect(names(onTab('tags').rows)).toEqual(['v1.1', 'v1.0']);
   });
 
-  it('a toggle flips what a node does by default', () => {
-    const toggled = onTab('local', { toggled: new Set(['dir:local:feature/', 'dir:local:bugfix/']) });
-    const feature = toggled.rows.find((r) => r.id === 'dir:local:feature/');
+  it('a toggle flips what a node does by default: a folder opens, a remote shuts', () => {
+    const toggled = onTab('local', { toggled: new Set(['dir:local:bugfix/']) });
     const bugfix = toggled.rows.find((r) => r.id === 'dir:local:bugfix/');
-    expect(feature?.kind === 'folder' && feature.open).toBe(false);
     expect(bugfix?.kind === 'folder' && bugfix.open).toBe(true);
+    expect(names(toggled.rows)).toEqual(['feature/login', 'develop', 'bugfix/header', 'main']);
+    const remote = onTab('remote', { toggled: new Set(['rem:origin']) });
+    expect(remote.rows.find((r) => r.id === 'rem:origin')).toMatchObject({ kind: 'remote', open: false });
   });
 
   it('opens a card under the row it belongs to, and sizes it', () => {
@@ -674,15 +785,20 @@ describe('Collapse All', () => {
   const byName = state([web], { localSortOrder: 'name' });
 
   it('shuts every folder and remote in view, opened by hand or by default', () => {
-    // bugfix/ opened by hand; feature/ open by default, holding the current branch.
+    // bugfix/ opened by hand. (POST-P14dr: no folder opens by itself any more.)
     const toggled = new Set(['dir:local:bugfix/']);
     const local = buildPanel(byName, ui({ tab: 'local', toggled }));
     const after = buildPanel(byName, ui({ tab: 'local', toggled: collapsedAll(local.rows, toggled) }));
     const folders = after.rows.flatMap((r) => (r.kind === 'folder' ? [[r.label, r.open]] : []));
-    expect(folders).toEqual([
-      ['bugfix', false],
-      ['feature', false],
-    ]);
+    expect(folders).toEqual([['bugfix', false]]);
+    // The remotes are open by default: shutting them takes a toggle each.
+    const remote = buildPanel(byName, ui({ tab: 'remote' }));
+    const shut = collapsedAll(remote.rows, new Set());
+    expect([...shut].sort()).toEqual(['rem:origin', 'rem:upstream']);
+    const remotes = buildPanel(byName, ui({ tab: 'remote', toggled: shut })).rows.flatMap((r) =>
+      r.kind === 'remote' ? [r.open] : [],
+    );
+    expect(remotes).toEqual([false, false]);
   });
 
   it('leaves alone what is out of view, in another tab', () => {
@@ -723,12 +839,12 @@ describe('buildPanel: several repositories', () => {
     const local = buildPanel(state([api, web]), ui({ tab: 'local' }));
     const mains = local.rows.filter((r) => r.kind === 'branch' && r.section === 'local' && r.entry.name === 'main');
     expect(mains).toHaveLength(1);
-    // Recently Used across them: starred, then what is checked out somewhere (main, last
-    // used in web too, before feature/login), then the rest.
+    // Recently Used across them: what is checked out somewhere (main, last used in
+    // web too, before feature/login), then starred, then the rest (POST-P14dr).
     expect(model.rows.flatMap((r) => (r.kind === 'branch' ? [r.entry.name] : []))).toEqual([
-      'develop',
       'main',
       'feature/login',
+      'develop',
       'bugfix/header',
     ]);
   });
@@ -1044,17 +1160,18 @@ describe('where a branch is, on its row (POST-P14bt)', () => {
   });
 
   it('is on every branch row while several repositories are in view: the tabs and a search alike', () => {
-    // Every folder open: bugfix/ and refactor/ by hand, feature/ for the current branch in it.
+    // Every folder open by hand: bugfix/ and refactor/. Above them, the branches
+    // checked out (feature/login in web, main in api and shared), then the starred one.
     const local = buildPanel(
       state(three, { localSortOrder: 'name' }),
       ui({ tab: 'local', toggled: new Set(['dir:local:bugfix/', 'dir:local:refactor/']) }),
     );
     expect(whereRows(local.branchRows)).toEqual([
-      ['bugfix/header', 'in web'],
       ['feature/login', 'in web'],
-      ['refactor/types', 'in shared'],
-      ['develop', 'in api, web'],
       ['main', 'in all 3'],
+      ['develop', 'in api, web'],
+      ['bugfix/header', 'in web'],
+      ['refactor/types', 'in shared'],
     ]);
     const found = buildPanel(state(three), ui({ query: 'main' }));
     expect(whereRows(found.branchRows)).toEqual([
@@ -1064,9 +1181,9 @@ describe('where a branch is, on its row (POST-P14bt)', () => {
     ]);
     // Recently Used too, whose rows are the same rows.
     expect(whereRows(buildPanel(state(three), ui()).branchRows)).toEqual([
-      ['develop', 'in api, web'],
       ['main', 'in all 3'],
       ['feature/login', 'in web'],
+      ['develop', 'in api, web'],
       ['bugfix/header', 'in web'],
       ['refactor/types', 'in shared'],
     ]);

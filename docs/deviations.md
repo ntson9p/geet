@@ -1012,7 +1012,13 @@ itself (`branch.sort`, `tag.sort`) let one choose:
 * **Tags**: Newest First (the default) or Version (git's `version:refname`, a pre-release under
   its release).
 
-Starred branches come first in every order, as in IntelliJ. Folders are Name's alone: a date
+The branch checked out, then the starred branches, come first in every order, as in IntelliJ
+(POST-P14dr: before it the starred came first, and the branch checked out only by Recently
+Used, after them). One difference: with folders, IntelliJ keeps each at the top of its own
+folder, and Geet lifts them out to the top of the list, by whole name. Most branches one works
+on live in a folder (`feature/…`), where IntelliJ's rule would leave the branch checked out a
+folder down; the owner chose the top. With nothing left for a folder to show, every folder
+starts shut, where the one holding the current branch used to open by itself. Folders are Name's alone: a date
 order is one list, so the newest is never shut away in a folder. A row's date is what its list
 is sorted by. The order is picked from a sort button where the tabs end, which costs the panel
 no height, or from the `⋯` menu. The popup keeps IntelliJ's Recent group, now as IntelliJ

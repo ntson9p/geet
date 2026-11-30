@@ -185,7 +185,7 @@ With several repositories in view, show a dot per repository on each branch row 
 
 ### `geet.branches.localSortOrder`
 
-The order of the Branches panel's Local tab, and of local branches a search finds. Starred branches come first in every order. Changed from the More Actions menu (the `⋯` button) and the sort button at the end of the tabs.
+The order of the Branches panel's Local tab, and of local branches a search finds. The branch checked out comes first, then the starred branches, in every order. Changed from the More Actions menu (the `⋯` button) and the sort button at the end of the tabs.
 
 - Type: `string` · Default: `"recentlyUsed"`
 - Values:

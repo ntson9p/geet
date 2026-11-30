@@ -6,6 +6,14 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed
+
+- **The Branches panel's Local tab starts with the branch you are on, then your starred
+  branches**, whatever the order, as IntelliJ lists them. Starred branches used to come first,
+  and the branch checked out stayed in its place by Name or Last Commit. With Group by Folder,
+  both leave their folders for the top of the list, by their whole names, and every folder
+  starts shut: the folder holding the branch you were on no longer opens by itself.
+
 ## [0.2.2] — 2026-11-30
 
 ### Changed — the Branches panel: an order per tab, and no Recent tab

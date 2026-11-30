@@ -292,8 +292,12 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
 * **Local** — by **Recently Used** at first: the branch checked out, then the one you were on
   before it, and so on, as git's record of branch switches (the reflog) says; then the
   branches you have not been on, newest commit first. Or by **Name**, folded into folders on
-  `/` (*Group by Folder*), the folder holding the current branch open; or by **Last Commit**,
-  the newest first. Starred branches come first in every order.
+  `/` (*Group by Folder*), every folder shut at first; or by **Last Commit**, the newest first.
+* **The branch checked out heads Local, then the starred branches, in every order**
+  (POST-P14dr), as IntelliJ lists them; with several repositories in view, a branch checked out
+  in any of them. With folders, they leave their folders for the top, by whole name (the folder
+  part dimmed), so `feature/login`, checked out, is the first row rather than a folder down;
+  its folder holds the rest.
 * **Remote** — one group per remote, by **Name** (folded the same way) or by **Last Commit**,
   to see what is active and what has gone quiet (the commit's date, not when it was pushed).
 * **Tags** — **Newest First**, or by **Version**: the highest first, numbers as numbers
