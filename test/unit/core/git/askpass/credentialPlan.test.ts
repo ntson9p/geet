@@ -8,6 +8,7 @@ import {
   createCredentialAnswerer,
   GITHUB_GIT_SCOPES,
   githubAuthenticationOn,
+  hostKey,
   isGitHubHost,
   type CredentialSources,
   type HostCredentials,
@@ -176,5 +177,37 @@ describe('answering a prompt from a git run nobody asked for: auto-fetch, a read
     expect(await answer(promptOf(GITHUB_USER, false))).toBeUndefined();
     expect(await answer(promptOf(GITHUB_USER))).toBe('x-access-token');
     expect(calls).toContain('githubToken(ask)');
+  });
+});
+
+// git names the user in its password prompt and not in its username prompt (found by PR #9's CI).
+describe('one server, the user git names in its password prompt', () => {
+  it('hostKey is the server, and the user in it', () => {
+    expect(hostKey('https://github.com')).toEqual({ key: 'https://github.com' });
+    expect(hostKey('https://x-access-token@github.com')).toEqual({ key: 'https://github.com', user: 'x-access-token' });
+    expect(hostKey('https://bob%40corp@git.example.com:8443')).toEqual({
+      key: 'https://git.example.com:8443',
+      user: 'bob@corp',
+    });
+    expect(hostKey('')).toEqual({ key: '' });
+  });
+
+  it("answers a server's username and password from what the session was told for it", async () => {
+    const { s, calls } = sources({ typed: ['bob', 's3cret'] });
+    const answer = createCredentialAnswerer(s);
+    expect(await answer(promptOf(GITLAB_USER))).toBe('bob');
+    expect(await answer(promptOf(GITLAB_PASS))).toBe('s3cret');
+    // Asked once each, and the password remembered with the username it goes with.
+    expect(calls.filter((c) => c.startsWith('ask'))).toEqual(['ask(username)', 'ask(password)']);
+    expect(await answer(promptOf(GITLAB_USER))).toBe('bob');
+    expect(await answer(promptOf(GITLAB_PASS))).toBe('s3cret');
+    expect(calls.filter((c) => c.startsWith('ask'))).toHaveLength(2);
+  });
+
+  it("never gives one user's password to another on the same server", async () => {
+    const { s } = sources({ typed: ['alice-pass', 'bob-pass'] });
+    const answer = createCredentialAnswerer(s);
+    expect(await answer(promptOf("Password for 'https://alice@gitlab.example.com': "))).toBe('alice-pass');
+    expect(await answer(promptOf("Password for 'https://bob@gitlab.example.com': "))).toBe('bob-pass');
   });
 });

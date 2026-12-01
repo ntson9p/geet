@@ -92,7 +92,16 @@ export function createCredentialAnswerer(sources: CredentialSources): Credential
       return interactive ? sources.ask(prompt) : undefined;
     }
 
-    const cached = sessionCache.get(host) ?? {};
+    // git names the user in its password prompt (`https://x-access-token@github.com`)
+    // but not in its username prompt: the session remembers both under the
+    // server, and a password asked for another user than the remembered one is
+    // that user's to give.
+    const { key, user } = hostKey(host);
+    const remembered = sessionCache.get(key);
+    const cached: HostCredentials =
+      remembered !== undefined && (user === undefined || remembered.username === undefined || remembered.username === user)
+        ? remembered
+        : {};
     const cachedValue = prompt.kind === 'username' ? cached.username : cached.password;
     if (cachedValue !== undefined) return cachedValue;
 
@@ -102,7 +111,7 @@ export function createCredentialAnswerer(sources: CredentialSources): Credential
         const token = await sources.githubToken(interactive);
         if (token !== undefined) {
           const creds: HostCredentials = { username: 'x-access-token', password: token };
-          sessionCache.set(host, creds);
+          sessionCache.set(key, creds);
           return prompt.kind === 'username' ? creds.username : creds.password;
         }
       } catch (err) {
@@ -110,10 +119,11 @@ export function createCredentialAnswerer(sources: CredentialSources): Credential
       }
     }
 
+    // Remembered credentials keep the key they were stored under: the prompt's own host.
     const stored = await sources.storedCredentials(host);
     const storedValue = prompt.kind === 'username' ? stored?.username : stored?.password;
     if (stored !== undefined && storedValue !== undefined) {
-      sessionCache.set(host, { ...sessionCache.get(host), ...stored });
+      sessionCache.set(key, { ...cached, ...stored });
       return storedValue;
     }
 
@@ -124,11 +134,27 @@ export function createCredentialAnswerer(sources: CredentialSources): Credential
 
     const value = await sources.ask(prompt);
     if (value === undefined) return undefined;
-    const updated: HostCredentials = { ...sessionCache.get(host) };
+    const updated: HostCredentials = { ...cached, ...(user !== undefined ? { username: user } : {}) };
     if (prompt.kind === 'username') updated.username = value;
     else updated.password = value;
-    sessionCache.set(host, updated);
+    sessionCache.set(key, updated);
     if (prompt.kind === 'password' && host.length > 0) sources.offerToRemember(host, updated);
     return value;
   };
+}
+
+/**
+ * The server a prompt's host names, and the user in it, if any:
+ * `https://bob@gitlab.example.com` is `https://gitlab.example.com` and `bob`.
+ * A host that is not a URL is its own key.
+ */
+export function hostKey(host: string): { key: string; user?: string } {
+  try {
+    const url = new URL(host);
+    const user = url.username.length > 0 ? decodeURIComponent(url.username) : undefined;
+    const key = `${url.protocol}//${url.host}`;
+    return user !== undefined ? { key, user } : { key };
+  } catch {
+    return { key: host };
+  }
 }
