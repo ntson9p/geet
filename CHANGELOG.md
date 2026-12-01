@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.3] — 2026-12-01
+
 ### Changed
 
 - **The Branches panel's Local tab starts with the branch you are on, then your starred
