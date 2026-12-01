@@ -113,6 +113,50 @@ export function closeTabs(state: LogTabsState, ids: readonly string[]): LogTabsS
   return { ...state, tabs, active: closing.has(state.active) ? MAIN_LOG_TAB : state.active };
 }
 
+/**
+ * POST-P14ds: hands the Log's page the tab a command brings forward, however
+ * far the page has started.
+ *
+ * A command that opens or picks a tab (Show in New Log Tab, File History,
+ * Compare with Current, an update's Show in Log, a push's Show Details) shows
+ * the Log first. When that creates the view — the first time after VS Code
+ * starts with the panel hidden, say — the command runs on while the page is
+ * still loading, and the event that names its tab reaches a page with no one
+ * listening yet. The page then opened on the tab it had in front last time,
+ * and made that one active. So until the page asks for its tabs, the first
+ * thing it does and only once its listeners are in place, the tab waits here
+ * and rides on that answer.
+ */
+export class TabHandover {
+  private listening = false;
+  private pending: string | undefined;
+
+  /** A page is loading, or gone: it hears nothing until it asks for its tabs. */
+  pageStarting(): void {
+    this.listening = false;
+  }
+
+  /**
+   * A command brings `tab` forward: a Log tab's id, a fixed tab (`console`,
+   * `worktrees`), or `log` for the active Log tab. The event is sent anyway;
+   * a page not yet listening gets the tab from its first `log/tabs` instead.
+   */
+  bringForward(tab: string): void {
+    if (!this.listening) this.pending = tab;
+  }
+
+  /**
+   * The page asks for its tabs: it listens from now on.
+   * @returns the tab a command asked for meanwhile, the last one, once.
+   */
+  pageAsked(): string | undefined {
+    this.listening = true;
+    const tab = this.pending;
+    this.pending = undefined;
+    return tab;
+  }
+}
+
 export function activateTab(state: LogTabsState, id: string): LogTabsState {
   if (state.active === id || !state.tabs.some((tab) => tab.id === id)) return state;
   return { ...state, active: id };

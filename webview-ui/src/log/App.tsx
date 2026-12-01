@@ -150,9 +150,15 @@ export function App() {
         setActiveLog(dto.active);
         const known = (id: string | undefined): id is string =>
           id !== undefined && (isFixed(id) || dto.tabs.some((t) => t.id === id));
-        // Something asked for a tab before this view could hear it (POST-P14af),
-        // else the item that was in front before the reload, else the host's.
-        const first = known(dto.show) ? dto.show : known(boot.tab) ? boot.tab : dto.active;
+        // A tab a command opened or picked before this view could hear it
+        // (POST-P14af, POST-P14ds); else the Console or Worktrees, if one was
+        // in front before the reload; else the Log tab the host has active.
+        // Which Log tab is in front is the host's to say: it keeps it, and a
+        // command may have moved it while this page was loading. The page used
+        // to restore its own, over a tab Show in New Log Tab had just opened,
+        // and then made the host act on that old one too.
+        const fixedBefore = boot.tab !== undefined && isFixed(boot.tab) ? boot.tab : undefined;
+        const first = known(dto.show) ? dto.show : (fixedBefore ?? dto.active);
         show(first, { tell: !isFixed(first) && first !== dto.active });
         setReady(true);
       },
