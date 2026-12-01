@@ -5,11 +5,22 @@ import {
   childRows,
   flattenTree,
   HUB_VERBS,
+  localOrder,
   matchRank,
+  NAV_VERBS,
+  nodeIds,
+  operationStatus,
+  operationVerbs,
   projectVerbs,
+  recentRefs,
+  refDescription,
   rootRows,
   SEARCH_HEADINGS,
   searchRows,
+  shortAge,
+  SHOW_GIT_LOG_VERB,
+  SHOW_SIDE_BAR_VERB,
+  trackingNews,
   whereText,
   type RepoRefs,
   type TreeContext,
@@ -291,7 +302,8 @@ describe('searchRows (POST-P14du)', () => {
       'Update Project Without Fetching…',
     ]);
     // With no branch matching, the first row is an action.
-    expect(shown(search([web], 'commit'))).toEqual(['[Actions] Commit…']);
+    // POST-P14dv: and the side bar, which holds the Commit window.
+    expect(shown(search([web], 'commit'))).toEqual(['[Actions] Commit…', 'Show Geet Side Bar']);
     expect(SEARCH_HEADINGS).toMatchObject({ local: 'Local', remote: 'Remote', tag: 'Tags', actions: 'Actions' });
   });
 
@@ -372,5 +384,256 @@ describe('searchRows (POST-P14du)', () => {
     const ctx = ctxOf([web]);
     expect(flattenTree(ctx, new Set(), 'login').rows).toEqual(searchRows(ctx, 'login'));
     expect(flattenTree(ctx, new Set(), '   ').rows.some((r) => r.kind === 'verb')).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// POST-P14dv: Recent, the rows, the top, the ways into Geet's views
+// ---------------------------------------------------------------------------
+
+describe('POST-P14dv: the popup (#3–#7)', () => {
+  const NOW = 1_800_000_000;
+  const H = 3600;
+  const D = 86400;
+
+  /** A local branch: `extra` its tracking, dates and whether it is checked out. */
+  const local = (name: string, extra: Partial<RefInfo> = {}): RefInfo => ({ ...ref(name, 'head'), ...extra });
+  const remoteRef = (name: string, extra: Partial<RefInfo> = {}): RefInfo => ({ ...ref(name, 'remote'), ...extra });
+
+  function web(extra: Partial<RepoRefs> = {}): RepoRefs {
+    return {
+      root: '/web',
+      name: 'web',
+      currentBranch: 'main',
+      locals: [
+        local('main', { isHead: true, upstream: 'origin/main', ahead: 1, creatorDate: NOW - 5 * H }),
+        local('develop', { upstream: 'origin/develop', creatorDate: NOW - 2 * D }),
+        local('feature/login', { upstream: 'origin/feature/login', creatorDate: NOW - 3 * D }),
+        local('feature/search', { creatorDate: NOW - 9 * D }),
+        local('release/2.0', { upstream: 'origin/release/2.0', creatorDate: NOW - 20 * D }),
+        local('update-deps', { upstream: 'origin/develop', creatorDate: NOW - 4 * D }),
+      ],
+      remotes: [
+        remoteRef('origin/main'),
+        remoteRef('origin/develop'),
+        remoteRef('origin/feature/login'),
+        remoteRef('origin/release/2.0'),
+      ],
+      tags: [],
+      favorites: new Set(['release/2.0']),
+      used: new Map([
+        ['main', NOW - 60],
+        ['feature/login', NOW - 2 * H],
+        ['develop', NOW - 3 * D],
+      ]),
+      recent: ['feature/login', 'develop'],
+      ...extra,
+    };
+  }
+  /** The popup's context: compact, with ages and folders. */
+  const popup = (repos: RepoRefs[], extra: Partial<TreeContext> = {}): TreeContext => ({
+    repos,
+    commonLocals: [],
+    commonRemotes: [],
+    commonTags: [],
+    showInOut: true,
+    compact: true,
+    groupByFolder: true,
+    now: NOW,
+    ...extra,
+  });
+  /** Each row as `label · description`, indented by its depth. */
+  const shown = (rows: readonly TreeRow[]) =>
+    rows.map((r) => `${'  '.repeat(r.depth)}${r.label}${r.description !== undefined ? ` · ${r.description}` : ''}`);
+  const open = (ctx: TreeContext, ids: readonly string[]) => flattenTree(ctx, new Set(ids)).rows;
+
+  describe('#3 Recent', () => {
+    it('heads the branches, open as the popup opens it: the branch checked out first, then the last used', () => {
+      const rows = open(popup([web()]), [nodeIds.recent('/web')]);
+      expect(shown(rows)).toEqual([
+        'Update Project…',
+        'Commit…',
+        'Push…',
+        'New Branch…',
+        'Checkout Tag or Revision…',
+        'Recent · 3',
+        '  main · ↑1 · now',
+        '  feature/login · 2h',
+        '  develop · 3d',
+        'Local Branches · 6',
+        'Remote Branches · 4',
+      ]);
+      // Its rows have ids of their own: the same branches have rows in Local too.
+      expect(rows.find((r) => r.label === 'main' && r.depth === 1)?.id).toBe(nodeIds.recentRef('/web', 'main'));
+      // A rule above it, none between it and Local.
+      expect(rows.find((r) => r.label === 'Recent')?.separator).toBe('');
+      expect(rows.find((r) => r.label === 'Local Branches')?.separator).toBeUndefined();
+    });
+
+    it('lists whole names, drops branches since deleted, and is gone when off or empty', () => {
+      const gone = web({ recent: ['feature/login', 'no-longer-here'] });
+      expect(recentRefs(gone).map((r) => r.name)).toEqual(['main', 'feature/login']);
+      expect(recentRefs(web({ recent: undefined }))).toEqual([]);
+      const off = rootRows(popup([web({ recent: undefined })]));
+      expect(off.some((r) => r.recent === true)).toBe(false);
+      // Detached, no history: nothing to show, so no section.
+      const detached = web({
+        recent: [],
+        locals: web().locals.map((r) => ({ ...r, isHead: false })),
+      });
+      expect(rootRows(popup([detached])).some((r) => r.recent === true)).toBe(false);
+    });
+
+    it('sits in each repository’s own level when there are several, named for it', () => {
+      const api: RepoRefs = { ...web(), root: '/api', name: 'api' };
+      const ctx = popup([api, web()], { commonLocals: ['main'] });
+      const top = rootRows(ctx);
+      expect(top.some((r) => r.recent === true)).toBe(false);
+      const inside = childRows(ctx, top.find((r) => r.kind === 'repo' && r.repoRoot === '/api')!);
+      expect(inside.map((r) => r.label)).toEqual([
+        'New Branch…',
+        'Checkout Tag or Revision…',
+        'Recent in api',
+        'Local Branches in api',
+        'Remote Branches in api',
+      ]);
+    });
+  });
+
+  describe('#4 the rows', () => {
+    it('say only what is news — another name tracked, not published, not tracking, gone — then the age', () => {
+      const remotes = web().remotes;
+      expect(trackingNews(local('develop', { upstream: 'origin/develop' }), remotes)).toBeUndefined();
+      expect(trackingNews(local('update-deps', { upstream: 'origin/develop' }), remotes)).toBe('→ origin/develop');
+      expect(trackingNews(local('old', { upstream: 'origin/old', upstreamGone: true }), remotes)).toBe('upstream gone');
+      expect(trackingNews(local('spike'), remotes)).toBe('not published');
+      expect(trackingNews(local('develop'), remotes)).toBe('not tracking');
+      // No remote branch known: there is nothing to publish to yet.
+      expect(trackingNews(local('spike'), [])).toBeUndefined();
+      expect(trackingNews(remoteRef('origin/main'), remotes)).toBeUndefined();
+
+      const update = local('update-deps', { upstream: 'origin/develop', ahead: 1, behind: 2 });
+      expect(refDescription(update, true, { remotes, age: '4d' })).toBe('↓2 ↑1 · → origin/develop · 4d');
+      expect(refDescription(update, false, { remotes })).toBe('→ origin/develop');
+      expect(refDescription(local('develop', { upstream: 'origin/develop' }), true, { remotes })).toBe('');
+    });
+
+    it('date a row by its last use in Recent and by its last commit elsewhere; no date without `now`', () => {
+      expect(shortAge(NOW, NOW - 30)).toBe('now');
+      expect(shortAge(NOW, NOW - 5 * 60)).toBe('5m');
+      expect(shortAge(NOW, NOW - 5 * H)).toBe('5h');
+      expect(shortAge(NOW, NOW - 3 * D)).toBe('3d');
+      expect(shortAge(NOW, NOW - 14 * D)).toBe('2w');
+      expect(shortAge(NOW, NOW - 90 * D)).toBe('3mo');
+      expect(shortAge(NOW, NOW - 800 * D)).toBe('2y');
+      expect(shortAge(NOW, undefined)).toBe('');
+      const ctx = popup([web()]);
+      const localRows = childRows(ctx, rootRows(ctx).find((r) => r.section === 'local')!);
+      expect(localRows.find((r) => r.label === 'main')?.description).toBe('↑1 · 5h');
+      // The tree view passes no `now`: no ages there.
+      const tree = popup([web()], { now: undefined });
+      const treeLocal = childRows(tree, rootRows(tree).find((r) => r.section === 'local')!);
+      expect(treeLocal.find((r) => r.label === 'main')?.description).toBe('↑1');
+    });
+
+    it('list Local as the Branches panel does: checked out, then starred, lifted out of their folders', () => {
+      const ctx = popup([web()]);
+      const section = rootRows(ctx).find((r) => r.section === 'local')!;
+      const rows = childRows(ctx, section);
+      expect(rows.map((r) => `${r.kind}:${r.label}`)).toEqual([
+        'ref:main',
+        'ref:release/2.0',
+        'group:feature',
+        'ref:develop',
+        'ref:update-deps',
+      ]);
+      // The folders hold the rest alone: release/ had only the starred one.
+      expect(rows.find((r) => r.label === 'feature')?.description).toBe('2');
+      expect(localOrder(web()).pinned.map((r) => r.name)).toEqual(['main', 'release/2.0']);
+    });
+
+    it('follow Group by Folder: off, every section lists whole names', () => {
+      const ctx = popup([web()], { groupByFolder: false });
+      const top = rootRows(ctx);
+      const locals = childRows(ctx, top.find((r) => r.section === 'local')!);
+      expect(locals.map((r) => r.label)).toEqual(['main', 'release/2.0', 'develop', 'feature/login', 'feature/search', 'update-deps']);
+      const remotes = childRows(ctx, top.find((r) => r.section === 'remote')!);
+      expect(remotes.every((r) => r.kind === 'ref' && r.label.startsWith('origin/'))).toBe(true);
+    });
+  });
+
+  describe('#5 the top', () => {
+    it('keeps IntelliJ’s five in the popup; Update Project Without Fetching is found by typing', () => {
+      const verbs = (rows: readonly TreeRow[]) => rows.filter((r) => r.kind === 'verb').map((r) => r.label);
+      expect(verbs(rootRows(popup([web()])))).toEqual([
+        'Update Project…',
+        'Commit…',
+        'Push…',
+        'New Branch…',
+        'Checkout Tag or Revision…',
+      ]);
+      // The tree view, which cannot be typed into, keeps it.
+      expect(verbs(rootRows(popup([web()], { compact: undefined })))).toContain('Update Project Without Fetching…');
+      expect(verbs(flattenTree(popup([web()]), new Set(), 'fetching').rows)).toContain('Update Project Without Fetching…');
+    });
+
+    it('puts a rebase under way first: its status, Resolve while conflicts are left, Continue, Skip, Abort', () => {
+      const rows = rootRows(popup([web({ operation: { kind: 'rebase', conflicts: 2, step: 2, total: 5 } })]));
+      expect(shown(rows.slice(0, 5))).toEqual([
+        'Resolve Conflicts… · Rebasing 2/5 · 2 conflicts',
+        'Continue Rebase',
+        'Skip Commit',
+        'Abort Rebase',
+        'Update Project…',
+      ]);
+      expect(rows.slice(0, 4).map((r) => [r.verb?.command, r.repoRoot])).toEqual([
+        ['geet.conflicts.resolve', '/web'],
+        ['geet.rebase.continue', '/web'],
+        ['geet.rebase.skip', '/web'],
+        ['geet.rebase.abort', '/web'],
+      ]);
+      // A rule between them and the verbs.
+      expect(rows[4]?.separator).toBe('');
+    });
+
+    it('names a merge’s Continue Commit Merge, as the Branches panel does; each operation its own words', () => {
+      const labels = (operation: RepoRefs['operation']) => operationVerbs(web({ operation }), false).map((v) => v.label);
+      expect(labels({ kind: 'merge', conflicts: 0 })).toEqual(['Commit Merge', 'Abort Merge']);
+      expect(labels({ kind: 'cherry-pick', conflicts: 1 })).toEqual(['Resolve Conflicts…', 'Continue Cherry-Pick', 'Abort Cherry-Pick']);
+      expect(labels({ kind: 'revert', conflicts: 0 })).toEqual(['Continue Revert', 'Abort Revert']);
+      expect(operationVerbs(web({ operation: { kind: 'merge', conflicts: 0 } }), false)[0]?.command).toBe('geet.merge.continueOp');
+      expect(operationStatus({ kind: 'merge', conflicts: 1 })).toBe('Merging · 1 conflict');
+      // With several repositories, each names its own.
+      expect(operationVerbs(web({ operation: { kind: 'merge', conflicts: 0 } }), true).map((v) => v.label)).toEqual([
+        'Commit Merge in web',
+        'Abort Merge in web',
+      ]);
+      expect(operationVerbs(web(), false)).toEqual([]);
+    });
+
+    it('finds each operation action by its own words: `abort` is Abort Rebase alone', () => {
+      const ctx = popup([web({ operation: { kind: 'rebase', conflicts: 1 } })]);
+      const found = (q: string) => searchRows(ctx, q).filter((r) => r.kind === 'verb').map((r) => r.label);
+      expect(found('abort')).toEqual(['Abort Rebase']);
+      expect(found('rebase')).toEqual(['Resolve Conflicts…', 'Continue Rebase', 'Skip Commit', 'Abort Rebase', 'Update Project…', 'Update Project Without Fetching…']);
+    });
+  });
+
+  describe('#6 and #7 the ways into Geet’s views', () => {
+    it('are found by typing, after the branches, and run VS Code’s own commands for the two views', () => {
+      const ctx = popup([web()]);
+      const actions = (q: string) => searchRows(ctx, q).filter((r) => r.kind === 'verb');
+      expect(actions('git log').map((r) => [r.label, r.verb?.command])).toEqual([['Show Git Log', 'geet.log.focus']]);
+      expect(actions('graph').map((r) => r.label)).toEqual(['Show Git Log']);
+      expect(actions('side bar').map((r) => [r.label, r.verb?.command])).toEqual([['Show Geet Side Bar', 'workbench.view.extension.geet']]);
+      expect(NAV_VERBS.map((v) => v.label)).toEqual(['Show Git Log', 'Show Geet Side Bar']);
+      expect(SHOW_GIT_LOG_VERB.icon).not.toBe('history'); // Recent has the clock.
+      expect(SHOW_SIDE_BAR_VERB.searchOnly).toBe(true);
+    });
+
+    it('are never rows of the tree, which is in the side bar already', () => {
+      const all = [...rootRows(popup([web()])), ...rootRows(popup([web()], { compact: undefined }))];
+      expect(all.some((r) => r.verb !== undefined && NAV_VERBS.includes(r.verb))).toBe(false);
+    });
   });
 });

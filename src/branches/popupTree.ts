@@ -36,6 +36,12 @@ export interface HubVerb {
   readonly keywords?: string;
   /** Verbs that act on the project sit above the rule; the rest below it. */
   readonly group: 'project' | 'branch';
+  /**
+   * POST-P14dv: found by typing alone. The popup's top leaves it out (the
+   * owner kept IntelliJ's five there); the Branches (Tree) view, which
+   * cannot be typed into, still lists it.
+   */
+  readonly searchOnly?: boolean;
 }
 
 export const HUB_VERBS: readonly HubVerb[] = [
@@ -54,6 +60,8 @@ export const HUB_VERBS: readonly HubVerb[] = [
     icon: 'arrow-down',
     keywords: 'pull merge rebase update offline last fetched',
     group: 'project',
+    // POST-P14dv: Geet's own; `update` finds it.
+    searchOnly: true,
   },
   {
     command: 'geet.commit',
@@ -114,6 +122,33 @@ export function projectVerbs(repoCount: number): readonly HubVerb[] {
 }
 
 /**
+ * POST-P14dv (#6, #7): the popup's two ways into Geet's own views — the Log in
+ * the Geet panel, and the Geet side bar (Commit, Repositories, Branches), each
+ * as it was left. Buttons in the popup's header, and found by typing, so the
+ * keyboard reaches them too. Never in the tree view, which is in the side bar.
+ */
+export const SHOW_GIT_LOG_VERB: HubVerb = {
+  command: 'geet.log.focus',
+  label: 'Show Git Log',
+  // The bottom panel's icon: Recent has the clock.
+  icon: 'layout-panel',
+  keywords: 'log graph history panel geet',
+  group: 'project',
+  searchOnly: true,
+};
+
+export const SHOW_SIDE_BAR_VERB: HubVerb = {
+  command: 'workbench.view.extension.geet',
+  label: 'Show Geet Side Bar',
+  icon: 'layout-sidebar-left',
+  keywords: 'side bar sidebar commit branches repositories geet',
+  group: 'project',
+  searchOnly: true,
+};
+
+export const NAV_VERBS: readonly HubVerb[] = [SHOW_GIT_LOG_VERB, SHOW_SIDE_BAR_VERB];
+
+/**
  * A ref name every root carries, which is what makes it actionable across all
  * of them. IntelliJ calls these `Common Local Branches` / `Common Remote
  * Branches` / `Common Tags`.
@@ -146,6 +181,23 @@ export interface RepoRefs {
    * reflog does not name is absent too.
    */
   readonly used?: ReadonlyMap<string, number>;
+  /**
+   * POST-P14dv (#3): the Recent section's other branches, the last used first,
+   * the one checked out left out (it heads the section anyway). Absent: no
+   * Recent section (Show Recent Branches off, or the tree view).
+   */
+  readonly recent?: readonly string[];
+  /** POST-P14dv (#5): what git is in the middle of here, for the popup's Continue / Abort rows. */
+  readonly operation?: PopupOperation;
+}
+
+/** A merge, rebase, cherry-pick or revert under way, as the Branches panel's banner reads it. */
+export interface PopupOperation {
+  readonly kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert';
+  /** Conflicted paths still to resolve. */
+  readonly conflicts: number;
+  readonly step?: number;
+  readonly total?: number;
 }
 
 export interface TreeContext {
@@ -154,6 +206,18 @@ export interface TreeContext {
   readonly commonRemotes: readonly string[];
   readonly commonTags: readonly string[];
   readonly showInOut: boolean;
+  /**
+   * POST-P14dv: the popup's top. Verbs found by typing alone (`searchOnly`)
+   * are left out of it; the tree view, which cannot be typed into, keeps them.
+   */
+  readonly compact?: boolean;
+  /**
+   * POST-P14dv (#4): `geet.branches.groupByFolder`. Off, every section lists
+   * whole names. Absent, folders (the tree view).
+   */
+  readonly groupByFolder?: boolean;
+  /** POST-P14dv (#4): now, in unix seconds, for each row's age. Absent, no ages (the tree view). */
+  readonly now?: number;
 }
 
 /**
@@ -211,6 +275,8 @@ export interface TreeRow {
   readonly repoRoots?: readonly string[];
   /** POST-P14du: a `create` row's branch name. */
   readonly createName?: string;
+  /** POST-P14dv: the Recent section's row. */
+  readonly recent?: boolean;
   /** Set on group rows, so children can be recomputed from the row alone. */
   readonly section?: SectionKey;
   readonly prefix?: string;
@@ -237,6 +303,12 @@ export const nodeIds = {
   common: (kind: CommonRef['kind']): string => `common:${kind}`,
   /** Convenience for callers that want a repository's local-branch list open. */
   locals: (root: string): string => `repo:${root}|local`,
+  /** POST-P14dv: a repository's Recent section. */
+  recent: (root: string): string => `repo:${root}|recent`,
+  /** POST-P14dv: a branch's row in Recent; it has a row in Local too, so an id of its own. */
+  recentRef: (root: string, name: string): string => `recent:${root}|${name}`,
+  /** A local branch's row in Local (and in a search). */
+  localRef: (root: string, name: string): string => `ref:${root}|head|${name}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -281,16 +353,63 @@ function cap(n: number | undefined): string {
   return value > 99 ? '99+' : String(value);
 }
 
-/** `↓99+ ↑99+  origin/develop` — the dim half of a ref row. */
-export function refDescription(ref: RefInfo, showInOut: boolean): string {
+/** `3h`, `2d`, `5mo` — the Branches panel's short age (`shortAge`), or '' for no date. */
+export function shortAge(now: number, then: number | undefined): string {
+  if (then === undefined) return '';
+  const s = Math.max(0, now - then);
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}d`;
+  if (s < 86400 * 30) return `${Math.floor(s / (86400 * 7))}w`;
+  if (s < 86400 * 365) return `${Math.floor(s / (86400 * 30))}mo`;
+  return `${Math.floor(s / (86400 * 365))}y`;
+}
+
+/**
+ * POST-P14dv (#4): what a local branch's tracking says that is news, in the
+ * Branches panel's words — `→ origin/develop` (it tracks a branch of another
+ * name, so a push goes there), `upstream gone`, and, with no upstream,
+ * `not tracking` (the remote has a branch of its name) or `not published`.
+ * Nothing for the usual case, a branch tracking its own name on the remote,
+ * which only repeated the row's name, nor where no remote branch is known.
+ * `remotes` are the repository's remote branches.
+ */
+export function trackingNews(ref: RefInfo, remotes: readonly RefInfo[]): string | undefined {
+  if (ref.type !== 'head') return undefined;
+  if (ref.upstream === undefined) {
+    if (remotes.length === 0) return undefined;
+    const twin = remotes.some((r) => r.remote !== undefined && r.name === `${r.remote}/${ref.name}`);
+    return twin ? 'not tracking' : 'not published';
+  }
+  if (ref.upstreamGone === true) return 'upstream gone';
+  const remote = remotes.find((r) => r.name === ref.upstream)?.remote;
+  const cut = remote !== undefined ? remote.length + 1 : ref.upstream.indexOf('/') + 1;
+  return ref.upstream.slice(cut) === ref.name ? undefined : `→ ${ref.upstream}`;
+}
+
+/**
+ * The dim half of a ref row (POST-P14dv, #4): `↓4 ↑2 · → origin/develop · 3h`
+ * — the counts, then only what is news (`trackingNews`), then the age (`age`,
+ * what the caller dates it by). Until POST-P14dv it always named the branch
+ * tracked, which was the row's own name on `origin` nearly every time.
+ */
+export function refDescription(
+  ref: RefInfo,
+  showInOut: boolean,
+  o: { readonly remotes?: readonly RefInfo[]; readonly age?: string } = {},
+): string {
   const parts: string[] = [];
   if (showInOut) {
-    if ((ref.behind ?? 0) > 0) parts.push(`↓${cap(ref.behind)}`);
-    if ((ref.ahead ?? 0) > 0) parts.push(`↑${cap(ref.ahead)}`);
+    const counts: string[] = [];
+    if ((ref.behind ?? 0) > 0) counts.push(`↓${cap(ref.behind)}`);
+    if ((ref.ahead ?? 0) > 0) counts.push(`↑${cap(ref.ahead)}`);
+    if (counts.length > 0) parts.push(counts.join(' '));
   }
-  if (ref.upstreamGone === true) parts.push('upstream gone');
-  else if (ref.upstream !== undefined) parts.push(ref.upstream);
-  return parts.join('  ');
+  const news = trackingNews(ref, o.remotes ?? []);
+  if (news !== undefined) parts.push(news);
+  if (o.age !== undefined && o.age.length > 0) parts.push(o.age);
+  return parts.join(' · ');
 }
 
 /**
@@ -313,6 +432,37 @@ export function orderRefs(refs: readonly RefInfo[], favorites: ReadonlySet<strin
     const fb = favorites.has(b.name) ? 0 : 1;
     return fa - fb || a.name.localeCompare(b.name);
   });
+}
+
+/**
+ * POST-P14dv (#4): Local's order, the Branches panel's rule (POST-P14dr) —
+ * the branch checked out, then the starred ones, lifted out of their folders
+ * to the top of Local by whole name; the rest A–Z, in folders.
+ */
+export function localOrder(repo: RepoRefs): { pinned: RefInfo[]; rest: RefInfo[] } {
+  const isPinned = (r: RefInfo): boolean => r.isHead === true || repo.favorites.has(r.name);
+  const byName = (a: RefInfo, b: RefInfo): number => a.name.localeCompare(b.name);
+  return {
+    pinned: repo.locals
+      .filter(isPinned)
+      .sort((a, b) => (b.isHead === true ? 1 : 0) - (a.isHead === true ? 1 : 0) || byName(a, b)),
+    rest: repo.locals.filter((r) => !isPinned(r)).sort(byName),
+  };
+}
+
+/**
+ * POST-P14dv (#3): the Recent section's branches — the one checked out first
+ * (IntelliJ's way, the owner's choice), then `repo.recent`, the last used
+ * first. Branches since deleted drop out; none when the section is off.
+ */
+export function recentRefs(repo: RepoRefs): RefInfo[] {
+  if (repo.recent === undefined) return [];
+  const byName = new Map(repo.locals.map((r) => [r.name, r]));
+  const current = repo.locals.find((r) => r.isHead === true);
+  const others = repo.recent
+    .map((name) => byName.get(name))
+    .filter((r): r is RefInfo => r !== undefined && r.isHead !== true);
+  return [...(current !== undefined ? [current] : []), ...others];
 }
 
 /** `develop  ↓238` — the dim half of a repository row. */
@@ -451,17 +601,33 @@ function folderRow(
   };
 }
 
+/**
+ * A row's age (POST-P14dv, #4), what the list it is in is about: in Recent
+ * when it was last used (`now` for the branch checked out), elsewhere its last
+ * commit's. Nothing without `ctx.now` (the tree view).
+ */
+function refAge(ctx: TreeContext, repo: RepoRefs, ref: RefInfo, byUse: boolean): string | undefined {
+  if (ctx.now === undefined) return undefined;
+  if (byUse) return ref.isHead === true ? 'now' : shortAge(ctx.now, repo.used?.get(ref.name));
+  return shortAge(ctx.now, ref.creatorDate);
+}
+
 function refRow(
+  ctx: TreeContext,
   repo: RepoRefs,
   ref: RefInfo,
   prefix: string,
   depth: number,
-  showInOut: boolean,
+  o: { readonly byUse?: boolean; readonly id?: string } = {},
 ): TreeRow {
   const favorite = repo.favorites.has(ref.name);
-  const description = refDescription(ref, showInOut);
+  const age = refAge(ctx, repo, ref, o.byUse === true);
+  const description = refDescription(ref, ctx.showInOut, {
+    remotes: repo.remotes,
+    ...(age !== undefined ? { age } : {}),
+  });
   return {
-    id: `ref:${repo.root}|${ref.type}|${ref.name}`,
+    id: o.id ?? `ref:${repo.root}|${ref.type}|${ref.name}`,
     kind: 'ref',
     depth,
     icon: refIcon(ref, favorite),
@@ -474,6 +640,92 @@ function refRow(
     favorite,
     repoRoot: repo.root,
   };
+}
+
+/** POST-P14dv (#3): a repository's Recent section: `Recent`, or `Recent in api` inside a repository's level. */
+function recentRow(repo: RepoRefs, count: number, depth: number, named: boolean): TreeRow {
+  return {
+    id: nodeIds.recent(repo.root),
+    kind: 'group',
+    depth,
+    icon: 'history',
+    label: named ? `Recent in ${repo.name}` : 'Recent',
+    description: String(count),
+    expandable: true,
+    actions: false,
+    searchText: 'Recent',
+    repoRoot: repo.root,
+    recent: true,
+  };
+}
+
+/** What the operation is called in its actions: `Rebase`, `Cherry-Pick`. */
+const OPERATION_WORD: Record<PopupOperation['kind'], string> = {
+  merge: 'Merge',
+  rebase: 'Rebase',
+  'cherry-pick': 'Cherry-Pick',
+  revert: 'Revert',
+};
+
+/** `Rebasing 2/5 · 2 conflicts` — the Branches panel's banner, in words. */
+export function operationStatus(op: PopupOperation): string {
+  const verb =
+    op.kind === 'rebase' ? 'Rebasing' : op.kind === 'cherry-pick' ? 'Cherry-picking' : op.kind === 'revert' ? 'Reverting' : 'Merging';
+  const progress = op.step !== undefined && op.total !== undefined ? ` ${op.step}/${op.total}` : '';
+  const conflicts = op.conflicts > 0 ? ` · ${op.conflicts} conflict${op.conflicts === 1 ? '' : 's'}` : '';
+  return `${verb}${progress}${conflicts}`;
+}
+
+/**
+ * POST-P14dv (#5): while a merge, rebase, cherry-pick or revert is under way,
+ * its own actions — IntelliJ's ongoing-operation group, run by the commands
+ * the Branches panel's banner runs: Resolve Conflicts… (while any are left),
+ * Continue (a merge's is Commit Merge, as the banner names it), Skip Commit
+ * (a rebase's), Abort. With several repositories each names its own. The
+ * first carries the status (`Rebasing 2/5 · 2 conflicts`).
+ */
+export function operationVerbs(repo: RepoRefs, named: boolean): HubVerb[] {
+  const op = repo.operation;
+  if (op === undefined) return [];
+  const word = OPERATION_WORD[op.kind];
+  const where = named ? ` in ${repo.name}` : '';
+  const rebase = op.kind === 'rebase';
+  // Each found by its own words, and the operation's: `abort` finds Abort Rebase alone.
+  const words = word.toLowerCase();
+  const verbs: HubVerb[] = [];
+  if (op.conflicts > 0) {
+    verbs.push({ command: 'geet.conflicts.resolve', label: `Resolve Conflicts${where}…`, icon: 'git-merge', keywords: `${words} merge tool`, group: 'project' });
+  }
+  verbs.push({
+    command: rebase ? 'geet.rebase.continue' : 'geet.merge.continueOp',
+    label: op.kind === 'merge' ? `Commit Merge${where}` : `Continue ${word}${where}`,
+    icon: 'debug-continue',
+    keywords: `${words} continue`,
+    group: 'project',
+  });
+  if (rebase) {
+    verbs.push({ command: 'geet.rebase.skip', label: `Skip Commit${where}`, icon: 'debug-step-over', keywords: words, group: 'project' });
+  }
+  verbs.push({
+    command: rebase ? 'geet.rebase.abort' : 'geet.merge.abortOp',
+    label: `Abort ${word}${where}`,
+    icon: 'discard',
+    keywords: `${words} cancel`,
+    group: 'project',
+  });
+  return verbs;
+}
+
+/** The operation rows of every repository in `repos`, the first of each carrying its status. */
+function operationRows(repos: readonly RepoRefs[], named: boolean): TreeRow[] {
+  const rows: TreeRow[] = [];
+  for (const repo of repos) {
+    operationVerbs(repo, named).forEach((verb, i) => {
+      const row = verbRow(verb, false, repo.root);
+      rows.push(i === 0 && repo.operation !== undefined ? { ...row, description: operationStatus(repo.operation) } : row);
+    });
+  }
+  return rows;
 }
 
 function commonGroupRow(
@@ -521,16 +773,25 @@ function commonRefRow(
 // The tree
 // ---------------------------------------------------------------------------
 
-/** The top level: verbs, then repositories (or one root's sections), then common refs. */
+/**
+ * The top level: what is under way, the verbs, then repositories (or one
+ * root's sections), then common refs.
+ *
+ * POST-P14dv: a merge, rebase, cherry-pick or revert under way puts its own
+ * actions first (`operationVerbs`). In the popup (`ctx.compact`) the verbs
+ * found by typing alone stay out of it, leaving IntelliJ's five.
+ */
 export function rootRows(ctx: TreeContext): TreeRow[] {
-  const rows: TreeRow[] = [];
-  let lastGroup: string | undefined;
+  const multi = ctx.repos.length > 1;
+  const rows: TreeRow[] = operationRows(ctx.repos, multi);
+  let lastGroup: string | undefined = rows.length > 0 ? 'operation' : undefined;
   for (const verb of projectVerbs(ctx.repos.length)) {
+    if (ctx.compact === true && verb.searchOnly === true) continue;
     rows.push(verbRow(verb, lastGroup !== undefined && lastGroup !== verb.group));
     lastGroup = verb.group;
   }
 
-  if (ctx.repos.length > 1) {
+  if (multi) {
     let first = true;
     for (const repo of ctx.repos) {
       rows.push(repoRow(ctx, repo, first));
@@ -555,7 +816,10 @@ export function rootRows(ctx: TreeContext): TreeRow[] {
   return rows;
 }
 
-/** A repository's three sections, in IntelliJ's order, skipping the empty ones. */
+/**
+ * A repository's sections: Recent (POST-P14dv, when the popup asks for it and
+ * it has something), then IntelliJ's three, skipping the empty ones.
+ */
 function repoSectionRows(
   repo: RepoRefs,
   depth: number,
@@ -563,15 +827,16 @@ function repoSectionRows(
   separateFirst = false,
 ): TreeRow[] {
   const rows: TreeRow[] = [];
+  const recent = recentRefs(repo).length;
+  if (recent > 0) rows.push(recentRow(repo, recent, depth, named));
   const sections: SectionKey[] = ['local', 'remote', 'tag'];
-  let first = true;
   for (const section of sections) {
     const count = refsOf(repo, section).length;
     if (count === 0) continue;
-    const row = sectionRow(repo, section, count, depth, named);
-    rows.push(first && separateFirst ? { ...row, separator: '' } : row);
-    first = false;
+    rows.push(sectionRow(repo, section, count, depth, named));
   }
+  const first = rows[0];
+  if (separateFirst && first !== undefined) rows[0] = { ...first, separator: '' };
   return rows;
 }
 
@@ -595,15 +860,32 @@ export function childRows(ctx: TreeContext, row: TreeRow): TreeRow[] {
           : ctx.commonTags;
     return names.map((name) => commonRefRow(row.commonKind!, name, ctx.repos.length, depth));
   }
+  if (row.kind === 'group' && row.recent === true) {
+    // POST-P14dv (#3): whole names, each dated by its last use.
+    const repo = repoOf(ctx, row.repoRoot);
+    if (!repo) return [];
+    return recentRefs(repo).map((ref) =>
+      refRow(ctx, repo, ref, '', depth, { byUse: true, id: nodeIds.recentRef(repo.root, ref.name) }),
+    );
+  }
   if (row.kind === 'group' && row.section !== undefined) {
     const repo = repoOf(ctx, row.repoRoot);
     if (!repo) return [];
+    const section = row.section;
     const prefix = row.prefix ?? '';
-    const refs = refsOf(repo, row.section);
-    const { folders, refs: direct } = splitLevel(refs, prefix);
+    // POST-P14dv (#4): Local's top is the branch checked out, then the starred,
+    // by whole name; they are not in their folders as well.
+    const { pinned, rest } =
+      section === 'local' ? localOrder(repo) : { pinned: [], rest: refsOf(repo, section) };
+    const lifted = prefix === '' ? pinned.map((ref) => refRow(ctx, repo, ref, '', depth)) : [];
+    if (ctx.groupByFolder === false) {
+      return [...lifted, ...rest.map((ref) => refRow(ctx, repo, ref, '', depth))];
+    }
+    const { folders, refs: direct } = splitLevel(rest, prefix);
     return [
-      ...folders.map((bucket) => folderRow(repo, row.section!, bucket, depth)),
-      ...direct.map((ref) => refRow(repo, ref, prefix, depth, ctx.showInOut)),
+      ...lifted,
+      ...folders.map((bucket) => folderRow(repo, section, bucket, depth)),
+      ...direct.map((ref) => refRow(ctx, repo, ref, prefix, depth)),
     ];
   }
   return [];
@@ -789,9 +1071,9 @@ function hitRow(ctx: TreeContext, hit: Hit, total: number): TreeRow {
   const first = hit.presence[0]!;
   const names = hit.presence.map(({ repo }) => repo.name);
   if (hit.presence.length === 1) {
-    const row = refRow(first.repo, first.ref, '', 0, ctx.showInOut);
+    const row = refRow(ctx, first.repo, first.ref, '', 0);
     if (total < 2) return row;
-    return { ...row, description: [whereText(names, total), row.description].filter(Boolean).join('  ·  ') };
+    return { ...row, description: [whereText(names, total), row.description].filter(Boolean).join(' · ') };
   }
   const kind: CommonRef['kind'] = hit.section;
   return {
@@ -865,13 +1147,17 @@ export function searchRows(ctx: TreeContext, query: string, scope?: string): Tre
 
   // The verbs as the unfiltered level has them: one repository's own (acting
   // there) inside it; the project's with several, where `revision` finds no
-  // checkout that could not say where it would run.
+  // checkout that could not say where it would run. POST-P14dv: first what is
+  // under way where the search looks (`abort` finds Abort Rebase), and last
+  // the two ways into Geet's views, which the header's buttons also are.
   const verbs = soloRoot ? HUB_VERBS : scoped !== undefined ? REPO_VERBS : projectVerbs(ctx.repos.length);
   const verbRoot = soloRoot ? undefined : scoped?.root;
-  under(
-    SEARCH_HEADINGS.actions,
-    verbs.filter((verb) => matchesQuery(`${verb.label} ${verb.keywords ?? ''}`, query)).map((verb) => verbRow(verb, false, verbRoot)),
-  );
+  const hit = (verb: HubVerb): boolean => matchesQuery(`${verb.label} ${verb.keywords ?? ''}`, query);
+  under(SEARCH_HEADINGS.actions, [
+    ...operationRows(repos, ctx.repos.length > 1).filter((row) => row.verb !== undefined && hit(row.verb)),
+    ...verbs.filter(hit).map((verb) => verbRow(verb, false, verbRoot)),
+    ...NAV_VERBS.filter(hit).map((verb) => verbRow(verb, false)),
+  ]);
 
   if (rows.length > 0) return rows;
   const name = query.trim();

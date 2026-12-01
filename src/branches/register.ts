@@ -124,7 +124,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
   setBranchesOpenHandler(async (repoRoot) => {
     const repo = pickRepo(repoRoot);
     if (!repo) return;
-    await showBranchesPopup(core, repo, serviceFor, ops, actions);
+    await showBranchesPopup(core, repo, serviceFor, ops, actions, { extensionUri: context.extensionUri });
   });
 
   // ---- POST-P14u: the sidebar's repository scope, and the Repositories view -

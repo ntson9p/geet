@@ -238,6 +238,11 @@
             "minimum": 30,
             "description": "%geet.config.autofetch.intervalSeconds.description%"
           },
+          "geet.branches.showRecent": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branches.showRecent.description%"
+          },
           "geet.branches.recentCount": {
             "type": "number",
             "default": 5,

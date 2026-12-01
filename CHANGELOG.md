@@ -6,6 +6,27 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — the Branches popup
+
+- **It opens on Recent**: the branch you are on, under the cursor, then the 5 you were on
+  last (`geet.branches.recentCount`), each with when you last used it. Local Branches starts
+  folded. **Show Recent Branches** (`geet.branches.showRecent`, a new setting) turns Recent off;
+  the popup then opens on Local Branches.
+- **Rows say only what is news**: ↓↑ counts, a branch tracking another name
+  (`→ origin/develop`), `not published`, `not tracking` or `upstream gone`, then its age. Local
+  Branches lists the branch you are on, then your starred ones, first, as the Branches panel
+  does, and the popup follows **Group by Folder**.
+- **A rebase, merge, cherry-pick or revert under way** puts its Resolve Conflicts…, Continue,
+  Skip and Abort at the top.
+- **Two new header buttons**: **Show Git Log** opens the Log in the Geet panel, and **Show Geet
+  Side Bar** the Commit, Repositories and Branches panels, each as you left it; typing `log` or
+  `side bar` finds them too. A branch's actions now include **Show in New Log Tab**.
+- **The ⚙ opens a settings menu inside the popup** (Show Recent Branches, Group by Folder, Show
+  Tags, Show Incoming/Outgoing Counts, Open All Branch Settings…) instead of the Settings editor.
+  The ↔ counts button is gone (its switch is in that menu), and so is the `›` on repository rows.
+- **Fewer actions at the top**: Update Project Without Fetching… is now found by typing
+  (`update`); Fetch's button spins while it runs.
+
 ## [0.2.3] — 2026-12-01
 
 ### Changed

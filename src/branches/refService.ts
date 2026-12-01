@@ -60,6 +60,18 @@ export function lastUsedBranches(
     .map(({ use }) => use);
 }
 
+/**
+ * The Branches popup's Recent, beyond the branch checked out (which heads the
+ * section, POST-P14dv): the last used other branches, the last used first,
+ * `count` of them.
+ */
+export function recentOf(uses: readonly BranchUse[], current: string | undefined, count: number): string[] {
+  return uses
+    .map((u) => u.name)
+    .filter((name) => name !== current)
+    .slice(0, Math.max(0, count));
+}
+
 export class RefService {
   private readonly _onDidChangeFavorites = new Emitter<void>();
   readonly onDidChangeFavorites: Event<void> = this._onDidChangeFavorites.event;
@@ -111,18 +123,18 @@ export class RefService {
     return lastUsedBranches(parseCheckoutEvents(result.stdout), existing);
   }
 
+  /** `geet.branches.recentCount`: how many branches Recent lists beyond the one checked out. */
+  get recentLimit(): number {
+    return this.recentCount();
+  }
+
   /**
-   * The Branches popup's Recent: the last used branches, the last used first,
-   * up to `geet.branches.recentCount`. The checked-out one is the popup's
-   * Current, so it is left out here.
+   * The Branches popup's Recent beyond the branch checked out: the last used
+   * branches, the last used first, up to `geet.branches.recentCount`
+   * (`recentOf`). The checked-out one heads the section, so it is left out here.
    */
   async getRecentBranches(): Promise<string[]> {
-    const current = this.currentBranch?.name;
-    const used = await this.getLastUsed();
-    return used
-      .map((u) => u.name)
-      .filter((name) => name !== current)
-      .slice(0, this.recentCount());
+    return recentOf(await this.getLastUsed(), this.currentBranch?.name, this.recentCount());
   }
 
   // ---- Favorites -----------------------------------------------------------

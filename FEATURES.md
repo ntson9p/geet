@@ -165,9 +165,10 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
 * **Native `QuickPick`**, not a webview — chosen for real focus, type-ahead and keyboard
   parity (master §6), and vindicated by the reference, whose field reads *"Search for branches
   **and actions**"*.
-* **Top-level verbs first, before any branch:** `Update Project… Ctrl+T` · `Update Project
-  Without Fetching…` · `Commit… Ctrl+K` · `Push… Ctrl+Shift+K` · `New Branch… Ctrl+Alt+N` ·
-  `Checkout Tag or Revision…`. With several repositories, `Checkout Tag or Revision…` gives
+* **Top-level verbs first, before any branch:** IntelliJ's five — `Update Project… Ctrl+T` ·
+  `Commit… Ctrl+K` · `Push… Ctrl+Shift+K` · `New Branch… Ctrl+Alt+N` · `Checkout Tag or
+  Revision…` (POST-P14dv). Geet's own `Update Project Without Fetching…` is found by typing
+  (`update`); the Branches (Tree) view, which cannot be typed into, still lists it. With several repositories, `Checkout Tag or Revision…` gives
   way to `Checkout Branch in All Repositories…`: it checks out in one repository, and the top
   level could not say which. Each repository's own verbs keep it, and so does a search
   confined to one repository. From the Command Palette with several repositories, **Geet:
@@ -176,15 +177,36 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
   search keywords, so typing `merge` finds an action and not only branches. The keys are
   named only with the IntelliJ keymap on (`geet.keymap.intellij`), the one that binds
   them. Every menu that names IntelliJ's keys follows the same rule.
-* **Sections:** `Local Branches` (open at first) · `Remote Branches` · `Tags`, folded into
-  folders on `/` that open and shut in place (`˅`/`›`, new-way-2), starred first, then A–Z,
-  with `↓ ↑` counts and the tracked branch as the dim description; the branch checked out
-  has `✓`. There is no Recent section at the moment: it went when the popup became a tree,
-  and `geet.branches.recentCount` has nothing to show it in.
+* **A merge, rebase, cherry-pick or revert under way comes first** (POST-P14dv), as in
+  IntelliJ: `Resolve Conflicts…` (while any are left, the first row saying where it stands —
+  *Rebasing 2/5 · 2 conflicts*) · `Continue Rebase` (a merge's is `Commit Merge`, as the
+  Branches panel's banner names it) · `Skip Commit` (a rebase's) · `Abort Rebase`, running the
+  banner's own commands; with several repositories each names its own (`Abort Merge in api`).
+  Typing finds each by its words: `abort` is `Abort Rebase` alone.
+* **Recent opens the list** (POST-P14dv): the branch checked out first, under the cursor, then
+  the `geet.branches.recentCount` (5) you were on last, the last used first, as git's record
+  of branch switches says, each dated by its last use (`now` for the one checked out). With
+  several repositories each repository's level has its own (`Recent in api`), and going into
+  one opens it. **Show Recent Branches** (`geet.branches.showRecent`, on) is its switch; off,
+  or with nothing to show, Local Branches opens instead and the cursor is on the branch checked
+  out there. Until POST-P14dv there was no Recent: it went when the popup became a tree
+  (new-way-2), and the cursor started on Update Project….
+* **Sections:** `Recent` · `Local Branches` · `Remote Branches` · `Tags`, Local Branches
+  folded at first (the owner's choice: Recent says what it would). In Local the branch checked
+  out, then the starred ones, head the list by whole name, lifted out of their folders, the
+  rest A–Z — the Branches panel's rule (POST-P14dr). Folders on `/` open and shut in place
+  (`˅`/`›`, new-way-2) while **Group by Folder** (`geet.branches.groupByFolder`, shared with
+  the panel) is on; off, every section lists whole names. A row says only what is news after
+  its name: `↓ ↑` counts, `→ origin/develop` (it tracks a branch of another name),
+  `not published` / `not tracking`, `upstream gone` — then its age, its last commit's
+  (`5h`, `3d`), or its last use in Recent. Until POST-P14dv it named the branch tracked,
+  which was its own name on `origin` nearly every time, and had no date.
 * **Picking a branch opens its actions in the list's place** (POST-P14du): a click or `Enter`
   on a branch shows what can be done to it — the list every surface shares (`Checkout` ·
   `New Branch from '…'…` · … · `Delete` · `Toggle Favorite`) — with `Checkout` first and
-  under the cursor, so switching branch is `Enter`, `Enter`. **Back to Branches** at the top,
+  under the cursor, so switching branch is `Enter`, `Enter`. **Show in New Log Tab** leads the
+  group that looks at the ref, as in the Branches panel (POST-P14dv; a branch several
+  repositories have offers it for each, `Show in New Log Tab (api)`). **Back to Branches** at the top,
   or the title bar's `←`, brings the list back as it was left: the search, the open folders,
   the row the cursor was on. `Escape` closes. A branch row's one button is the ★ (its `›`
   went). Until POST-P14du a click on a branch did nothing, and its actions sat on a `›` that
@@ -201,11 +223,19 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
   has it. When nothing at all matches, **Create Branch "x"…** opens New Branch with the name
   filled in. VS Code's own sorting by match is off (`sortByLabel`), so this order stands; it
   used to lift a matching branch above the folders it sat in.
-* **Header buttons:** new branch · **fetch (every root, as IntelliJ's is — the tooltip says
-  *Fetch all repositories* whenever there is more than one)** · **incoming/outgoing toggle** · **gear** (branch
-  settings) · reveal the Branches tree view (off by default behind `geet.sidebar.extraViews`, D26 — the
-  branch surfaces IntelliJ has are this popup and the log's Branches pane; the button arms the
-  view's own context key, so it works whether or not the setting is on).
+* **Header buttons** (POST-P14dv): **Collapse All** · **Fetch** (every root, as IntelliJ's is —
+  the tooltip says *Fetch all repositories* whenever there is more than one; it spins while it
+  runs, and the list is built again after) · **Show Git Log** (the Log in the Geet panel, as it
+  was left) · **Show Geet Side Bar** (Commit, Repositories, Branches, as left; under Geet's own G,
+  the activity bar's) · **⚙** — and, while a search is confined to one repository, *Search all
+  repositories* before them. The two ways into Geet's views are Geet's own (IntelliJ's popup
+  has none) and are found by typing too (`log`, `graph`, `side bar`), so the keyboard reaches
+  them. The **⚙ opens IntelliJ's settings menu in the list's place**, with Back: ✓ Show Recent
+  Branches · ✓ Group by Folder · ✓ Show Tags · ✓ Show Incoming/Outgoing Counts, each flipped
+  where it stands, then *Open All Branch Settings…*. Until POST-P14dv the ⚙ left the popup for
+  the Settings editor, and an `↔` button — the icon of *Checkout Branch in All Repositories* —
+  toggled the counts; a repository row's `›` (its tooltip said *Branch actions*) is gone too,
+  since a click opens it.
 * **Multi-root — the project level:** with more than one repository the popup **opens at the
   project**, not inside a guessed root: the verbs, then a row per repository (name · current
   branch · `↑↓`, opening in place, its search then confined to it), then `Common Local
