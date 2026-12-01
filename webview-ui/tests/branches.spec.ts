@@ -874,6 +874,11 @@ test.describe('the New Branch form', () => {
 
 test.describe('what a branch tracks', () => {
   const MISTRACKED = 'br:local:local:feature/mistracked';
+  /** feature/mistracked's folder, shut at first (POST-P14dr: no folder opens by itself). */
+  const openFeature = async (page: Page): Promise<void> => {
+    await row(page, 'dir:local:feature/').click();
+    await expect(row(page, MISTRACKED)).toBeVisible();
+  };
 
   test('a branch tracking a remote branch of another name says so on its row', async ({ page }) => {
     await openPanel(page, { single: true });
@@ -881,6 +886,7 @@ test.describe('what a branch tracks', () => {
     await expect(row(page, 'br:local:local:develop')).toBeVisible();
     await expect(row(page, 'br:local:local:develop').locator('.gtp-elsewhere')).toHaveCount(0);
     await showTab(page, 'Local');
+    await openFeature(page);
     const chip = row(page, MISTRACKED).locator('.gtp-chip.gtp-elsewhere');
     await expect(chip).toHaveText('→ origin/develop');
     await expect(chip).toHaveAttribute('title', /a push goes there/u);
@@ -893,6 +899,7 @@ test.describe('what a branch tracks', () => {
   test("its card's Stop tracking asks the host to cut the link, and nothing else", async ({ page }) => {
     await openPanel(page, { single: true });
     await showTab(page, 'Local');
+    await openFeature(page);
     const mistracked = row(page, MISTRACKED);
     await mistracked.dblclick();
     const card = mistracked.locator('.gtp-card');
@@ -911,6 +918,7 @@ test.describe('what a branch tracks', () => {
   test('a card asks for its buttons again once the branch stops tracking', async ({ page }) => {
     await openPanel(page, { single: true });
     await showTab(page, 'Local');
+    await openFeature(page);
     const mistracked = row(page, MISTRACKED);
     await mistracked.dblclick();
     await expect(mistracked.locator('.gtp-card').getByRole('button', { name: 'Stop tracking' })).toBeVisible();
@@ -1283,12 +1291,15 @@ test.describe('one repository', () => {
   });
 
   test('keyboard: arrows move, Right opens a card, Left shuts it, typing filters', async ({ page }) => {
-    // Local by Recently Used: the starred develop is the first branch under the tabs.
+    // Local by Recently Used: feature/login, checked out, is the first branch under
+    // the tabs, then the starred develop (POST-P14dr).
     await openPanel(page, { single: true, sort: {} });
     await page.getByLabel('Filter branches').press('ArrowDown');
     await expect(row(page, `head:${WEB}`)).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'tabs')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'br:local:local:feature/login')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     const develop = row(page, 'br:local:local:develop');
     await expect(develop).toBeFocused();
@@ -1306,13 +1317,30 @@ test.describe('one repository', () => {
     await expect(page.getByLabel('Filter branches')).toHaveValue('m');
   });
 
-  test('Local folds into folders, opening the one the current branch is in; Remote groups by remote', async ({
+  test('Local folds into folders, all shut, under the current branch and the starred one; Remote groups by remote', async ({
     page,
   }) => {
     await openPanel(page, { single: true });
     await showTab(page, 'Local');
-    await expect(row(page, 'dir:local:feature/')).toHaveAttribute('aria-expanded', 'true');
+    // POST-P14dr: feature/login, checked out, heads the list by its whole name, then
+    // the starred develop; the folders hold the rest, feature/ two of its three.
+    const ids = await page
+      .locator('#gtp-branches-list [data-row-id]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-row-id')));
+    expect(ids.slice(ids.indexOf('tabs') + 1)).toEqual([
+      'br:local:local:feature/login',
+      'br:local:local:develop',
+      'dir:local:bugfix/',
+      'dir:local:feature/',
+      'dir:local:hotfix/',
+      'br:local:local:main',
+    ]);
+    await expect(row(page, 'br:local:local:feature/login').locator('.gtp-prefix')).toHaveText('feature/');
+    await expect(row(page, 'dir:local:feature/')).toHaveAttribute('aria-expanded', 'false');
     await expect(row(page, 'dir:local:bugfix/')).toHaveAttribute('aria-expanded', 'false');
+    await row(page, 'dir:local:feature/').click();
+    await expect(row(page, 'br:local:local:feature/search')).toBeVisible();
+    await expect(row(page, 'br:local:local:feature/login')).toHaveCount(1);
     await showTab(page, 'Remote');
     await expect(row(page, 'rem:origin')).toHaveAttribute('aria-expanded', 'true');
     await expect(row(page, 'dir:local:feature/')).toHaveCount(0);
@@ -1397,7 +1425,9 @@ test.describe('one repository', () => {
     await openPanel(page, { single: true });
     await showTab(page, 'Local');
     await row(page, 'dir:local:bugfix/').click();
+    await row(page, 'dir:local:feature/').click();
     await expect(row(page, 'dir:local:bugfix/')).toHaveAttribute('aria-expanded', 'true');
+    await expect(row(page, 'dir:local:feature/')).toHaveAttribute('aria-expanded', 'true');
     await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
     await page.getByRole('menuitem', { name: 'Collapse All' }).click();
     await expect(row(page, 'dir:local:bugfix/')).toHaveAttribute('aria-expanded', 'false');
@@ -1555,13 +1585,13 @@ test.describe('the orders', () => {
       .evaluateAll((els) => els.map((e) => (e.getAttribute('data-row-id') ?? '').replace(/^br:[a-z]+:[a-z]+:/u, '')));
   const age = (page: Page, id: string): Locator => row(page, id).locator('.gtp-age');
 
-  test('Local opens by Recently Used: starred, the branch checked out, then where you were, each dated by its use', async ({
+  test('Local opens by Recently Used: the branch checked out, starred, then where you were, each dated by its use', async ({
     page,
   }) => {
     await openPanel(page, { single: true, sort: {} });
     expect(await branchNames(page)).toEqual([
-      'develop',
       'feature/login',
+      'develop',
       'main',
       'bugfix/header',
       // Never used, as far as the reflog says: the newest last commit first.

@@ -95,9 +95,17 @@ export class BranchOps {
     notifySuccess(vscode.l10n.t('Checked out new branch {0} from {1}', name, remoteBranch));
   }
 
-  /** New branch from a start point; optionally checked out. */
-  async newBranchFrom(repo: RepoHandle, startPoint: string): Promise<void> {
-    const name = await this.promptBranchName(repo, '', vscode.l10n.t('New branch from {0}', startPoint));
+  /**
+   * New branch from a start point; optionally checked out. `initialName` fills
+   * the name box (POST-P14du: the Branches popup's `Create Branch "x"…`).
+   */
+  async newBranchFrom(repo: RepoHandle, startPoint: string, initialName = ''): Promise<void> {
+    const name = await this.promptBranchName(
+      repo,
+      initialName,
+      vscode.l10n.t('New branch from {0}', startPoint),
+      true,
+    );
     if (name === undefined) return;
     const checkoutItem = vscode.l10n.t('Create and Checkout');
     const createItem = vscode.l10n.t('Create');
@@ -675,10 +683,16 @@ export class BranchOps {
     notifySuccess(vscode.l10n.t('Deleted remote branch {0}', remoteBranch));
   }
 
+  /**
+   * @param initial what the box starts with: the branch being renamed, which
+   * may keep its name, or (`isNew`) a new branch's suggested name, which may
+   * not be one that exists.
+   */
   private async promptBranchName(
     repo: RepoHandle,
     initial: string,
     prompt: string,
+    isNew = false,
   ): Promise<string | undefined> {
     // Test seam: native input boxes cannot be driven by the harness.
     const testName = process.env['GEET_TEST_BRANCH_NAME'];
@@ -700,7 +714,11 @@ export class BranchOps {
             }),
         });
         if (check.exitCode !== 0) return vscode.l10n.t('Invalid branch name');
-        if (repo.model.snapshot.refs.some((r) => r.type === 'head' && r.name === value && value !== initial)) {
+        if (
+          repo.model.snapshot.refs.some(
+            (r) => r.type === 'head' && r.name === value && (isNew || value !== initial),
+          )
+        ) {
           return vscode.l10n.t('Branch already exists');
         }
         return undefined;

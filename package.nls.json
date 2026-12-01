@@ -380,7 +380,7 @@
   "geet.command.operationsPopup.title": "VCS Operations Popup",
   "geet.config.branches.showIncomingOutgoing.description": "Show incoming (↓) and outgoing (↑) commit counts beside branches in the branches popup and the Branches panel, and beside repositories in the Repositories panel. Toggled from the popup's header and the More Actions menu (the `⋯` button) of the Branches panel or the Repositories panel.",
   "geet.config.branches.groupByFolder.description": "Group branches into folders on `/` in the Branches panel (`feature/login` under `feature`), while a tab is sorted by Name; the other orders list whole names. Toggled from the panel's More Actions menu (the `⋯` button).",
-  "geet.config.branches.localSortOrder.description": "The order of the Branches panel's Local tab, and of local branches a search finds. Starred branches come first in every order. Changed from the More Actions menu (the `⋯` button) and the sort button at the end of the tabs.",
+  "geet.config.branches.localSortOrder.description": "The order of the Branches panel's Local tab, and of local branches a search finds. The branch checked out comes first, then the starred branches, in every order. Changed from the More Actions menu (the `⋯` button) and the sort button at the end of the tabs.",
   "geet.config.branches.localSortOrder.recentlyUsed.label": "Recently Used",
   "geet.config.branches.localSortOrder.recentlyUsed": "The branch checked out now, then the one you were on before it, and so on, as git's record of branch switches (the reflog) says; then branches you have not been on, newest commit first. Each row's date is when you were last on it.",
   "geet.config.branches.localSortOrder.name.label": "Name",

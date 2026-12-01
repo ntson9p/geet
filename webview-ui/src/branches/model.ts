@@ -23,8 +23,10 @@
  *
  * **Each tab has its order** (POST-P14do): Local by Recently Used (the branch
  * you are on, then the one you were on before), Name or Last Commit; Remote by
- * Name or Last Commit; Tags Newest First or by Version. Starred branches come
- * first in every order. Folders are Name's alone: a date order is one list of
+ * Name or Last Commit; Tags Newest First or by Version. The branch checked out
+ * heads Local, then the starred branches, in every order (POST-P14dr, IntelliJ's
+ * rule): with folders, they leave their folders for the top, by whole name, and
+ * every folder starts shut. Folders are Name's alone: a date order is one list of
  * whole names, so the newest is never shut away in a folder. A row's date is
  * what its list is sorted by. Until POST-P14do a fourth tab, Recent, held the
  * starred branches and a score of how often and how lately each was switched
@@ -226,30 +228,42 @@ function newerFirst(a: number | undefined, b: number | undefined): number {
   return b - a;
 }
 
-/** Starring a branch keeps it at the top, whatever the order. */
-function starredFirst(a: BranchEntry, b: BranchEntry): number {
-  return (a.favorite ? 0 : 1) - (b.favorite ? 0 : 1);
+/**
+ * POST-P14dr: what heads its list whatever the order, IntelliJ's rule (its
+ * Branches popup and its Branches tree alike): the branch checked out, in any
+ * repository in view, then the starred ones. A remote branch or a tag is
+ * neither, so this is Local's.
+ */
+export function isPinned(entry: BranchEntry): boolean {
+  return entry.currentIn.length > 0 || entry.favorite;
 }
 
-/** Name: starred first, then by name, IntelliJ's order inside a level. */
+/** The branch checked out first, then the starred ones, then the rest. */
+function pinnedFirst(a: BranchEntry, b: BranchEntry): number {
+  return (
+    (b.currentIn.length > 0 ? 1 : 0) - (a.currentIn.length > 0 ? 1 : 0) ||
+    (a.favorite ? 0 : 1) - (b.favorite ? 0 : 1)
+  );
+}
+
+/** Name: the branch checked out, then the starred ones, then by name, IntelliJ's order inside a level. */
 export function compareEntries(a: BranchEntry, b: BranchEntry): number {
-  return starredFirst(a, b) || a.name.localeCompare(b.name);
+  return pinnedFirst(a, b) || a.name.localeCompare(b.name);
 }
 
-/** Last Commit: starred first, then the newest last commit first. */
+/** Last Commit: the branch checked out, then the starred ones, then the newest last commit first. */
 export function compareByLastCommit(a: BranchEntry, b: BranchEntry): number {
-  return starredFirst(a, b) || newerFirst(a.date, b.date) || a.name.localeCompare(b.name);
+  return pinnedFirst(a, b) || newerFirst(a.date, b.date) || a.name.localeCompare(b.name);
 }
 
 /**
- * Recently Used: starred first; then the branch checked out (in any repository
- * in view), in use now; then the last used first; then the ones no reflog says
- * were used, the newest last commit first.
+ * Recently Used: the branch checked out (in any repository in view), in use
+ * now; then the starred ones; then the last used first; then the ones no
+ * reflog says were used, the newest last commit first.
  */
 export function compareByUse(a: BranchEntry, b: BranchEntry): number {
   return (
-    starredFirst(a, b) ||
-    (b.currentIn.length > 0 ? 1 : 0) - (a.currentIn.length > 0 ? 1 : 0) ||
+    pinnedFirst(a, b) ||
     newerFirst(a.used, b.used) ||
     newerFirst(a.date, b.date) ||
     a.name.localeCompare(b.name)
@@ -612,8 +626,8 @@ function isOpen(id: string, byDefault: boolean, ui: PanelUiState): boolean {
 /**
  * Collapse All: every folder and remote in view shut, whatever it was by
  * default. A folder opened by hand is open because it is toggled, so shutting
- * it drops the toggle; one open by default (it holds the current branch) gains
- * one. What is out of view (another tab, a shut folder) stays as it was.
+ * it drops the toggle; one open by default (a remote's group) gains one. What
+ * is out of view (another tab, a shut folder) stays as it was.
  */
 export function collapsedAll(rows: readonly PanelRow[], toggled: ReadonlySet<string>): ReadonlySet<string> {
   const next = new Set(toggled);
@@ -1183,14 +1197,19 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
       }
       return;
     }
+    // POST-P14dr: the branch checked out and the starred ones head the list, by
+    // whole name, above the folders, and leave their folders: the top of the
+    // list is where they are, whatever their names. With them gone, nothing a
+    // folder holds needs it open, so every folder starts shut.
+    for (const entry of entries.filter(isPinned).sort(order)) {
+      branchRows.push(branchRow(entry, section, depth, true, relative(entry), listed.byUse));
+    }
+    const rest = entries.filter((e) => !isPinned(e));
     const walk = (prefix: string, level: number): void => {
-      const { folders, entries: direct } = splitLevel(entries, prefix, relative);
+      const { folders, entries: direct } = splitLevel(rest, prefix, relative);
       for (const folder of folders) {
         const id = `dir:${idPrefix}:${folder.prefix}`;
-        const holdsCurrent = entries.some(
-          (e) => e.currentIn.length > 0 && relative(e).startsWith(folder.prefix),
-        );
-        const open = isOpen(id, holdsCurrent, ui);
+        const open = isOpen(id, false, ui);
         branchRows.push({
           kind: 'folder',
           id,

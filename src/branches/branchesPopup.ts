@@ -14,13 +14,17 @@
  * the sidebar's Branches view renders the same rows, so the two surfaces cannot
  * come to disagree about what the tree contains.
  *
- * The one step that still changes surface is a ref's `›` action menu, because
- * that is a menu rather than a level: VS Code has no way to float a cascading
+ * The one step that still changes surface is a ref's action menu, because that
+ * is a menu rather than a level: VS Code has no way to float a cascading
  * submenu beside a `QuickPick`, which is what deviation D5 records. That menu is
  * built from `branchActions.ts`, shared with both trees.
  *
- * Because that step is a surface swap, **it is on the `›` button alone**: a
- * click on a branch row does nothing at all. See `onDidAccept`.
+ * **POST-P14du: a click or Enter on a branch opens that menu, in the list's
+ * place**, Checkout first and under the cursor, with `Back to Branches` (and
+ * the title's ←) to bring the list back as it was. Until then the menu was on
+ * a `›` only the mouse could reach and a click on a branch did nothing at all,
+ * because the menu replaced the popup and nothing brought it back. A search
+ * lists whole names, the best match first (`popupTree.searchRows`).
  */
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -47,9 +51,11 @@ import {
   type CommonRef,
   type RepoRefs,
   type TreeRow,
+  whereText,
 } from './popupTree';
 import type { RefService } from './refService';
 import { showTagsSetting } from './showTags';
+import { askRepo } from '../ui/chooseRepo';
 import { showInfo } from '../ui/notices';
 
 interface BranchItem extends vscode.QuickPickItem {
@@ -516,16 +522,29 @@ export interface BranchesPopupDeps {
 }
 
 /** Three non-breaking spaces per level — a `QuickPick` collapses plain ones. */
-const INDENT = '   ';
+const INDENT = '   ';
 
+/**
+ * One row of the popup: a tree row, or (POST-P14du) a line of a branch's
+ * actions while they stand in the list's place — the Back row, or an action.
+ */
 interface TreeItem extends vscode.QuickPickItem {
   row?: TreeRow;
+  /** The `Back to Branches` row. */
+  back?: true;
+  /** An action: what it does. */
+  run?: () => Promise<unknown>;
+  /** Back to the list once it has run (Toggle Favorite), instead of closing. */
+  stay?: boolean;
 }
 
 /**
  * One row → one `QuickPickItem`. `alwaysShow` is set on every item because the
  * filtering is ours: `buildTree` decides what matches, against the *ref names*
  * rather than against a label carrying indentation and disclosure glyphs.
+ *
+ * POST-P14du: a branch row carries the ★ alone. Its `›` went: a click or
+ * Enter opens its actions now, and only a repository row keeps the button.
  */
 export function toQuickPickItems(
   rows: readonly TreeRow[],
@@ -546,7 +565,7 @@ export function toQuickPickItems(
     if (row.kind === 'ref' && row.ref?.type !== 'tag') {
       buttons.push(row.favorite === true ? STAR_ON : STAR_OFF);
     }
-    if (row.actions) buttons.push(ACTIONS);
+    if (row.actions && row.kind === 'repo') buttons.push(ACTIONS);
     const description = row.description ?? shownAccelerator(row.verb?.accelerator, intellijKeymap);
     items.push({
       label: `${INDENT.repeat(row.depth)}${disclosure}$(${row.icon}) ${row.label}`,
@@ -560,6 +579,44 @@ export function toQuickPickItems(
 }
 
 /**
+ * A ref's actions as the popup shows them in place (POST-P14du): the registry's
+ * list (`buildBranchActionItems`), each line running its action on `ctx`.
+ * Toggle Favorite comes back to the list; everything else closes the popup.
+ */
+export function refActionItems(
+  actions: readonly BranchAction[],
+  ctx: BranchActionContext,
+  currentBranch: string | undefined,
+): TreeItem[] {
+  return buildBranchActionItems(actions, ctx, currentBranch).map((item) => {
+    const action = item.action;
+    if (action === undefined) return { label: item.label, kind: vscode.QuickPickItemKind.Separator };
+    return {
+      label: item.label,
+      run: () => action.run(ctx),
+      ...(action.id === 'toggleFavorite' ? { stay: true } : {}),
+    };
+  });
+}
+
+/**
+ * A branch several repositories have, its actions acting in all of them
+ * (`COMMON_ACTIONS`, as the Common sections' rows always had): `Checkout in
+ * all 3 repositories`, `Checkout in 1 of 2 repositories`.
+ */
+export function commonActionItems(
+  repos: readonly RepoHandle[],
+  common: CommonRef,
+  actions: readonly BranchAction[],
+): TreeItem[] {
+  const offerable = applicableCommonActions(COMMON_ACTIONS, actions, common, commonContexts(repos, common));
+  return buildCommonActionItems(offerable, repos.length).map((item) => ({
+    label: item.label,
+    run: () => runCommonAction(repos, common, actions, item.spec!.id),
+  }));
+}
+
+/**
  * The branches popup: **one list that opens in place**.
  *
  * It used to drill in — picking a repository or a folder replaced the whole
@@ -568,9 +625,18 @@ export function toQuickPickItems(
  * opens levels as a tree instead, and so does this now: repositories, sections
  * and folders carry `˅`/`›` and expand underneath themselves.
  *
- * The one step that still changes surface is a ref's action menu, because that
- * is a menu rather than a level, and VS Code has no way to float a cascading
- * submenu beside a `QuickPick` (deviation D5).
+ * **A branch opens its actions** (POST-P14du, the owner's choice): a click or
+ * Enter on a branch replaces the list with what can be done to it, Checkout
+ * first and under the cursor, so switching branch is Enter, Enter — IntelliJ's
+ * submenu, in the only place a `QuickPick` has for it (D5). The first row,
+ * `Back to Branches`, and VS Code's ← in the title bar bring the list back as
+ * it was left: the search, the open folders, the row the cursor was on.
+ * Escape closes, as everywhere. Until POST-P14du a branch row did nothing at
+ * all and its actions sat on a `›` only the mouse could reach.
+ *
+ * **Typing searches** (`searchRows`): whole names under Local / Remote /
+ * Tags, the best match first and under the cursor, then the repositories and
+ * the actions that match; a name nothing has is offered as `Create Branch`.
  *
  * `entry` is the repository the caller came from: it decides what starts open,
  * so clicking the status-bar widget lands you inside your own repository rather
@@ -601,10 +667,17 @@ export async function showBranchesPopup(
    * the project, which is what IntelliJ's first panel does too.
    */
   let searchScope: string | undefined;
-  /** Nodes shut inside the current results; forgotten whenever the query changes. */
-  const searchCollapsed = new Set<string>();
   const searching = (): boolean => qp.value.trim().length > 0;
   const sameRoot = (a: string, b: string): boolean => canonicalKey(a) === canonicalKey(b);
+
+  /**
+   * POST-P14du: what the popup shows — its list, or one branch's actions in
+   * the list's place — and, while the actions show, the list to come back to.
+   */
+  let mode: 'list' | 'actions' = 'list';
+  let comeBackTo: { value: string; activeId: string } | undefined;
+  /** The box's text the list was last built for; a late echo of it builds nothing. */
+  let builtFor: string | undefined;
 
   // What is open when the popup appears: the repository you came from, and its
   // local branches, which is the list anyone opening this is looking for.
@@ -615,13 +688,43 @@ export async function showBranchesPopup(
   // Our own filter owns the matching; see `toQuickPickItems`.
   qp.matchOnDescription = false;
   qp.matchOnDetail = false;
+  // POST-P14du: our order stands while typing. VS Code otherwise sorts by how
+  // well each label matches, which lifted a branch above the folders it sat in
+  // and would scatter the search's headings. `sortByLabel` is still proposed
+  // API in name (`quickPickSortByLabel`), though VS Code (1.146) takes it from
+  // any extension; where it would not, the popup sorts as it used to.
+  try {
+    (qp as { sortByLabel?: boolean }).sortByLabel = false;
+  } catch {
+    // Sorted by VS Code, as before.
+  }
   qp.busy = true;
   qp.show();
+
+  /** When each local branch was last checked out, read once a popup per repository, for the search's ties. */
+  const usedByRoot = new Map<string, Promise<ReadonlyMap<string, number>>>();
+  const usedOf = (repo: RepoHandle): Promise<ReadonlyMap<string, number>> => {
+    let used = usedByRoot.get(repo.root);
+    if (used === undefined) {
+      used = refServiceFor(repo)
+        .getLastUsed()
+        .then(
+          (uses) => new Map(uses.map((u) => [u.name, u.time])),
+          () => new Map<string, number>(),
+        );
+      usedByRoot.set(repo.root, used);
+    }
+    return used;
+  };
 
   const repoRefs = async (repo: RepoHandle, labels: Map<string, string>): Promise<RepoRefs> => {
     const service = refServiceFor(repo);
     const snap = repo.model.snapshot;
-    const favorites = await service.getFavorites();
+    const [favorites, used] = await Promise.all([
+      service.getFavorites(),
+      // Only a search ranks by use; the list itself does not wait for the reflog.
+      searching() ? usedOf(repo) : Promise.resolve(undefined),
+    ]);
     return {
       root: repo.root,
       // The same naming rule the sidebar's two lists use, so a repository reads
@@ -636,6 +739,7 @@ export async function showBranchesPopup(
       remotes: service.remoteBranches,
       tags: service.tags,
       favorites,
+      ...(used !== undefined ? { used } : {}),
     };
   };
 
@@ -643,11 +747,13 @@ export async function showBranchesPopup(
    * Rebuild, keeping the cursor on `keepId` so opening a node never scrolls
    * away. `generation` drops a build whose favourites resolved after a newer
    * one started — typing quickly starts several, and the last to *finish* is
-   * not necessarily the one that matches what is in the box.
+   * not necessarily the one that matches what is in the box — and one that
+   * finishes after a branch's actions took the list's place.
    */
   let generation = 0;
   const populate = async (keepId?: string): Promise<void> => {
     const mine = ++generation;
+    const value = qp.value;
     // A repository that left while it was the scope takes the scope with it.
     if (searchScope !== undefined && !core.repos.some((r) => sameRoot(r.root, searchScope!))) {
       searchScope = undefined;
@@ -664,7 +770,7 @@ export async function showBranchesPopup(
       },
       showTagsSetting(),
     );
-    if (mine !== generation) return;
+    if (mine !== generation || mode !== 'list') return;
 
     const scopeRoot =
       searchScope !== undefined ? repos.find((r) => sameRoot(r.root, searchScope!))?.root : undefined;
@@ -681,19 +787,18 @@ export async function showBranchesPopup(
         ? [BTN_UNSCOPE, BTN_COLLAPSE, btnFetch, BTN_INOUT, BTN_GEAR]
         : [BTN_COLLAPSE, btnFetch, BTN_INOUT, BTN_GEAR];
 
-    const flat = flattenTree(ctx, expanded, qp.value, {
-      ...(scopeRoot !== undefined ? { scope: scopeRoot } : {}),
-      searchCollapsed,
-    });
+    const flat = flattenTree(ctx, expanded, value, scopeRoot !== undefined ? { scope: scopeRoot } : {});
+    builtFor = value;
     qp.items = toQuickPickItems(
       flat.rows,
       flat.open,
       vscode.workspace.getConfiguration('geet').get<boolean>(INTELLIJ_KEYMAP_SETTING, false),
     );
-    if (keepId !== undefined) {
-      const found = qp.items.find((i) => i.row?.id === keepId);
-      if (found) qp.activeItems = [found];
-    }
+    // The row to stay on; else, searching, the first — the best match (POST-P14du).
+    const found =
+      (keepId !== undefined ? qp.items.find((i) => i.row?.id === keepId) : undefined) ??
+      (value.trim().length > 0 ? qp.items.find((i) => i.row !== undefined) : undefined);
+    if (found) qp.activeItems = [found];
     qp.busy = false;
   };
   await populate();
@@ -702,10 +807,104 @@ export async function showBranchesPopup(
   const repoOf = (row: TreeRow): RepoHandle =>
     (row.repoRoot !== undefined ? core.getRepo(row.repoRoot) : undefined) ?? entry;
 
-  const openRefActions = async (row: TreeRow): Promise<void> => {
-    if (!row.ref) return;
-    qp.hide();
-    await showBranchActions(core, repoOf(row), ops, row.ref, actions);
+  /** A repository's name as the popup's rows say it. */
+  const nameOf = (root: string): string =>
+    repoLabels(core.repos.map((r) => r.root)).get(root) ?? path.basename(root);
+
+  /**
+   * What a branch row's actions are, and what the title says while they show:
+   * one repository's ref, or a branch several have (a search's merged row, or
+   * the Common sections, which act in every repository).
+   */
+  const actionsOf = (
+    row: TreeRow,
+  ): { title: string; items: TreeItem[]; none: string } | undefined => {
+    if (row.kind === 'ref' && row.ref !== undefined) {
+      const repo = repoOf(row);
+      const ref = row.ref;
+      const ctx: BranchActionContext = { repo, name: ref.name, type: refTypeOf(ref), isCurrent: ref.isHead === true };
+      return {
+        title: multiRoot ? vscode.l10n.t('{0} in {1}', ref.name, nameOf(repo.root)) : ref.name,
+        items: refActionItems(actions, ctx, repo.model.snapshot.headRef),
+        none: vscode.l10n.t('No actions available for {0}.', ref.name),
+      };
+    }
+    if (row.kind === 'common' && row.common !== undefined) {
+      const common = row.common;
+      const repos =
+        row.repoRoots !== undefined
+          ? row.repoRoots.map((root) => core.getRepo(root)).filter((r): r is RepoHandle => r !== undefined)
+          : core.repos;
+      return {
+        title: `${common.name} ${whereText(repos.map((r) => nameOf(r.root)), core.repos.length)}`,
+        items: commonActionItems(repos, common, actions),
+        none: vscode.l10n.t(
+          'No operation applies to "{0}" in all {1} repositories. Open a repository to act on it there.',
+          common.name,
+          repos.length,
+        ),
+      };
+    }
+    return undefined;
+  };
+
+  /**
+   * POST-P14du: a branch's actions take the list's place, Checkout (the first)
+   * under the cursor. The list is remembered — the search, the row — and comes
+   * back with `Back to Branches` or the title's ←.
+   */
+  const showActions = (row: TreeRow): void => {
+    const shown = actionsOf(row);
+    if (shown === undefined) return;
+    if (shown.items.every((i) => i.run === undefined)) {
+      showInfo(shown.none);
+      return;
+    }
+    comeBackTo = { value: qp.value, activeId: row.id };
+    mode = 'actions';
+    // A build still running belongs to the list.
+    generation++;
+    qp.value = '';
+    qp.title = shown.title;
+    qp.placeholder = vscode.l10n.t('Actions for {0}', row.common?.name ?? row.ref?.name ?? '');
+    qp.buttons = [vscode.QuickInputButtons.Back];
+    const back: TreeItem = {
+      label: `$(arrow-left) ${vscode.l10n.t('Back to Branches')}`,
+      back: true,
+      // Typing narrows the actions, never the way back.
+      alwaysShow: true,
+    };
+    qp.items = [back, { label: '', kind: vscode.QuickPickItemKind.Separator }, ...shown.items];
+    const first = qp.items.find((i) => i.run !== undefined);
+    if (first) qp.activeItems = [first];
+    qp.busy = false;
+  };
+
+  /** The list again, as it was left. */
+  const backToList = async (): Promise<void> => {
+    if (mode !== 'actions' || comeBackTo === undefined) return;
+    const { value, activeId } = comeBackTo;
+    comeBackTo = undefined;
+    mode = 'list';
+    qp.title = undefined;
+    qp.value = value;
+    await populate(activeId);
+  };
+
+  /**
+   * `Create Branch "x"…`: New Branch, the name filled in, in the repository the
+   * search was in; across several, the one asked for.
+   */
+  const createBranch = async (row: TreeRow): Promise<void> => {
+    const name = row.createName;
+    if (name === undefined) return;
+    const repo =
+      row.repoRoot !== undefined
+        ? core.getRepo(row.repoRoot)
+        : core.repos.length === 1
+          ? core.repos[0]
+          : await askRepo(core, undefined, vscode.l10n.t('Create branch "{0}" in which repository?', name));
+    if (repo) await ops.newBranchFrom(repo, 'HEAD', name);
   };
 
   const toggle = async (row: TreeRow): Promise<void> => {
@@ -729,7 +928,6 @@ export async function showBranchesPopup(
   const openRepository = async (row: TreeRow): Promise<void> => {
     const root = row.repoRoot;
     if (root === undefined) return;
-    searchCollapsed.clear();
     if (searching()) {
       searchScope = root;
       expanded.add(row.id);
@@ -749,13 +947,6 @@ export async function showBranchesPopup(
     await populate(row.id);
   };
 
-  /** A section or folder inside search results opens and shuts on its own set. */
-  const toggleInSearch = async (row: TreeRow): Promise<void> => {
-    if (searchCollapsed.has(row.id)) searchCollapsed.delete(row.id);
-    else searchCollapsed.add(row.id);
-    await populate(row.id);
-  };
-
   const runVerb = async (row: TreeRow): Promise<void> => {
     if (!row.verb) return;
     qp.hide();
@@ -769,8 +960,10 @@ export async function showBranchesPopup(
     }
   };
 
-  qp.onDidChangeValue(async () => {
-    searchCollapsed.clear();
+  qp.onDidChangeValue(async (value) => {
+    // While a branch's actions show, VS Code narrows them itself; and a list
+    // already built for this text (the echo of putting it back) stands.
+    if (mode !== 'list' || value === builtFor) return;
     await populate();
   });
 
@@ -778,12 +971,8 @@ export async function showBranchesPopup(
     const row = e.item.row;
     if (!row) return;
     if (e.button === ACTIONS) {
-      if (row.kind === 'ref') await openRefActions(row);
-      else if (row.kind === 'repo') await openRepository(row);
-      else if (row.common !== undefined) {
-        qp.hide();
-        await showCommonBranchActions(core, row.common, actions);
-      } else if (row.expandable) await toggle(row);
+      if (row.kind === 'repo') await openRepository(row);
+      else if (row.expandable) await toggle(row);
       return;
     }
     // The star.
@@ -793,7 +982,9 @@ export async function showBranchesPopup(
   });
 
   qp.onDidTriggerButton(async (button) => {
-    if (button === btnFetch) {
+    if (button === vscode.QuickInputButtons.Back) {
+      await backToList();
+    } else if (button === btnFetch) {
       qp.busy = true;
       // No argument: every root, exactly as IntelliJ's popup Fetch does.
       await vscode.commands.executeCommand('geet.fetch');
@@ -804,11 +995,9 @@ export async function showBranchesPopup(
       await populate();
     } else if (button === BTN_COLLAPSE) {
       expanded.clear();
-      searchCollapsed.clear();
       await populate();
     } else if (button === BTN_UNSCOPE) {
       searchScope = undefined;
-      searchCollapsed.clear();
       await populate();
     } else if (button === BTN_GEAR) {
       qp.hide();
@@ -817,7 +1006,24 @@ export async function showBranchesPopup(
   });
 
   qp.onDidAccept(async () => {
-    const row = qp.selectedItems[0]?.row;
+    const item = qp.selectedItems[0];
+    if (mode === 'actions') {
+      if (item?.back === true) {
+        await backToList();
+        return;
+      }
+      if (item?.run === undefined) return;
+      if (item.stay === true) {
+        await item.run();
+        await backToList();
+        return;
+      }
+      qp.hide();
+      await item.run();
+      return;
+    }
+
+    const row = item?.row;
     if (!row || row.kind === 'info') return;
     if (row.kind === 'repo') {
       await openRepository(row);
@@ -826,33 +1032,20 @@ export async function showBranchesPopup(
     // A node with children opens where it stands. This is the whole point:
     // nothing is replaced, so the row you clicked is still under your cursor.
     if (row.expandable) {
-      if (searching()) await toggleInSearch(row);
-      else await toggle(row);
+      await toggle(row);
       return;
     }
     if (row.verb !== undefined) {
       await runVerb(row);
       return;
     }
-    /**
-     * **A branch row is inert.** Clicking one neither checks it out nor opens
-     * its menu; it lands the cursor there and nothing else. Its `›` button
-     * opens the menu.
-     *
-     * The reason is that the menu cannot be what IntelliJ's is. IntelliJ floats
-     * a submenu *beside* the row and leaves the branch list standing; VS Code
-     * has no way to float anything next to a `QuickPick` (D5), so opening a menu
-     * here means replacing the whole list with a second `QuickPick`. That is a
-     * surface swap, and a surface swap bound to the one gesture people use to
-     * move around a list means the list cannot be read without being thrown out
-     * of it. On the `›` button the same swap is fine: pressing a button that
-     * says "menu" is a request for one, not a side effect of pointing at a row.
-     *
-     * Enter goes the same way, not because Enter deserves to be inert but
-     * because `onDidAccept` is the whole of what a `QuickPick` reports — a click
-     * and Enter arrive here indistinguishable. The sidebar can tell them apart
-     * and keeps Enter as its keyboard path to the menu.
-     */
+    if (row.kind === 'create') {
+      qp.hide();
+      await createBranch(row);
+      return;
+    }
+    // A branch: its actions, in the list's place (POST-P14du).
+    if (row.kind === 'ref' || row.kind === 'common') showActions(row);
   });
 
   qp.onDidHide(() => qp.dispose());

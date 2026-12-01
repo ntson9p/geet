@@ -176,15 +176,31 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
   search keywords, so typing `merge` finds an action and not only branches. The keys are
   named only with the IntelliJ keymap on (`geet.keymap.intellij`), the one that binds
   them. Every menu that names IntelliJ's keys follows the same rule.
-* **Sections:** `Current` · `Favorites` · `Recent` · `Local` · `Remote: <name>` per remote ·
-  `Tags`, favorites first, with `↑/↓` counts, short sha and subject as the dim description.
-  **Recent** is the branches you were on last, the last used first, up to
-  `geet.branches.recentCount` (5), as the reflog's switches say (POST-P14do; it was a score
-  of how often and how lately each was switched to, which put a branch switched to sixteen
-  times two weeks ago above the one left yesterday).
-* **Folder rows:** `feature  12 branches` folds a prefix; picking it drills into a scoped popup
-  with a `‹ Back` row and a breadcrumb title. **Typing collapses the folders** and searches
-  flat across every level, so drill-in never traps anyone.
+* **Sections:** `Local Branches` (open at first) · `Remote Branches` · `Tags`, folded into
+  folders on `/` that open and shut in place (`˅`/`›`, new-way-2), starred first, then A–Z,
+  with `↓ ↑` counts and the tracked branch as the dim description; the branch checked out
+  has `✓`. There is no Recent section at the moment: it went when the popup became a tree,
+  and `geet.branches.recentCount` has nothing to show it in.
+* **Picking a branch opens its actions in the list's place** (POST-P14du): a click or `Enter`
+  on a branch shows what can be done to it — the list every surface shares (`Checkout` ·
+  `New Branch from '…'…` · … · `Delete` · `Toggle Favorite`) — with `Checkout` first and
+  under the cursor, so switching branch is `Enter`, `Enter`. **Back to Branches** at the top,
+  or the title bar's `←`, brings the list back as it was left: the search, the open folders,
+  the row the cursor was on. `Escape` closes. A branch row's one button is the ★ (its `›`
+  went). Until POST-P14du a click on a branch did nothing, and its actions sat on a `›` that
+  only the mouse could reach.
+* **Typing searches** (POST-P14du): every word, in any order, anywhere in the name. The
+  matches are one flat list of whole names — no folder to open — under **Local** · **Remote**
+  · **Tags**, the best match first in each: the name itself, then names starting with it, then
+  a folder level that is it (`feature/login` for `login`), then a part starting with it
+  (`feature/login` for `log`), then the rest; ties go to the branch checked out, the starred,
+  the last used, then A–Z. So `Enter` on what you typed opens that branch. Then, with several
+  repositories, the **Repositories** whose names match; then the matching **Actions**
+  (`update` puts a branch `update-deps` above `Update Project…`). With several repositories a
+  branch is one row saying where (`in both`, `in api, web`), and its actions act in each that
+  has it. When nothing at all matches, **Create Branch "x"…** opens New Branch with the name
+  filled in. VS Code's own sorting by match is off (`sortByLabel`), so this order stands; it
+  used to lift a matching branch above the folders it sat in.
 * **Header buttons:** new branch · **fetch (every root, as IntelliJ's is — the tooltip says
   *Fetch all repositories* whenever there is more than one)** · **incoming/outgoing toggle** · **gear** (branch
   settings) · reveal the Branches tree view (off by default behind `geet.sidebar.extraViews`, D26 — the
@@ -192,18 +208,17 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
   view's own context key, so it works whether or not the setting is on).
 * **Multi-root — the project level:** with more than one repository the popup **opens at the
   project**, not inside a guessed root: the verbs, then a row per repository (name · current
-  branch · `↑↓`, `›` to drill in), then `Common Local Branches` · `Common Remote Branches` ·
-  `Common Tags` — the refs *every* root carries. Drilling into a repository gives its own
-  popup unchanged, titled with its name, with `‹ Back` to the project. The status-bar widget
-  opens the project level with its own repository's row selected. A single-root workspace is
-  unchanged.
+  branch · `↑↓`, opening in place, its search then confined to it), then `Common Local
+  Branches` · `Common Remote Branches` · `Common Tags` — the refs *every* root carries. The
+  status-bar widget opens the project level with its own repository open. A single-root
+  workspace is unchanged.
 * **Common rows act on every root:** `Checkout` · `Update` · `Merge into the current branch` ·
   `Rebase the current branch onto it` · `Pull into the current branch using Merge`/`… Rebase` ·
   `Push` · `Stop tracking`, each dispatched per root through the same registry, labelled with the count it will
   actually touch (`Checkout in 5 of 7 repositories`) and stopping at the first refusal.
-* **Deviation:** drill-in rather than in-place collapse — `QuickPick` cannot render a
-  collapsible tree (D5); and the all-roots set is the operations needing no per-root input,
-  since Geet's take their input inside the per-repository call (D27).
+* **Deviation:** a branch's actions take the list's place instead of floating beside it — a
+  `QuickPick` cannot float a second list (D5); and the all-roots set is the operations needing
+  no per-root input, since Geet's take their input inside the per-repository call (D27).
 ### The sidebar's Repositories and Branches panels (shape + behaviour)
 
 Under the Commit window, two panels of Geet's own design, not the popup standing open
@@ -292,8 +307,12 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
 * **Local** — by **Recently Used** at first: the branch checked out, then the one you were on
   before it, and so on, as git's record of branch switches (the reflog) says; then the
   branches you have not been on, newest commit first. Or by **Name**, folded into folders on
-  `/` (*Group by Folder*), the folder holding the current branch open; or by **Last Commit**,
-  the newest first. Starred branches come first in every order.
+  `/` (*Group by Folder*), every folder shut at first; or by **Last Commit**, the newest first.
+* **The branch checked out heads Local, then the starred branches, in every order**
+  (POST-P14dr), as IntelliJ lists them; with several repositories in view, a branch checked out
+  in any of them. With folders, they leave their folders for the top, by whole name (the folder
+  part dimmed), so `feature/login`, checked out, is the first row rather than a folder down;
+  its folder holds the rest.
 * **Remote** — one group per remote, by **Name** (folded the same way) or by **Last Commit**,
   to see what is active and what has gone quiet (the commit's date, not when it was pushed).
 * **Tags** — **Newest First**, or by **Version**: the highest first, numbers as numbers
