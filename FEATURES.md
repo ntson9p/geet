@@ -1346,9 +1346,21 @@ was.
 ## 7. Deep Provider Integrations (GitHub / GitLab)
 
 **Not implemented, by owner decision — this is a standing project constraint, not a gap.**
-Geet performs no remote-account actions of any kind: no sign-in, no pull-request tool
-window, no in-IDE review, no CI status. Phase 8 was skipped deliberately. `Clone…` accepts a
+Geet performs no remote-account actions of any kind: no sign-in of its own, no pull-request
+tool window, no in-IDE review, no CI status. Phase 8 was skipped deliberately. `Clone…` accepts a
 URL and does not enumerate a provider's repositories. Registered as D11.
+
+**git's own password prompts** are answered through VS Code (Geet's askpass bridge), and that
+is the one place a GitHub sign-in can come from. git asks only when it talks to a remote and
+your credential manager (Git Credential Manager, the macOS keychain…) has nothing. For
+`https://github.com`, Geet then uses your GitHub account in VS Code, as VS Code's own Git does
+and with the same scopes, so an account already signed in for VS Code's Git is only allowed,
+not signed in again (`geet.githubAuthentication`: **Follow VS Code** — its
+`github.gitAuthentication` — by default, **On** or **Off**; off, a username and a personal
+access token are asked for). Any other server gets an input box and an offer to remember the
+answer. A sign-in or an input box appears only for something you asked for (Push, Pull, Fetch,
+Update Project, Clone…): auto-fetch and git's read commands (the log, a diff, a blame) never
+ask, and fail quietly instead (POST-P14dt).
 
 ---
 

@@ -9,6 +9,9 @@ const pipe = process.env.GEET_ASKPASS_PIPE;
 const token = process.env.GEET_ASKPASS_TOKEN;
 // git invokes: <askpass> 'Username for <https://host>: '
 const prompt = process.argv[process.argv.length - 1] || '';
+// POST-P14dt: a git run nobody asked for (auto-fetch, a background read) is
+// started with GEET_ASKPASS_INTERACTIVE=0; Geet then shows nothing.
+const interactive = process.env.GEET_ASKPASS_INTERACTIVE !== '0';
 
 if (!pipe || !token) {
   process.stderr.write('geet-askpass: missing pipe/token env\n');
@@ -32,7 +35,7 @@ const fail = (msg) => {
 };
 
 socket.on('connect', () => {
-  socket.write(JSON.stringify({ v: 1, token: token, prompt: prompt }) + '\n');
+  socket.write(JSON.stringify({ v: 1, token: token, prompt: prompt, interactive: interactive }) + '\n');
 });
 
 socket.on('data', (chunk) => {

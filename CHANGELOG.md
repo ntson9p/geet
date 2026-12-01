@@ -6,12 +6,28 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — signing in to GitHub
+
+- **One GitHub sign-in, shared with VS Code's Git.** When git needs a password for
+  `https://github.com` and your credential manager has none, Geet answers with your GitHub
+  account in VS Code. It now asks for the same permissions as VS Code's own Git, so if you
+  already signed in there, VS Code only asks you to allow Geet; it used to ask for a sign-in of
+  its own. Pushing a change to `.github/workflows/` no longer fails for want of the `workflow`
+  permission. If you had signed in for Geet before, VS Code asks once more.
+- **New setting `geet.githubAuthentication`**: **Follow VS Code** (the default: as VS Code's
+  `github.gitAuthentication` says), **On** or **Off** (a username and a personal access token
+  are asked for instead).
+
 ### Fixed
 
 - **Show in New Log Tab shows the tab it opens.** When the Git panel was not open yet — the
   first time after VS Code started, say — the new tab was added, but the Log came up on the
   tab it had in front last time, and acted on that one. The same went for a repository's Show
   in New Log Tab, File History, Compare with Current and an update's Show in Log.
+- **No sign-in out of nowhere.** Auto-fetch, and the git reads that draw the log, a diff or a
+  blame, never ask for a sign-in or a password any more, nor open Git Credential Manager's
+  window: without credentials at hand they fail quietly into the Geet output. A fetch that fails
+  that way waits for its next interval; it used to be tried again every 15 seconds.
 
 ## [0.2.2] — 2026-11-30
 

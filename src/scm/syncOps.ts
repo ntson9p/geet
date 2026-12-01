@@ -98,10 +98,12 @@ export function registerSyncOps(
    * auto-fetch wants no UI at all (IntelliJ's background fetch is silent), and
    * the fan-out wants one notification rather than N escalating separately.
    * `token` is the fan-out's Cancel, joined with the queue's own.
+   * `interactive: false` (auto-fetch, POST-P14dt): git may not ask for
+   * credentials — no sign-in, no input box — and fails instead.
    */
   async function fetchOne(
     repo: RepoHandle,
-    options: { quietProgress?: boolean; token?: CancelToken } = {},
+    options: { quietProgress?: boolean; token?: CancelToken; interactive?: false } = {},
   ): Promise<string[]> {
     bar(repo)?.setFetching(true);
     try {
@@ -115,6 +117,7 @@ export function registerSyncOps(
           try {
             const res = await git.exec(repo.root, ['fetch', '--prune'], {
               token: linked?.token ?? queueToken,
+              ...(options.interactive === false ? { interactive: false } : {}),
             });
             return `${res.stderr}\n${res.stdout}`;
           } finally {
@@ -136,10 +139,14 @@ export function registerSyncOps(
     notifySuccess(fetchSuccessMessage([{ name: path.basename(repo.root), refs: pruned }], false));
   }
 
-  /** The auto-fetch wrapper: silent, and a failure is a log line, not a dialog. */
+  /**
+   * The auto-fetch wrapper: silent, and a failure is a log line, not a dialog.
+   * POST-P14dt: it never asks for credentials either — a sign-in every few
+   * minutes, out of nowhere, is what users reported.
+   */
   async function autoFetch(repo: RepoHandle): Promise<void> {
     try {
-      await fetchOne(repo, { quietProgress: true });
+      await fetchOne(repo, { quietProgress: true, interactive: false });
     } catch (err) {
       core.output.appendLine(`[sync] auto-fetch failed: ${String(err)}`);
     }
@@ -504,6 +511,13 @@ export function registerSyncOps(
       if (s.focused) lastFocusedAt = Date.now();
     }),
   );
+  /**
+   * When auto-fetch last tried each repository. A fetch that fails (POST-P14dt:
+   * one that needed credentials it may not ask for, say) sets no `lastFetchAt`,
+   * and was tried again at the next 15-second tick — before POST-P14dt, a
+   * sign-in every 15 seconds. It now waits its interval like a fetch that worked.
+   */
+  const autoFetchTried = new WeakMap<RepoHandle, number>();
   const timer = setInterval(() => {
     const cfg = vscode.workspace.getConfiguration('geet.autofetch');
     if (!cfg.get<boolean>('enabled', false)) return;
@@ -513,8 +527,9 @@ export function registerSyncOps(
       if (repo.queue.isMutationActive) continue;
       if (repo.model.snapshot.upstream === undefined) continue;
       const interval = cfg.get<number>('intervalSeconds', 180) * 1000;
-      const last = repo.model.snapshot.lastFetchAt ?? 0;
+      const last = Math.max(repo.model.snapshot.lastFetchAt ?? 0, autoFetchTried.get(repo) ?? 0);
       if (Date.now() - last >= interval) {
+        autoFetchTried.set(repo, Date.now());
         void autoFetch(repo);
       }
     }

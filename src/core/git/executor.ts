@@ -13,6 +13,7 @@ import * as path from 'node:path';
 import { buildCapabilities, parseGitVersion, type GitCapabilities } from './capabilities';
 import { makeGitError, GitError } from './errors';
 import { pathspecsForEnvironment } from './pathspec';
+import { promptEnv } from './promptPolicy';
 
 /** Canonical absolute path of a repository root; opaque key for all services. */
 export type RepoId = string;
@@ -38,6 +39,13 @@ export interface ExecOpts {
   /** stream(): single-char frame delimiter — NUL (default), LF, or a custom
    *  record separator such as \x1e used by the log format. */
   delimiter?: string;
+  /**
+   * POST-P14dt: whether git may ask the user for credentials. Unset: yes,
+   * except for git's read commands (`promptPolicy.ts`). False for a run
+   * nobody asked for, such as auto-fetch: no sign-in, no input box, no Git
+   * Credential Manager window — it fails instead.
+   */
+  interactive?: boolean;
 }
 
 export interface GitResult {
@@ -128,6 +136,8 @@ export class GitExecutorImpl implements GitExecutor {
       ...process.env,
       ...this.baseEnv(),
       GIT_TERMINAL_PROMPT: '0',
+      // A run nobody asked for, or a read, never puts a sign-in on screen.
+      ...promptEnv(args, o.interactive),
       ...(o.noOptionalLocks ? { GIT_OPTIONAL_LOCKS: '0' } : {}),
       ...(o.structured ? { LC_ALL: 'C' } : {}),
       ...o.env,

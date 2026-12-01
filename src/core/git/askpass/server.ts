@@ -22,6 +22,12 @@ export interface AskpassPrompt {
   kind: AskpassPromptKind;
   /** Host part when the prompt names one, e.g. `https://github.com`. */
   host?: string;
+  /**
+   * POST-P14dt: false for a git run nobody asked for (auto-fetch, a read that
+   * turned out to need the remote): answer from what is at hand, show
+   * nothing. Absent is true. The shim sends it from `GEET_ASKPASS_INTERACTIVE`.
+   */
+  interactive?: boolean;
 }
 
 /** Resolves a prompt to an answer; undefined denies (git aborts auth). */
@@ -78,9 +84,9 @@ export class AskpassServer implements Disposable {
         const idx = buffer.indexOf('\n');
         if (idx === -1) return;
         handled = true;
-        let request: { token?: unknown; prompt?: unknown };
+        let request: { token?: unknown; prompt?: unknown; interactive?: unknown };
         try {
-          request = JSON.parse(buffer.slice(0, idx)) as { token?: unknown; prompt?: unknown };
+          request = JSON.parse(buffer.slice(0, idx)) as { token?: unknown; prompt?: unknown; interactive?: unknown };
         } catch {
           deny('bad request');
           return;
@@ -91,8 +97,15 @@ export class AskpassServer implements Disposable {
           return;
         }
         const promptText = typeof request.prompt === 'string' ? request.prompt : '';
-        const classified = classifyPrompt(promptText);
-        trace(`askpass: ${classified.kind} prompt for ${classified.host ?? '<unknown>'}`);
+        const classified: AskpassPrompt = {
+          ...classifyPrompt(promptText),
+          ...(request.interactive === false ? { interactive: false } : {}),
+        };
+        trace(
+          `askpass: ${classified.kind} prompt for ${classified.host ?? '<unknown>'}${
+            classified.interactive === false ? ' (not interactive)' : ''
+          }`,
+        );
         resolver(classified).then(
           (value) => {
             if (value === undefined) {

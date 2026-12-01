@@ -50,6 +50,22 @@ normally — Geet talks to git, not to provider APIs. Credential prompts are
 answered through VS Code via Geet's askpass bridge, which also covers
 integrated terminals when `geet.terminalAuth` is on.
 
+### Why does Geet ask me to sign in to GitHub?
+
+Because git asked for a password. git does that when it talks to a remote —
+Push, Pull, Fetch, Update Project, Clone — and your credential manager (Git
+Credential Manager, the macOS keychain…) has nothing for the server. For
+`https://github.com`, Geet answers with your GitHub account in VS Code, as VS
+Code's own Git does and with the same permissions: if you already signed in for
+VS Code's Git, VS Code only asks you to allow Geet. Git Credential Manager may
+show its own *Connect to GitHub* window first; that one is git's, not Geet's.
+
+Nothing else in Geet signs in: auto-fetch and the reads that draw the log, a
+diff or a blame never ask, and fail quietly instead. To answer GitHub with a
+username and a personal access token rather than your account in VS Code, set
+`geet.githubAuthentication` to **Off** (its default, **Follow VS Code**, does
+what VS Code's `github.gitAuthentication` says).
+
 ### How do I fetch — all repositories, or just one?
 
 **All of them, which is the default.** Fetch is a *project* operation in
@@ -71,7 +87,9 @@ a repository root as its argument. Bind it if you want a per-repository fetch:
 Fetch runs `git fetch --prune` against the branch's default remote, not
 `--all`; a second remote (an `upstream` fork remote, say) is not refreshed.
 Background fetching is off by default — turn on `geet.autofetch.enabled` to
-keep the incoming/outgoing counts fresh without asking.
+keep the incoming/outgoing counts fresh without asking. It never asks for a
+sign-in: a repository it has no credentials for is skipped until its next
+interval, with a line in the Geet output.
 
 ### I have several repositories open. Which one does the branches popup act on?
 
