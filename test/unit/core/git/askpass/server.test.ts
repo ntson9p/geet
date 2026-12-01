@@ -153,4 +153,48 @@ describe('AskpassServer pipe protocol', () => {
     expect(denied.code).toBe(1);
     expect(denied.stdout).toBe('');
   });
+
+  // POST-P14dt: a git run nobody asked for is started with GEET_ASKPASS_INTERACTIVE=0.
+  it('tells the resolver whether the run may ask: false only when the request says so', async () => {
+    const seen: AskpassPrompt[] = [];
+    const server = await startServer((p) => {
+      seen.push(p);
+      return Promise.resolve('x');
+    });
+    const prompt = "Username for 'https://example.com': ";
+    await pipeRequest(server.pipe, { v: 1, token: server.authToken, prompt, interactive: false });
+    await pipeRequest(server.pipe, { v: 1, token: server.authToken, prompt, interactive: true });
+    // A shim from before POST-P14dt sends nothing: interactive, as it always was.
+    await pipeRequest(server.pipe, { v: 1, token: server.authToken, prompt });
+    // Only a real false counts.
+    await pipeRequest(server.pipe, { v: 1, token: server.authToken, prompt, interactive: 'no' });
+    expect(seen.map((p) => p.interactive)).toEqual([false, undefined, undefined, undefined]);
+    expect(seen[0]).toMatchObject({ kind: 'username', host: 'https://example.com', interactive: false });
+  });
+
+  it('the real shim sends GEET_ASKPASS_INTERACTIVE=0 as not interactive', async () => {
+    const seen: AskpassPrompt[] = [];
+    const server = await startServer((p) => {
+      seen.push(p);
+      return Promise.resolve('x');
+    });
+    const run = (interactive: string | undefined): Promise<number> =>
+      new Promise((resolve, reject) => {
+        const env: NodeJS.ProcessEnv = {
+          ...process.env,
+          GEET_ASKPASS_PIPE: server.pipe,
+          GEET_ASKPASS_TOKEN: server.authToken,
+        };
+        delete env['GEET_ASKPASS_INTERACTIVE'];
+        if (interactive !== undefined) env['GEET_ASKPASS_INTERACTIVE'] = interactive;
+        const child = spawn(process.execPath, [path.join(SHIM_DIR, 'askpass.cjs'), "Password for 'https://h': "], {
+          env,
+        });
+        child.on('error', reject);
+        child.on('close', (code) => resolve(code ?? -1));
+      });
+    expect(await run('0')).toBe(0);
+    expect(await run(undefined)).toBe(0);
+    expect(seen.map((p) => p.interactive)).toEqual([false, undefined]);
+  });
 });

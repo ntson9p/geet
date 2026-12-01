@@ -19,7 +19,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D2](#d2--dialogs-are-not-os-modal) | Dialogs are editor-area webview panels | No (API) |
 | [D3](#d3--no-anchored-popups) | Popups are not anchored to their trigger widget | No (API) |
 | [D4](#d4--vcs-widget-location) | Branch widget lives in the status bar, not a top toolbar | No (API) |
-| [D5](#d5--branches-popup-drill-in) | Branches popup drills into folders instead of collapsing in place | Only via webview popup (rejected) |
+| [D5](#d5--branches-popup-drill-in) | Branches popup: a branch's actions take the list's place rather than floating beside it | Only via webview popup (rejected) |
 | [D6](#d6--file-status-colors) | File status colors are approximated from theme colors | Partially |
 | [D7](#d7--ide-platform-features-omitted) | IDE-platform commit checks and post-commit upload omitted | No (no analogue) |
 | [D8](#d8--show-repository-at-revision) | `Show Repository at Revision` opens a tree view, not a project frame | No (API) |
@@ -208,12 +208,17 @@ click target behaviour.
 
 ## D5 · Branches popup drill-in
 
-**IntelliJ:** folder nodes expand and collapse in place inside the popup.
-**Geet:** picking a folder row opens a scoped popup with a `‹ Back` row and a breadcrumb
-title; typing searches flat across every level, so drill-in never traps you.
-**Why:** `QuickPick` has no tree/collapse model. A webview popup was rejected in master §6
-(loses native search and keyboard parity) and the reference screenshot supports that call — the
-field literally reads "Search for branches and actions", which is what QuickPick is for.
+**IntelliJ:** folder nodes expand and collapse in place inside the popup; `Enter`, a click or
+`→` on a branch floats its actions in a submenu beside the list, and `←` closes it.
+**Geet:** folders open in place too, drawn in one list with indentation and `˅`/`›`
+(new-way-2; before it, a folder opened a scoped popup with a `‹ Back` row). A branch's actions
+take the list's place (POST-P14du), `Checkout` first and under the cursor, with **Back to
+Branches** and the title bar's `←` bringing the list back as it was left; until POST-P14du
+they opened from a `›` the mouse alone could reach, and a click on a branch did nothing.
+**Why:** a `QuickPick` cannot float a second list beside itself, nor hear `→`/`←`. A webview
+popup was rejected in master §6 (loses native search and keyboard parity) and the reference
+screenshot supports that call — the field literally reads "Search for branches and actions",
+which is what QuickPick is for.
 **Revisitable:** only by accepting the webview trade-off.
 
 ## D6 · File status colors
@@ -1012,7 +1017,13 @@ itself (`branch.sort`, `tag.sort`) let one choose:
 * **Tags**: Newest First (the default) or Version (git's `version:refname`, a pre-release under
   its release).
 
-Starred branches come first in every order, as in IntelliJ. Folders are Name's alone: a date
+The branch checked out, then the starred branches, come first in every order, as in IntelliJ
+(POST-P14dr: before it the starred came first, and the branch checked out only by Recently
+Used, after them). One difference: with folders, IntelliJ keeps each at the top of its own
+folder, and Geet lifts them out to the top of the list, by whole name. Most branches one works
+on live in a folder (`feature/…`), where IntelliJ's rule would leave the branch checked out a
+folder down; the owner chose the top. With nothing left for a folder to show, every folder
+starts shut, where the one holding the current branch used to open by itself. Folders are Name's alone: a date
 order is one list, so the newest is never shut away in a folder. A row's date is what its list
 is sorted by. The order is picked from a sort button where the tabs end, which costs the panel
 no height, or from the `⋯` menu. The popup keeps IntelliJ's Recent group, now as IntelliJ

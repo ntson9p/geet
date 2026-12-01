@@ -20,6 +20,7 @@
  *
  * Nothing here imports `vscode`.
  */
+import { isValidRefName } from '../core/git/refName';
 import type { RefInfo } from '../core/model/refs';
 
 // ---------------------------------------------------------------------------
@@ -139,6 +140,12 @@ export interface RepoRefs {
   readonly remotes: readonly RefInfo[];
   readonly tags: readonly RefInfo[];
   readonly favorites: ReadonlySet<string>;
+  /**
+   * POST-P14du: when each local branch was last checked out (unix seconds, the
+   * reflog's switches), for the search's ties. Absent until read; a branch the
+   * reflog does not name is absent too.
+   */
+  readonly used?: ReadonlyMap<string, number>;
 }
 
 export interface TreeContext {
@@ -169,8 +176,11 @@ export function applyShowTags(ctx: TreeContext, showTags: boolean): TreeContext 
 // Output
 // ---------------------------------------------------------------------------
 
-/** `info` is a line of text — the "no matches" row — and does nothing when picked. */
-export type RowKind = 'verb' | 'group' | 'repo' | 'ref' | 'common' | 'info';
+/**
+ * `info` is a line of text — the "no matches" row — and does nothing when picked.
+ * `create` (POST-P14du) offers a branch of the name typed, when nothing matched it.
+ */
+export type RowKind = 'verb' | 'group' | 'repo' | 'ref' | 'common' | 'info' | 'create';
 export type SectionKey = 'local' | 'remote' | 'tag';
 
 export interface TreeRow {
@@ -194,6 +204,13 @@ export interface TreeRow {
   readonly ref?: RefInfo;
   readonly favorite?: boolean;
   readonly common?: CommonRef;
+  /**
+   * POST-P14du: the repositories a `common` row acts in — a search's row for a
+   * branch some of them have. Absent: every repository (the Common sections).
+   */
+  readonly repoRoots?: readonly string[];
+  /** POST-P14du: a `create` row's branch name. */
+  readonly createName?: string;
   /** Set on group rows, so children can be recomputed from the row alone. */
   readonly section?: SectionKey;
   readonly prefix?: string;
@@ -619,19 +636,14 @@ export interface FlattenOptions {
    * Without it, a search in a multi-root workspace covers every repository.
    */
   readonly scope?: string;
-  /**
-   * Nodes the user closed *inside the current search results*. A search opens
-   * every path that leads to a match; this is how one of them is shut again
-   * without disturbing what the unfiltered tree remembers.
-   */
-  readonly searchCollapsed?: ReadonlySet<string>;
 }
 
 /**
  * The list the popup renders. Unfiltered, it walks the tree against the
  * popup's expansion set, so a closed repository with 400 refs costs one row.
- * Filtered, it is either one repository's matches **as a tree**, or — with no
- * repository chosen in a multi-root workspace — every match everywhere.
+ * Filtered, it is the search's flat list (`searchRows`, POST-P14du): until
+ * then a search kept the tree, and VS Code, sorting by match, lifted the
+ * matching leaf above the folders it sat in.
  */
 export function flattenTree(
   ctx: TreeContext,
@@ -640,15 +652,7 @@ export function flattenTree(
   options: FlattenOptions = {},
 ): FlatTree {
   const query = filter.trim();
-  if (query.length > 0) {
-    const scoped =
-      (options.scope !== undefined ? repoOf(ctx, options.scope) : undefined) ??
-      (ctx.repos.length === 1 ? ctx.repos[0] : undefined);
-    if (scoped) {
-      return scopedSearch(ctx, scoped, query, options.searchCollapsed ?? new Set(), ctx.repos.length === 1);
-    }
-    return { rows: flatSearch(ctx, query), open: new Set() };
-  }
+  if (query.length > 0) return { rows: searchRows(ctx, query, options.scope), open: new Set() };
 
   const out: TreeRow[] = [];
   const open = new Set<string>();
@@ -665,114 +669,224 @@ export function flattenTree(
   return { rows: out, open };
 }
 
+// ---------------------------------------------------------------------------
+// Search (POST-P14du): whole names under headings, the best match first
+// ---------------------------------------------------------------------------
+
 /**
- * One repository's search, **keeping the tree** — the shape of the owner's
- * reference: `Remote Branches in X` → `origin` → the matching leaves, each shown
- * by its own segment rather than by the path it is already under. Every path
- * that leads to a match opens by itself; folders and sections with no match
- * vanish, and a folder's count is the number of *matches* under it, which is
- * the number that is useful while searching.
- *
- * The repository's own verbs are searched too, so typing `new` still finds
- * `New Branch…` — scoped to this repository, as that row always is.
+ * The headings a search's rows sit under, in their order: branches first, then
+ * the repositories whose names match, then the actions (the owner's choice).
  */
-function scopedSearch(
-  ctx: TreeContext,
-  repo: RepoRefs,
-  query: string,
-  collapsed: ReadonlySet<string>,
-  soloRoot: boolean,
-  baseDepth = 0,
-): FlatTree {
-  const rows: TreeRow[] = [];
-  const open = new Set<string>();
-  const verbs = soloRoot ? HUB_VERBS : REPO_VERBS;
-  for (const verb of verbs) {
-    if (matchesQuery(`${verb.label} ${verb.keywords ?? ''}`, query)) {
-      rows.push(verbRow(verb, false, soloRoot ? undefined : repo.root, baseDepth));
-    }
-  }
+export const SEARCH_HEADINGS = {
+  local: 'Local',
+  remote: 'Remote',
+  tag: 'Tags',
+  repos: 'Repositories',
+  actions: 'Actions',
+} as const;
 
-  const walk = (section: SectionKey, refs: readonly RefInfo[], prefix: string, depth: number): void => {
-    const { folders, refs: direct } = splitLevel(refs, prefix);
-    for (const bucket of folders) {
-      const row = folderRow(repo, section, bucket, depth);
-      rows.push(row);
-      if (collapsed.has(row.id)) continue;
-      open.add(row.id);
-      walk(section, refs, bucket.prefix, depth + 1);
-    }
-    for (const ref of direct) rows.push(refRow(repo, ref, prefix, depth, ctx.showInOut));
-  };
+/** Where a part of a name starts: after `/`, `-`, `_` or `.`. */
+const PART_BREAK = /[/\-_.]/u;
 
-  // A rule between the matching verbs and the first section, as in the
-  // unfiltered level; none between the sections themselves.
-  const verbsMatched = rows.length > 0;
-  let firstSection = true;
-  const sections: SectionKey[] = ['local', 'remote', 'tag'];
-  for (const section of sections) {
-    const hits = refsOf(repo, section).filter((ref) => matchesQuery(ref.name, query));
-    if (hits.length === 0) continue;
-    const row = sectionRow(repo, section, hits.length, baseDepth, !soloRoot);
-    rows.push(firstSection && verbsMatched ? { ...row, separator: '' } : row);
-    firstSection = false;
-    if (collapsed.has(row.id)) continue;
-    open.add(row.id);
-    walk(section, hits, '', baseDepth + 1);
+/**
+ * How well `name` answers `query`, lower first: 0 the name itself, 1 a name
+ * starting with it, 2 a name with a folder level that is it (`feature/login`
+ * for `login`, above `bugfix/login-crash`), 3 a part of the name starting with
+ * it (`feature/login` for `log`; parts break at `/ - _ .`), 4 anything else
+ * that matched. Case is ignored; a query of several words is compared whole,
+ * so its matches tie at 4 and the ties decide.
+ */
+export function matchRank(name: string, query: string): number {
+  const q = query.trim().toLowerCase().replace(/\s+/gu, ' ');
+  const n = name.toLowerCase();
+  if (q.length === 0) return 4;
+  if (n === q) return 0;
+  if (n.startsWith(q)) return 1;
+  if (n.split('/').includes(q) || n.endsWith(`/${q}`)) return 2;
+  for (let i = 1; i < n.length; i++) {
+    if (PART_BREAK.test(n[i - 1]!) && n.startsWith(q, i)) return 3;
   }
+  return 4;
+}
 
-  if (rows.length === 0) {
-    rows.push({
-      id: `info:no-match:${repo.root}`,
-      kind: 'info',
-      depth: baseDepth,
-      icon: 'info',
-      label: soloRoot
-        ? `No branches match "${query}"`
-        : `No branches in ${repo.name} match "${query}"`,
-      expandable: false,
-      actions: false,
-      searchText: '',
-    });
-  }
-  return { rows, open };
+/** A remote branch is matched by its name on the remote too: `login` is `origin/login` exactly. */
+function refRank(ref: RefInfo, query: string): number {
+  const own = matchRank(ref.name, query);
+  if (ref.type !== 'remote' || ref.remote === undefined || !ref.name.startsWith(`${ref.remote}/`)) return own;
+  return Math.min(own, matchRank(ref.name.slice(ref.remote.length + 1), query));
 }
 
 /**
- * With no repository chosen, typing searches everything at once — every
- * repository, every folder depth, every ref kind, plus the verbs — as one flat
- * list, each ref naming the repository it lives in.
+ * What a row says about where a branch is when several repositories are in
+ * the search, in the Branches panel's words (`whereOf`): `in both`, `in all 3`,
+ * the names while they are few (up to three), `in 4 of 7` past that.
  */
-function flatSearch(ctx: TreeContext, query: string): TreeRow[] {
-  const rows: TreeRow[] = [];
-  const hit = (text: string): boolean => matchesQuery(text, query);
+export function whereText(names: readonly string[], total: number): string {
+  if (names.length === total && total > 1) return total === 2 ? 'in both' : `in all ${total}`;
+  return names.length <= 3 ? `in ${names.join(', ')}` : `in ${names.length} of ${total}`;
+}
 
-  // The same verbs as the unfiltered level: typing `revision` with several
-  // repositories finds no checkout that could not say where it would run.
-  for (const verb of projectVerbs(ctx.repos.length)) {
-    if (hit(`${verb.label} ${verb.keywords ?? ''}`)) rows.push(verbRow(verb, false));
-  }
+/** One name of one kind, as a search finds it, across the repositories that have it. */
+export interface Hit {
+  readonly name: string;
+  readonly section: SectionKey;
+  readonly presence: ReadonlyArray<{ readonly repo: RepoRefs; readonly ref: RefInfo }>;
+  readonly rank: number;
+  readonly current: boolean;
+  readonly favorite: boolean;
+  readonly used: number | undefined;
+}
 
-  const multiRoot = ctx.repos.length > 1;
-  for (const repo of ctx.repos) {
-    if (multiRoot && hit(repo.name)) rows.push(repoRow(ctx, repo, false));
-    const all = [
-      ...orderRefs(repo.locals, repo.favorites),
-      ...orderRefs(repo.remotes, repo.favorites),
-      ...repo.tags,
-    ];
-    for (const ref of all) {
-      if (!hit(ref.name)) continue;
-      const row = refRow(repo, ref, '', 0, ctx.showInOut);
-      rows.push(
-        multiRoot
-          ? {
-              ...row,
-              description: [repo.name, row.description].filter(Boolean).join('  ·  '),
-            }
-          : row,
-      );
+/**
+ * Best match first; then, among matches as good, the branch checked out, the
+ * starred ones, the last used, then A–Z.
+ */
+export function compareHits(a: Hit, b: Hit): number {
+  return (
+    a.rank - b.rank ||
+    (b.current ? 1 : 0) - (a.current ? 1 : 0) ||
+    (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) ||
+    (b.used ?? -1) - (a.used ?? -1) ||
+    a.name.localeCompare(b.name)
+  );
+}
+
+function hitsOf(repos: readonly RepoRefs[], section: SectionKey, query: string): Hit[] {
+  const byName = new Map<string, Array<{ repo: RepoRefs; ref: RefInfo }>>();
+  for (const repo of repos) {
+    const refs = section === 'local' ? repo.locals : section === 'remote' ? repo.remotes : repo.tags;
+    for (const ref of refs) {
+      if (!matchesQuery(ref.name, query)) continue;
+      const list = byName.get(ref.name);
+      if (list) list.push({ repo, ref });
+      else byName.set(ref.name, [{ repo, ref }]);
     }
   }
-  return rows;
+  const hits: Hit[] = [];
+  for (const [name, presence] of byName) {
+    const used = presence
+      .map(({ repo }) => repo.used?.get(name))
+      .filter((t): t is number => t !== undefined);
+    hits.push({
+      name,
+      section,
+      presence,
+      rank: refRank(presence[0]!.ref, query),
+      current: presence.some(({ ref }) => ref.isHead === true),
+      favorite: section !== 'tag' && presence.some(({ repo }) => repo.favorites.has(name)),
+      used: used.length > 0 ? Math.max(...used) : undefined,
+    });
+  }
+  return hits.sort(compareHits);
+}
+
+/**
+ * A hit as a row. In one repository, or one of several that alone has it, it
+ * is that repository's ref row, which opens that ref's actions. Several having
+ * it, it is one `common` row whose actions act in all of them.
+ */
+function hitRow(ctx: TreeContext, hit: Hit, total: number): TreeRow {
+  const first = hit.presence[0]!;
+  const names = hit.presence.map(({ repo }) => repo.name);
+  if (hit.presence.length === 1) {
+    const row = refRow(first.repo, first.ref, '', 0, ctx.showInOut);
+    if (total < 2) return row;
+    return { ...row, description: [whereText(names, total), row.description].filter(Boolean).join('  ·  ') };
+  }
+  const kind: CommonRef['kind'] = hit.section;
+  return {
+    id: `search:${kind}|${hit.name}`,
+    kind: 'common',
+    depth: 0,
+    icon: hit.current ? 'check' : hit.favorite ? 'star-full' : kind === 'tag' ? 'tag' : 'git-branch',
+    label: hit.name,
+    description: whereText(names, total),
+    expandable: false,
+    actions: true,
+    searchText: hit.name,
+    ...(hit.favorite ? { favorite: true } : {}),
+    common: { name: hit.name, kind },
+    repoRoots: hit.presence.map(({ repo }) => repo.root),
+  };
+}
+
+/** `Create Branch "x"…`, for a name git would take as a branch. */
+function createRow(name: string, repoRoot: string | undefined): TreeRow {
+  return {
+    id: `create:${name}`,
+    kind: 'create',
+    depth: 0,
+    icon: 'add',
+    label: `Create Branch "${name}"…`,
+    expandable: false,
+    actions: false,
+    searchText: name,
+    createName: name,
+    ...(repoRoot !== undefined ? { repoRoot } : {}),
+  };
+}
+
+/**
+ * What a search lists (POST-P14du, the owner's choices): every match as one
+ * flat list of whole names — no folder to open — under **Local**, **Remote**
+ * and **Tags**, the best match first in each, so the first row, which takes
+ * the cursor, is the branch most likely meant; then, across several
+ * repositories, the **Repositories** whose names match; then the matching
+ * **Actions**, so a branch named `update-deps` is never beaten by Update
+ * Project…. With several repositories a branch is one row saying where it is.
+ * When nothing at all matches, a name git would take is offered as `Create
+ * Branch "x"…`; anything else says nothing matched.
+ *
+ * `scope` is the repository a search is confined to — the one opened last;
+ * one repository is its own scope.
+ */
+export function searchRows(ctx: TreeContext, query: string, scope?: string): TreeRow[] {
+  const scoped = (scope !== undefined ? repoOf(ctx, scope) : undefined) ?? (ctx.repos.length === 1 ? ctx.repos[0] : undefined);
+  const repos = scoped !== undefined ? [scoped] : ctx.repos;
+  const soloRoot = ctx.repos.length === 1;
+  const rows: TreeRow[] = [];
+  const under = (heading: string, list: readonly TreeRow[]): void => {
+    list.forEach((row, i) => rows.push(i === 0 ? { ...row, separator: heading } : row));
+  };
+
+  for (const section of ['local', 'remote', 'tag'] as const) {
+    under(
+      SEARCH_HEADINGS[section],
+      hitsOf(repos, section, query).map((hit) => hitRow(ctx, hit, repos.length)),
+    );
+  }
+
+  if (scoped === undefined && ctx.repos.length > 1) {
+    under(
+      SEARCH_HEADINGS.repos,
+      ctx.repos.filter((repo) => matchesQuery(repo.name, query)).map((repo) => repoRow(ctx, repo, false)),
+    );
+  }
+
+  // The verbs as the unfiltered level has them: one repository's own (acting
+  // there) inside it; the project's with several, where `revision` finds no
+  // checkout that could not say where it would run.
+  const verbs = soloRoot ? HUB_VERBS : scoped !== undefined ? REPO_VERBS : projectVerbs(ctx.repos.length);
+  const verbRoot = soloRoot ? undefined : scoped?.root;
+  under(
+    SEARCH_HEADINGS.actions,
+    verbs.filter((verb) => matchesQuery(`${verb.label} ${verb.keywords ?? ''}`, query)).map((verb) => verbRow(verb, false, verbRoot)),
+  );
+
+  if (rows.length > 0) return rows;
+  const name = query.trim();
+  // git's own refusal that the shared check leaves to it: `@` alone.
+  if (isValidRefName(name) && name !== '@') return [createRow(name, scoped?.root)];
+  return [
+    {
+      id: `info:no-match:${scoped?.root ?? ''}`,
+      kind: 'info',
+      depth: 0,
+      icon: 'info',
+      label: scoped !== undefined && !soloRoot ? `No branches in ${scoped.name} match "${name}"` : `No branches match "${name}"`,
+      expandable: false,
+      actions: false,
+      searchText: '',
+    },
+  ];
 }

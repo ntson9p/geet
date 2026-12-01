@@ -62,6 +62,7 @@ import {
   isClosable,
   openTab,
   restoreTabsState,
+  TabHandover,
   updateTab,
   type LogTabRecord,
   type LogTabsState,
@@ -177,8 +178,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   autoRefreshCount = 0;
   /** When an auto-refresh started waiting for a running git operation. */
   private autoRefreshWaitStart: number | undefined;
-  /** POST-P14af: a tab asked for while the view was still starting — see `showTab`. */
-  private pendingTab: LogTab | undefined;
+  /**
+   * A tab a command brought forward while the page was still starting, for
+   * its first `log/tabs` (POST-P14af for the Console; POST-P14ds for every
+   * tab a command opens or picks).
+   */
+  private readonly handover = new TabHandover();
 
   /** The active Log tab's session: what commands and the public API act on. */
   private get session(): Session | undefined {
@@ -241,8 +246,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     };
   }
 
-  /** @param show a tab to bring forward — one a command opened or picked. */
+  /**
+   * @param show a tab to bring forward — one a command opened or picked. A
+   * page still starting cannot hear it yet: its first `log/tabs` carries it.
+   */
   private notifyTabs(show?: string): void {
+    if (show !== undefined) this.handover.bringForward(show);
     this.rpc?.notify(LOG_METHODS.evtTabs, this.tabsDto(show));
   }
 
@@ -363,6 +372,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(view: vscode.WebviewView): void {
     this.debugTrail.push('resolveWebviewView');
     this.view = view;
+    // A new page: until it asks for its tabs, nothing sent to it is heard.
+    this.handover.pageStarting();
     view.webview.options = {
       enableScripts: true,
       localResourceRoots: webviewResourceRoots(this.context.extensionUri),
@@ -397,9 +408,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
 
     // ---- Log tabs: the strip's list, `+`, ×, and which tab is in front ----
     rpc.on(LOG_METHODS.tabs, () => {
-      // A tab asked for before this view could hear `evtShowTab` (see `showTab`).
-      const asked = this.pendingTab;
-      this.pendingTab = undefined;
+      // The page listens from now on. A tab a command brought forward before
+      // it could hear `evtTabs` or `evtShowTab` comes with this answer.
+      const asked = this.handover.pageAsked();
       return this.tabsDto(asked === 'log' ? this.tabsState.active : asked);
     });
     rpc.on(LOG_METHODS.openTab, (params) => {
@@ -768,6 +779,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       rpc.dispose();
       this.rpc = undefined;
       this.view = undefined;
+      this.handover.pageStarting();
       // The tabs themselves are kept (and stored); their sessions restart when
       // a view next asks for them.
       for (const tab of [...this.sessions.keys()]) this.dropSession(tab);
@@ -851,16 +863,17 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    * active Log tab.
    *
    * A view that is already up takes the event. One that the focus below is
-   * only now creating may not be listening yet, so the tab also rides on its
-   * first `log/tabs` — kept for that case alone, or some later, unrelated
-   * start would open on the Console too.
+   * only now creating, or whose page is still loading, may not be listening
+   * yet, so the tab rides on its first `log/tabs` instead (`TabHandover`) —
+   * kept for that case alone, or some later, unrelated start would open on
+   * the Console too.
    */
   async showTab(tab: LogTab): Promise<void> {
-    if (!this.rpc) this.pendingTab = tab;
     await vscode.commands.executeCommand('geet.log.focus');
     for (let i = 0; i < 50 && !this.rpc; i++) {
       await new Promise((r) => setTimeout(r, 50));
     }
+    this.handover.bringForward(tab);
     this.rpc?.notify(LOG_METHODS.evtShowTab, { tab: tab === 'log' ? this.tabsState.active : tab });
   }
 

@@ -125,6 +125,55 @@ describe('askpass end-to-end with real git over authed HTTP', () => {
     expect(head.stdout.trim()).toMatch(/^[0-9a-f]{40}$/);
   }, 60_000);
 
+  // POST-P14dt: auto-fetch, and git's read commands, may not put a sign-in on screen.
+  it('a fetch that may not ask tells askpass so, through real git and the real shim', async () => {
+    prompts = [];
+    const git = await createGitExecutor({}, { baseEnv: () => askpass.env });
+    const consumer = await makeConsumer(git!);
+    const quiet = await git!.exec(consumer, [...NO_HELPER, 'fetch', url, 'HEAD'], {
+      env: { GIT_CONFIG_NOSYSTEM: '1' },
+      interactive: false,
+    });
+    expect(quiet.exitCode).toBe(0);
+    expect(prompts.map((p) => [p.kind, p.interactive])).toEqual([
+      ['username', false],
+      ['password', false],
+    ]);
+
+    // One the user asked for: interactive, as before.
+    prompts = [];
+    await git!.exec(consumer, [...NO_HELPER, 'fetch', url, 'HEAD'], { env: { GIT_CONFIG_NOSYSTEM: '1' } });
+    expect(prompts.map((p) => [p.kind, p.interactive])).toEqual([
+      ['username', undefined],
+      ['password', undefined],
+    ]);
+  }, 60_000);
+
+  it('a fetch whose askpass gives nothing fails as an auth error, and quickly', async () => {
+    const silent = await AskpassServer.start(() => Promise.resolve(undefined), {
+      shimDir: path.join(process.cwd(), 'shims'),
+    });
+    try {
+      const git = await createGitExecutor({}, { baseEnv: () => silent.env });
+      const consumer = await makeConsumer(git!);
+      const started = Date.now();
+      const err = await git!
+        .exec(consumer, [...NO_HELPER, 'fetch', url, 'HEAD'], {
+          env: { GIT_CONFIG_NOSYSTEM: '1' },
+          interactive: false,
+        })
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        );
+      expect(err).toBeInstanceOf(GitError);
+      expect((err as GitError).kind).toBe('auth');
+      expect(Date.now() - started).toBeLessThan(30_000);
+    } finally {
+      silent.dispose();
+    }
+  }, 60_000);
+
   it('without the askpass bridge the same fetch fails as a classified auth error', async () => {
     const git = await createGitExecutor({});
     expect(git).toBeDefined();

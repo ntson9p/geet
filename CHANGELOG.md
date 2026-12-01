@@ -6,6 +6,48 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed
+
+- **The Branches panel's Local tab starts with the branch you are on, then your starred
+  branches**, whatever the order, as IntelliJ lists them. Starred branches used to come first,
+  and the branch checked out stayed in its place by Name or Last Commit. With Group by Folder,
+  both leave their folders for the top of the list, by their whole names, and every folder
+  starts shut: the folder holding the branch you were on no longer opens by itself.
+- **In the Branches popup, a click or Enter on a branch opens its actions**, in the popup
+  itself, with Checkout first and selected: switching branch is Enter, Enter. **Back to
+  Branches** (or the ← in the title bar) brings the list back as you left it. A click on a
+  branch used to do nothing, and its actions were on a small `›` the keyboard could not reach;
+  the `›` is gone, the ★ stays, and Toggle Favorite is among the actions.
+- **Searching the Branches popup** lists whole branch names under Local, Remote and Tags, the
+  best match first, so Enter after typing a name opens that branch. Matching repositories and
+  actions follow the branches. With several repositories, a branch they share is one row saying
+  where it is (`in both`), and its actions act in each. When nothing matches, **Create Branch
+  "…"…** creates one with the name typed. The search used to lift a matching branch above the
+  folders it was in, and Enter on it did nothing.
+
+### Changed — signing in to GitHub
+
+- **One GitHub sign-in, shared with VS Code's Git.** When git needs a password for
+  `https://github.com` and your credential manager has none, Geet answers with your GitHub
+  account in VS Code. It now asks for the same permissions as VS Code's own Git, so if you
+  already signed in there, VS Code only asks you to allow Geet; it used to ask for a sign-in of
+  its own. Pushing a change to `.github/workflows/` no longer fails for want of the `workflow`
+  permission. If you had signed in for Geet before, VS Code asks once more.
+- **New setting `geet.githubAuthentication`**: **Follow VS Code** (the default: as VS Code's
+  `github.gitAuthentication` says), **On** or **Off** (a username and a personal access token
+  are asked for instead).
+
+### Fixed
+
+- **Show in New Log Tab shows the tab it opens.** When the Git panel was not open yet — the
+  first time after VS Code started, say — the new tab was added, but the Log came up on the
+  tab it had in front last time, and acted on that one. The same went for a repository's Show
+  in New Log Tab, File History, Compare with Current and an update's Show in Log.
+- **No sign-in out of nowhere.** Auto-fetch, and the git reads that draw the log, a diff or a
+  blame, never ask for a sign-in or a password any more, nor open Git Credential Manager's
+  window: without credentials at hand they fail quietly into the Geet output. A fetch that fails
+  that way waits for its next interval; it used to be tried again every 15 seconds.
+
 ## [0.2.2] — 2026-11-30
 
 ### Changed — the Branches panel: an order per tab, and no Recent tab
