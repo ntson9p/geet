@@ -154,7 +154,6 @@
 /* The line of a row (a card under it is not part of the line). */
 .gtp-section,
 .gtp-repo,
-.gtp-head,
 .gtp-node,
 .gtp-branch {
   display: flex;
@@ -165,15 +164,15 @@
   white-space: nowrap;
 }
 
-.gtp-row:hover :is(.gtp-repo, .gtp-head, .gtp-node, .gtp-branch, .gtp-section) {
+.gtp-row:hover :is(.gtp-repo, .gtp-node, .gtp-branch, .gtp-section) {
   background: var(--vscode-list-hoverBackground);
 }
 
-.gtp-row.gtp-focused :is(.gtp-head, .gtp-node, .gtp-branch, .gtp-section, .gtp-hint) {
+.gtp-row.gtp-focused :is(.gtp-node, .gtp-branch, .gtp-section, .gtp-hint) {
   background: var(--vscode-list-inactiveSelectionBackground);
 }
 
-.gtp-list:focus-within .gtp-row.gtp-focused :is(.gtp-head, .gtp-node, .gtp-branch, .gtp-section, .gtp-hint) {
+.gtp-list:focus-within .gtp-row.gtp-focused :is(.gtp-node, .gtp-branch, .gtp-section, .gtp-hint) {
   background: var(--vscode-list-activeSelectionBackground);
   color: var(--vscode-list-activeSelectionForeground);
   outline: 1px solid var(--vscode-list-focusOutline, transparent);
@@ -548,15 +547,10 @@
 
 /* ---- repositories ------------------------------------------------------------------ */
 
-.gtp-repo,
-.gtp-head {
+.gtp-repo {
   height: 24px;
   padding-left: 8px;
   gap: 6px;
-}
-
-.gtp-head {
-  padding-left: 4px;
 }
 
 .gtp-dot {
@@ -590,21 +584,7 @@
   color: var(--vscode-descriptionForeground);
 }
 
-.gtp-repo-head-name,
-.gtp-head-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gtp-head-name {
-  font-weight: 600;
-}
-
-/* What the branch tracks gives way before the branch's own name does: the
-   name cut to `n` beside a whole `origin/main` said nothing. Its hover has it all. */
-.gtp-head-upstream {
-  flex: 0 1000 auto;
+.gtp-repo-head-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -613,17 +593,15 @@
 /* A narrow sidebar: on hover a repository's row keeps only `⋯`, whose menu has
    its update, Push and Fetch too, so the names keep their room. A Fetch
    still turning stays. Narrower still, the changed-file count goes (the Commit
-   view counts them as well) and so does what the branch tracks, which its card
-   says in full. */
+   view counts them as well). */
 @container gtp-list (max-width: 19em) {
-  :is(.gtp-head, .gtp-repo) .gtp-row-buttons > .gtp-icon-button:not(:last-child):not(.gtp-keep) {
+  .gtp-repo .gtp-row-buttons > .gtp-icon-button:not(:last-child):not(.gtp-keep) {
     display: none;
   }
 }
 
 @container gtp-list (max-width: 14.5em) {
-  :is(.gtp-head, .gtp-repo) .gtp-changes,
-  .gtp-head-upstream {
+  .gtp-repo .gtp-changes {
     display: none;
   }
 }
@@ -736,8 +714,7 @@
   opacity: 0.7;
 }
 
-.gtp-branch .gtp-twisty:hover .gtp-disclosure,
-.gtp-head .gtp-twisty:hover .codicon {
+.gtp-branch .gtp-twisty:hover .gtp-disclosure {
   opacity: 1;
 }
 

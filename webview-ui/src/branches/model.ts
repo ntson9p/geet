@@ -481,12 +481,15 @@ export type PanelRow =
       readonly height: number;
     }
   | {
-      /** The checked-out branch of the only repository, with its card. */
+      /**
+       * The only repository's HEAD when no branch is checked out (POST-P14dy):
+       * `HEAD (detached at 1a2b3c4)`, first in Local, with its commit's card.
+       * Until POST-P14dy it was the current branch, whatever HEAD was on, on
+       * its own above the tabs, with its card and the repository's buttons.
+       */
       readonly kind: 'head';
       readonly id: string;
       readonly repo: BranchPanelRepoDto;
-      /** The current branch's entry, when HEAD is on a branch. */
-      readonly entry?: BranchEntry;
       readonly card: boolean;
       /** What its open card says, line by line: what its height was sized from. */
       readonly cardLines?: readonly CardLine[];
@@ -1058,7 +1061,6 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
   const branchRows: PanelRow[] = [];
 
   const locals = buildEntries(scopeRepos, 'local');
-  const localByKey = new Map(locals.map((e) => [e.key, e]));
 
   const branchRow = (
     entry: BranchEntry,
@@ -1128,33 +1130,37 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
       });
     }
   } else {
+    // POST-P14dy: the one repository has no row of its own above the tabs any
+    // more — its branch checked out is Local's ✓ row, first in the list, with
+    // the same card. Only the banner of an operation under way stays here,
+    // over every tab.
     const repo = state.repos[0];
-    if (repo !== undefined) {
-      const entry = repo.head !== undefined ? localByKey.get(entryKey('local', repo.head)) : undefined;
-      const id = `head:${repo.root}`;
-      const card = ui.openCard === id;
-      const lines = card
-        ? cardLines(entry, {
-            markers: false,
-            scopeRepos,
-            ...(entry !== undefined ? { details: ui.detailsOf?.(entry) } : {}),
-            open: ui.openGroups,
-          })
-        : undefined;
-      repoRows.push({
-        kind: 'head',
-        id,
-        repo,
-        ...(entry !== undefined ? { entry } : {}),
-        card,
-        ...(lines !== undefined ? { cardLines: lines } : {}),
-        height: REPO + (lines !== undefined ? cardHeight(lines) : 0),
-      });
-      if (repo.operation !== undefined) {
-        repoRows.push({ kind: 'operation', id: `op:${repo.root}`, repo, height: OPERATION });
-      }
+    if (repo?.operation !== undefined) {
+      repoRows.push({ kind: 'operation', id: `op:${repo.root}`, repo, height: OPERATION });
     }
   }
+
+  /**
+   * POST-P14dy: the one repository with no branch checked out — a detached
+   * HEAD, as git is during a rebase. Local has no ✓ row then, so this row,
+   * `HEAD (detached at 1a2b3c4)`, heads it, with the commit's card and the
+   * repository's menu.
+   */
+  const detachedRow = (): PanelRow | undefined => {
+    const repo = multi ? undefined : state.repos[0];
+    if (repo === undefined || repo.unborn || !repo.detached) return undefined;
+    const id = `head:${repo.root}`;
+    const card = ui.openCard === id;
+    const lines = card ? cardLines(undefined, { markers: false, scopeRepos, open: ui.openGroups }) : undefined;
+    return {
+      kind: 'head',
+      id,
+      repo,
+      card,
+      ...(lines !== undefined ? { cardLines: lines } : {}),
+      height: ROW + (lines !== undefined ? cardHeight(lines) : 0),
+    };
+  };
 
   let matches = 0;
 
@@ -1277,7 +1283,10 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
   };
 
   switch (tab) {
-    case 'local':
+    case 'local': {
+      // POST-P14dy: no branch checked out, a row says where HEAD is instead.
+      const detached = detachedRow();
+      if (detached !== undefined) branchRows.push(detached);
       if (locals.length === 0) {
         hint(
           'local',
@@ -1286,6 +1295,7 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
       }
       pushSection('local', locals, localOrder);
       break;
+    }
     case 'remote': {
       // One group per remote, each folded the way Local is.
       if (remotes.length === 0) hint('remote', 'No remote branches.');
@@ -1307,6 +1317,14 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
   }
 
   return done();
+}
+
+/**
+ * POST-P14dy: what Local's first row says when no branch is checked out —
+ * IntelliJ's word for it (its Branches tree's top item), and the commit.
+ */
+export function detachedHeadLabel(repo: BranchPanelRepoDto): string {
+  return `HEAD (detached at ${repo.headSha?.slice(0, 7) ?? 'an unknown commit'})`;
 }
 
 /** The remote a remote-branch entry belongs to: `origin` of `origin/x`. */

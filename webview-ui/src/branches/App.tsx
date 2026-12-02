@@ -77,6 +77,7 @@ import {
   scopeReposOf,
   SORT_CHOICES,
   SORT_KEY,
+  detachedHeadLabel,
   sortHeading,
   sortOf,
   sortTitle,
@@ -101,8 +102,8 @@ import {
   BranchCard,
   BranchRow,
   Codicon,
+  DetachedHeadRow,
   GroupRow,
-  HeadRow,
   INDENT,
   OperationRow,
   RepoRow,
@@ -110,6 +111,18 @@ import {
   SectionRow,
   TabsRow,
 } from './Rows';
+
+/**
+ * POST-P14dy: the repository's actions that its row above the tabs offered and
+ * nothing else in the panel did — the commands its menu runs. With one
+ * repository they are the toolbar's `⋯`'s, under Repository.
+ */
+const REPOSITORY_ONLY_ACTIONS: ReadonlyArray<{ id: string; label: string; icon: string; command: string }> = [
+  { id: 'repoLog', label: 'Show in New Log Tab', icon: 'git-commit', command: REPOSITORY_LOG_TAB_COMMAND },
+  { id: 'stash', label: 'Stash Changes…', icon: 'archive', command: 'geet.stash.dialog' },
+  { id: 'unstash', label: 'Unstash Changes…', icon: 'unarchive', command: 'geet.unstash.dialog' },
+  { id: 'remotes', label: 'Manage Remotes…', icon: 'remote', command: 'geet.remotes.manage' },
+];
 
 const rpc = new RpcClient();
 
@@ -175,15 +188,6 @@ function detailsKey(entry: BranchEntry, scope: readonly string[]): string {
         }:${p.ref.gone === true ? 1 : 0}:${p.ref.upstream ?? ''}`,
     )
     .join(',')}`;
-}
-
-/** A repository's menu less its `Show in New Log Tab`, and the rule that followed it. */
-function withoutRepositoryLogTab(items: readonly BranchPanelMenuItemDto[]): BranchPanelMenuItemDto[] {
-  const kept = items.filter(
-    (i) => !(i.kind === 'item' && i.run.type === 'command' && i.run.command === REPOSITORY_LOG_TAB_COMMAND),
-  );
-  while (kept[0]?.kind === 'separator') kept.shift();
-  return kept;
 }
 
 /** No group opened: one set, so the model is not rebuilt for a new empty one. */
@@ -543,8 +547,7 @@ export function App() {
 
   // ---- a card's facts ---------------------------------------------------------
   const openRow = model?.rows.find((r) => r.id === openCard);
-  const openEntry =
-    openRow?.kind === 'branch' ? openRow.entry : openRow?.kind === 'head' ? openRow.entry : undefined;
+  const openEntry = openRow?.kind === 'branch' ? openRow.entry : undefined;
   const scopeRef = useRef(scopeRoots);
   scopeRef.current = scopeRoots;
   const openKey = openEntry !== undefined ? detailsKey(openEntry, scopeRoots) : undefined;
@@ -695,29 +698,14 @@ export function App() {
     [pickScope, repoCount, scope, showMenu],
   );
 
-  /** The single repository's first row: its current branch's menu, then the repository's own. */
+  /**
+   * A detached HEAD's row (POST-P14dy): no branch is checked out, so its menu is
+   * the repository's — Show in New Log Tab, its update, Fetch, New Branch….
+   */
   const openHeadMenu = useCallback(
     (row: Extract<PanelRow, { kind: 'head' }>, at: { x: number; y: number }) => {
-      const branch =
-        row.entry !== undefined
-          ? rpc.request<BranchPanelMenuItemDto[]>(BRANCHES_METHODS.menu, {
-              target: targetOf(row.entry),
-              scope: scopeRef.current,
-            })
-          : Promise.resolve([] as BranchPanelMenuItemDto[]);
-      const repo = rpc.request<BranchPanelMenuItemDto[]>(BRANCHES_METHODS.menu, { root: row.repo.root });
-      void Promise.all([branch, repo]).then(
-        ([a, b]) => {
-          const items: BranchPanelMenuItemDto[] = [...(a ?? [])];
-          // The current branch's own Show in New Log Tab stands above: the
-          // repository's, its history at HEAD, would say the same twice.
-          const own = items.length > 0 ? withoutRepositoryLogTab(b ?? []) : (b ?? []);
-          if (items.length > 0 && own.length > 0) {
-            items.push({ kind: 'separator' }, { kind: 'header', label: 'Repository' });
-          }
-          items.push(...own);
-          showMenu(items, at, `Actions for ${row.repo.label}`);
-        },
+      void rpc.request<BranchPanelMenuItemDto[]>(BRANCHES_METHODS.menu, { root: row.repo.root }).then(
+        (items) => showMenu(items ?? [], at, `Actions for ${row.repo.label}`),
         () => undefined,
       );
     },
@@ -803,6 +791,18 @@ export function App() {
         item('cleanup', 'Clean Up Branches…', () => runCommand('geet.branches.cleanup', single), {
           icon: 'trash',
         }),
+        // POST-P14dy: the one repository's own actions that only its row above the
+        // tabs had — the row is gone. With several, each repository's `⋯` in the
+        // Repositories panel has them.
+        ...(repositoryActionsPanel(state.repos.length) === 'branches' && single !== undefined
+          ? [
+              { kind: 'separator', id: 's-repo' } as const,
+              { kind: 'header', id: 'h-repo', label: 'Repository' } as const,
+              ...REPOSITORY_ONLY_ACTIONS.map(({ id, label, icon, command }) =>
+                item(id, label, () => runCommand(command, single), { icon }),
+              ),
+            ]
+          : []),
         { kind: 'separator', id: 's2' },
         // POST-P14do: the order of the tab on show (or that shows once a search is cleared).
         ...sortItems(item, model.tab),
@@ -1126,14 +1126,15 @@ export function App() {
   };
 
   /**
-   * A row's buttons. `project`: the workspace's only repository, whose update is
-   * the project's and says so; one of several says it updates that one (POST-P14bx).
+   * A repository row's buttons. Only one of several repositories has a row, so
+   * its update is that one's (POST-P14bx); since POST-P14dy the only repository
+   * has none, and its update is the project's, in the toolbar's `⋯`.
    */
-  const repoButtons = (repo: BranchPanelRepoDto, project: boolean) => ({
-    updateTitle: project ? 'Update Project…' : 'Update Repository…',
+  const repoButtons = (repo: BranchPanelRepoDto) => ({
+    updateTitle: 'Update Repository…',
     // POST-P14dj: one repository's push goes straight away unless `geet.push.dialog` is `always`.
     pushTitle: state.pushOneOpensDialog === true ? 'Push…' : 'Push',
-    onUpdate: () => runCommand(project ? 'geet.update.dialog' : 'geet.update.repository', repo.root),
+    onUpdate: () => runCommand('geet.update.repository', repo.root),
     onPush: () => runCommand('geet.push.dialog', repo.root),
     onFetch: () => runCommand('geet.fetch', repo.root),
     onMenu: (e: ReactMouseEvent<HTMLButtonElement>) => {
@@ -1238,27 +1239,22 @@ export function App() {
             row={row}
             color={colorOf(row.repo)}
             showInOut={state.showInOut}
-            buttons={repoButtons(row.repo, false)}
+            buttons={repoButtons(row.repo)}
           />
         );
       case 'head': {
-        // The current branch's menu, then the repository's: from `⋯` as from right-click.
+        // POST-P14dy: a detached HEAD, first in Local; its menu is the repository's.
         const headMenu = (at: { x: number; y: number }) => openHeadMenu(row, at);
         return (
-          <HeadRow
+          <DetachedHeadRow
             row={row}
-            showInOut={state.showInOut}
-            buttons={{
-              // The only repository's row: its update is the project's.
-              ...repoButtons(row.repo, true),
-              onMenu: (e: ReactMouseEvent<HTMLButtonElement>) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                headMenu({ x: r.right, y: r.bottom });
-              },
+            onMenu={(e: ReactMouseEvent<HTMLButtonElement>) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              headMenu({ x: r.right, y: r.bottom });
             }}
             card={
               row.card
-                ? card(row.id, row.entry, row.cardLines ?? [], 8, headMenu, row.repo.headSha?.slice(0, 8))
+                ? card(row.id, undefined, row.cardLines ?? [], 8, headMenu, row.repo.headSha?.slice(0, 8))
                 : null
             }
           />
@@ -1339,7 +1335,13 @@ export function App() {
   };
 
   const rowAttributes = (row: PanelRow) => {
-    const level = row.kind === 'branch' || row.kind === 'folder' || row.kind === 'remote' ? row.depth + 2 : 1;
+    // POST-P14dy: a detached HEAD's row sits in Local as a branch at its top does.
+    const level =
+      row.kind === 'branch' || row.kind === 'folder' || row.kind === 'remote'
+        ? row.depth + 2
+        : row.kind === 'head'
+          ? 2
+          : 1;
     // A search's headings never fold, so they say nothing of being open.
     const expanded =
       row.kind === 'folder' || row.kind === 'remote'
@@ -1355,7 +1357,7 @@ export function App() {
         : row.kind === 'repo'
           ? `${row.repo.label}, on ${row.repo.head ?? 'a detached HEAD'}${row.repo.fetching ? ', fetching' : ''}`
           : row.kind === 'head'
-            ? `Current branch ${row.repo.head ?? 'detached HEAD'}`
+            ? detachedHeadLabel(row.repo)
             : row.kind === 'section'
               ? `${row.label}, ${row.count}`
               : row.kind === 'tabs'

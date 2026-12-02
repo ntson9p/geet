@@ -264,9 +264,12 @@ three questions, top to bottom.
 
 **Where am I?**
 
-* **One repository:** there is no Repositories panel. The Branches panel's first row is the
-  current branch — name, what it tracks, `↓ ↑` counts, changed files — and a double-click (or
-  its chevron, or Enter) opens its card.
+* **One repository:** there is no Repositories panel, and nothing above the Branches panel's
+  tabs (POST-P14dy): Local's first row, the ✓ one, is the branch checked out, with its `↓ ↑`
+  counts, its chips and its card. It had a row of its own above the tabs too, until POST-P14dy,
+  saying the same twice. With no branch checked out, Local starts with **HEAD (detached at
+  1a2b3c4)**, whose card is that commit and whose menu is the repository's. The repository's
+  own actions are in the toolbar's `⋯` (below).
 * **Several repositories:** the **Repositories** panel, one row per repository in the order the
   user reads them, each with a coloured dot (its colour in the log's `Roots`), what it has
   checked out, `↓ ↑` and changed files. Over them, its own filter, **Fetch** and **`⋯`**
@@ -320,13 +323,13 @@ three questions, top to bottom.
   hover. Right-click or `⋯` gives the
   repository's menu, whose update is **Update Repository…** and **Update Repository Without
   Fetching…** too (POST-P14bx; it said *Update Project…*, which everywhere else updates every
-  repository). With one repository, the current-branch row has the same buttons, and there the
-  update is **Update Project…**: that repository is the project.
-* **A narrow sidebar keeps the names.** What a branch tracks gives way before the branch's own
-  name does, and its hover still has it. Below about 250px the hover buttons fold into `⋯`,
-  whose menu has the rest (a Fetch still turning stays); below about 190px the changed-file
-  count and what the branch tracks go, and the card says the latter in full.
-* **An operation in progress** gets a banner under its repository: *Rebasing 2/5 · 2
+  repository). With one repository there is no repository row: its update is the project's,
+  **Update Project…**, first in the Branches panel's toolbar `⋯`.
+* **A narrow sidebar keeps the names.** Below about 250px a repository row's hover buttons fold
+  into `⋯`, whose menu has the rest (a Fetch still turning stays); below about 190px its
+  changed-file count goes.
+* **An operation in progress** gets a banner under its repository (with one repository, above
+  the Branches panel's tabs, whichever is on show): *Rebasing 2/5 · 2
   conflicts* with **Resolve…** (the *Files Merged with Conflicts* dialog), **Continue**
   (**Skip** too for a rebase) and **Abort**. For a merge the button is IntelliJ's **Commit
   Merge**: it commits at once with git's prepared message. A message of your own is
@@ -380,7 +383,7 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
     `origin/main`, `origin/master`, `main`, `master`);
   - **gone**: the remote branch it tracked was deleted;
   - **`→ origin/x`**, in the warning colour: it tracks a remote branch of another name, so a
-    push goes there. The current-branch row says the same in place of its upstream.
+    push goes there.
 * **Several repositories are one list.** A branch name is one row however many repositories
   have it. Its actions run in every repository it stands for and say so: *Checkout in 2
   repositories*.
@@ -407,8 +410,8 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
   its own (titled with the repository's name wherever another tab would read the same). It is a
   new tab even when the first Log tab shows exactly that; an extra tab already showing it comes
   forward instead of a second. The Repositories (Tree) view, one setting away, has it too, first
-  in its menu. With one repository it is left out of the current branch's menu, whose own **Show in
-  New Log Tab** stands above it, unless HEAD is detached.
+  in its menu. With one repository it is in the Branches panel's toolbar `⋯`, under
+  *Repository* (POST-P14dy).
 * **Scope.** Clicking a repository in the Repositories panel shows only its branches in the
   Branches panel; Ctrl+click adds or removes one. An `@` in the Branches panel's filter picks
   them too (below). A pill in that filter (`web ×`) names the scope and widens it again. The
@@ -512,6 +515,10 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
     several repositories in view: every branch any of them has, local or remote, most widely
     held first, *4 of 5 repositories · local in api · from origin in web, docs and tools · not
     in infra*), **Clean Up Branches…**;
+  - with one repository only, *Repository*: **Show in New Log Tab**, **Stash Changes…**,
+    **Unstash Changes…** and **Manage Remotes…** (POST-P14dy), the repository's own actions
+    that its row above the tabs offered before that row went. With several, each repository's
+    menu in the Repositories panel has them;
   - *Sort Local By* (or *Remote*, *Tags*: the tab on show): its orders, the one set ticked;
   - *Show*: Tags, Incoming / Outgoing Counts (the Repositories panel's `⋯` has it too: one
     setting), Repository Dots (with several repositories in view), Group by Folder (*Name

@@ -2115,8 +2115,8 @@ export interface BranchPanelCreateResultDto {
 
 /**
  * A repository's `Show in New Log Tab`: its history at HEAD in a Log tab of
- * its own. The webview leaves it out of the one repository's head menu, where
- * the current branch's own `Show in New Log Tab` already stands.
+ * its own. With one repository, the Branches panel's toolbar `⋯` offers it
+ * under Repository (POST-P14dy).
  */
 export const REPOSITORY_LOG_TAB_COMMAND = 'geet.repositories.showInLog';
 

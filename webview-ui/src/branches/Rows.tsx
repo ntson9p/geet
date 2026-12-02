@@ -20,6 +20,7 @@ import type {
 } from '../../../src/shared/protocol';
 import {
   checkoutTitle,
+  detachedHeadLabel,
   isCurrentEverywhere,
   longAge,
   quickActions,
@@ -407,56 +408,40 @@ ${hint}`}>
   );
 }
 
-export function HeadRow({
+/**
+ * POST-P14dy: the one repository with no branch checked out — Local's first
+ * row, `HEAD (detached at 1a2b3c4)`, drawn as a branch row is: its card on a
+ * double-click, the chevron or Enter; its menu (the repository's) on a
+ * right-click or its `⋯`. Until POST-P14dy the panel opened on the current
+ * branch's own row above the tabs, with its card and the repository's
+ * buttons, whatever HEAD was on; Local's ✓ row does that job now.
+ */
+export function DetachedHeadRow({
   row,
-  showInOut,
-  buttons,
   card,
+  onMenu,
 }: {
   row: Extract<PanelRow, { kind: 'head' }>;
-  showInOut: boolean;
-  buttons: Omit<RepoButtonsProps, 'repo'>;
   card: ReactNode;
+  onMenu: (e: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
-  const { repo } = row;
-  const onBranch = !repo.detached && repo.head !== undefined;
-  const elsewhere = row.entry?.tracksElsewhere;
-  const twin = repo.head !== undefined ? remoteTwin(repo, repo.head) : undefined;
+  const label = detachedHeadLabel(row.repo);
   return (
-    <div className="gtp-head-wrap">
-      <div className="gtp-head">
+    <div className="gtp-branch-wrap">
+      <div
+        className="gtp-branch gtp-is-current"
+        style={{ paddingLeft: 8 }}
+        title={`${label}\nNo branch is checked out.\nDouble-click or Enter for details · right-click for every action`}
+      >
         <span className="gtp-twisty">
-          <Codicon name={row.card ? 'chevron-down' : 'chevron-right'} />
+          <Codicon name={row.card ? 'chevron-down' : 'chevron-right'} className="gtp-disclosure" />
         </span>
-        <Codicon name={onBranch ? 'check' : 'git-commit'} className="gtp-icon gtp-current-icon" />
-        <span className="gtp-head-name">{headText(repo)}</span>
-        {repo.upstream !== undefined ? (
-          <span
-            className={`gtp-dim gtp-head-upstream${
-              repo.upstreamGone === true ? ' gtp-gone-text' : elsewhere !== undefined ? ' gtp-elsewhere' : ''
-            }`}
-            title={elsewhere !== undefined ? elsewhereTitle(elsewhere) : `Tracks ${repo.upstream}`}
-          >
-            {repo.upstreamGone === true
-              ? `${repo.upstream} (gone)`
-              : elsewhere !== undefined
-                ? `→ ${elsewhere}`
-                : repo.upstream}
-          </span>
-        ) : onBranch && !repo.unborn ? (
-          <span className="gtp-dim gtp-head-upstream">
-            {twin !== undefined ? `not tracking ${twin}` : 'not published'}
-          </span>
-        ) : null}
-        {showInOut ? <SyncCounts ahead={repo.ahead} behind={repo.behind} /> : null}
-        {repo.changes > 0 ? (
-          <span className="gtp-changes" title={`${repo.changes} changed file${repo.changes === 1 ? '' : 's'}`}>
-            <Codicon name="diff-modified" />
-            {repo.changes}
-          </span>
-        ) : null}
+        <Codicon name="git-commit" className="gtp-icon gtp-current-icon" />
+        <Name prefix="" label={label} highlights={[]} />
         <span className="gtp-spacer" />
-        <RepoButtons repo={repo} {...buttons} />
+        <span className="gtp-row-buttons">
+          <RowButton icon={QUICK_ICON.menu} title="More Actions…" onClick={onMenu} />
+        </span>
       </div>
       {card}
     </div>
