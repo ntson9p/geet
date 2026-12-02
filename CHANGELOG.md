@@ -24,9 +24,9 @@ pre-release convention (odd minor = pre-release).
 - **The ⚙ opens a settings menu inside the popup** (Show Recent Branches, Group by Folder, Show
   Tags, Show Incoming/Outgoing Counts) instead of the Settings editor, then **Branch Settings…**
   (now with Protected Branches and Smart Checkout) and **All Geet Settings…**, the first way in
-  Geet to open every one of its settings.
+  Geet to open every one of its settings. The ↔ counts button is gone (its switch is in that
+  menu), and so is the `›` on repository rows.
 - **Geet: Open Settings**, a new command, opens every Geet setting from the Command Palette.
-  The ↔ counts button is gone (its switch is in that menu), and so is the `›` on repository rows.
 - **Fewer actions at the top**: Update Project Without Fetching… is now found by typing
   (`update`); Fetch's button spins while it runs.
 
