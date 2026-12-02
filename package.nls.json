@@ -19,6 +19,7 @@
   "geet.config.whatsNew.enabled.description": "Show a one-time notification with the changelog when Geet updates to a new minor version.",
   "geet.config.telemetry.enabled.description": "Allow Geet usage telemetry (activation timing, operation duration buckets, error kinds — never repository names, paths, shas or content). Both this AND VS Code's telemetry.telemetryLevel must allow. No telemetry backend is currently configured, so nothing is transmitted either way.",
   "geet.command.openWalkthrough.title": "Getting Started Walkthrough",
+  "geet.command.openSettings.title": "Open Settings",
   "geet.command.generatePlayground.title": "Generate Practice Playground Repository",
   "geet.command.reportIssue.title": "Report Issue (Sanitized)",
   "geet.walkthrough.title": "Get started with Geet",

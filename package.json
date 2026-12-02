@@ -1451,8 +1451,7 @@
       {
         "command": "geet.commit.configureChecks",
         "title": "%geet.command.commit.configureChecks.title%",
-        "category": "Geet",
-        "icon": "$(settings-gear)"
+        "category": "Geet"
       },
       {
         "command": "geet.changelist.new",
@@ -2120,6 +2119,11 @@
       {
         "command": "geet.openWalkthrough",
         "title": "%geet.command.openWalkthrough.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.openSettings",
+        "title": "%geet.command.openSettings.title%",
         "category": "Geet"
       },
       {

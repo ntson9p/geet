@@ -3430,3 +3430,9 @@ POST-P14dw ✅ 2026-12-02 (branch `branches-popup-2`, on POST-P14dv): **The ⚙ 
 Gates: typecheck clean; lint of the touched files clean; extension built.
 
 Testing (written, **not run**, by the owner's standing instruction): **Unit** (`settingsQueries`, new): every declared setting read across the manifest's groups; Branch Settings… is every `geet.branches.*` and the two related ones, each declared; the `@id:` list; `@ext:` by the id given, a text search without one. **Integration** (`phase13branches`): the menu's two Settings rows, in order.
+
+POST-P14dx ✅ 2026-12-02 (branch `branches-popup-2`, on POST-P14dw): **Geet: Open Settings.** Offered with POST-P14dw and taken by the owner: a Command Palette command that opens every one of Geet's settings, the popup's *All Geet Settings…* from anywhere. `geet.openSettings` (category Geet, title *Open Settings*; no menu), registered beside *Getting Started Walkthrough* (`onboarding/register.ts`), runs `workbench.action.openSettings` with `extensionQuery(context.extension.id)` — the same `@ext:` query, the id read at run time. Docs: README (Getting started's pointer to every setting), FEATURES §2, CHANGELOG `[Unreleased]`.
+
+**Checked in a real VS Code 1.146.0** (scratchpad `drive/popup6.mjs`): *Geet: Open Settings* from the palette opened Settings on `@ext:` and the extension's id — **95 Settings Found**; the popup's two rows as in POST-P14dw.
+
+Gates: typecheck clean; lint of the touched files clean; extension built. Testing (written, **not run**): **Integration** (`phase10` T3): `geet.openSettings` is registered.

@@ -129,7 +129,8 @@ uncommitted lines marked, and jump from any line to its commit in the Log.
 Coming from VS Code's built-in Git? Read
 [docs/migration-from-builtin.md](docs/migration-from-builtin.md). Every key:
 [docs/keyboard.md](docs/keyboard.md). Every setting:
-[docs/settings.md](docs/settings.md). Questions: [docs/faq.md](docs/faq.md).
+[docs/settings.md](docs/settings.md), or **Geet: Open Settings** in VS Code. Questions:
+[docs/faq.md](docs/faq.md).
 
 ## How close is it to IntelliJ IDEA?
 

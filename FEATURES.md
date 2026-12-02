@@ -235,7 +235,8 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
   where it stands, then VS Code's Settings twice (POST-P14dw): *Branch Settings…* (the
   `geet.branches.*` settings, Protected Branches and Smart Checkout) and *All Geet Settings…*
   (every one of Geet's, as the Extensions view's own Settings shows them; nowhere else in Geet
-  opened them all). Until POST-P14dv the ⚙ left the popup for
+  opened them all — **Geet: Open Settings** in the Command Palette does the same from anywhere,
+  POST-P14dx). Until POST-P14dv the ⚙ left the popup for
   the Settings editor, and an `↔` button — the icon of *Checkout Branch in All Repositories* —
   toggled the counts; a repository row's `›` (its tooltip said *Branch actions*) is gone too,
   since a click opens it.

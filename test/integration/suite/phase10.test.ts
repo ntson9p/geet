@@ -150,7 +150,8 @@ suite('P10 onboarding — playground generator', () => {
 
   test('T3: walkthrough + onboarding commands are registered', async () => {
     const all = await vscode.commands.getCommands(true);
-    for (const cmd of ['geet.openWalkthrough', 'geet.generatePlayground']) {
+    // POST-P14dx: Geet: Open Settings too.
+    for (const cmd of ['geet.openWalkthrough', 'geet.generatePlayground', 'geet.openSettings']) {
       assert.ok(all.includes(cmd), `${cmd} missing`);
     }
   });
