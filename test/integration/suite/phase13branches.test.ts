@@ -358,7 +358,9 @@ suite('P13 branches hub', () => {
       '$(check) Show Tags',
       '$(blank) Show Incoming/Outgoing Counts',
     ]);
-    assert.ok(items.some((i) => i.label.endsWith('Open All Branch Settings…') && typeof i.run === 'function'));
+    // POST-P14dw: the Settings editor twice — Geet's branch settings, and all of Geet's.
+    const editors = items.filter((i) => i.setting === undefined && typeof i.run === 'function').map((i) => i.label);
+    assert.deepStrictEqual(editors, ['$(gear) Branch Settings…', '$(settings) All Geet Settings…']);
     for (const s of POPUP_SETTINGS) {
       const inspected = vscode.workspace.getConfiguration('geet').inspect<boolean>(s.key);
       assert.strictEqual(inspected?.defaultValue, true, `geet.${s.key} is a declared setting, on by default`);

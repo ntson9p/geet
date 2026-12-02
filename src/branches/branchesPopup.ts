@@ -58,6 +58,7 @@ import {
   whereText,
 } from './popupTree';
 import { recentOf, type BranchUse, type RefService } from './refService';
+import { settingsQueries, type SettingsQueries } from './settingsQueries';
 import { showTagsSetting } from './showTags';
 import { askRepo } from '../ui/chooseRepo';
 import { showInfo } from '../ui/notices';
@@ -714,8 +715,16 @@ function settingOn(id: PopupSetting): boolean {
   return vscode.workspace.getConfiguration('geet').get<boolean>(key, true);
 }
 
-/** The settings menu's lines: a tick on each switch that is on, then the Settings editor. */
-export function settingsItems(on: (id: PopupSetting) => boolean): TreeItem[] {
+/**
+ * The settings menu's lines: a tick on each switch that is on, then VS Code's
+ * Settings editor twice (POST-P14dw, the owner's choice) — on Geet's branch
+ * settings, and on all of Geet's (`settingsQueries.ts`). Without queries (a
+ * test), plain text searches stand in.
+ */
+export function settingsItems(
+  on: (id: PopupSetting) => boolean,
+  queries: SettingsQueries = settingsQueries(undefined, undefined),
+): TreeItem[] {
   return [
     ...POPUP_SETTINGS.map((s) => ({
       label: `${on(s.id) ? '$(check)' : '$(blank)'} ${vscode.l10n.t(s.label)}`,
@@ -723,8 +732,12 @@ export function settingsItems(on: (id: PopupSetting) => boolean): TreeItem[] {
     })),
     { label: '', kind: vscode.QuickPickItemKind.Separator },
     {
-      label: `$(gear) ${vscode.l10n.t('Open All Branch Settings…')}`,
-      run: () => vscode.commands.executeCommand('workbench.action.openSettings', 'geet.branches'),
+      label: `$(gear) ${vscode.l10n.t('Branch Settings…')}`,
+      run: () => vscode.commands.executeCommand('workbench.action.openSettings', queries.branch),
+    },
+    {
+      label: `$(settings) ${vscode.l10n.t('All Geet Settings…')}`,
+      run: () => vscode.commands.executeCommand('workbench.action.openSettings', queries.all),
     },
   ];
 }
@@ -733,6 +746,8 @@ export function settingsItems(on: (id: PopupSetting) => boolean): TreeItem[] {
 export interface BranchesPopupOptions {
   /** The extension's folder, for the side bar button's G; without it, a codicon. */
   readonly extensionUri?: vscode.Uri;
+  /** POST-P14dw: what Branch Settings… and All Geet Settings… open; without them, text searches. */
+  readonly settingsQueries?: SettingsQueries;
 }
 
 /**
@@ -1094,7 +1109,7 @@ export async function showBranchesPopup(
    * a row; Back shows the list as they now say.
    */
   const showSettings = (keep?: PopupSetting): void => {
-    const lines = settingsItems(settingOn);
+    const lines = settingsItems(settingOn, options.settingsQueries);
     replaceList(
       'settings',
       vscode.l10n.t('Branch Settings'),

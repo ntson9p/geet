@@ -232,7 +232,10 @@ clearing stashes, and renaming or deleting shelved changes, stay quiet for the s
   has none) and are found by typing too (`log`, `graph`, `side bar`), so the keyboard reaches
   them. The **⚙ opens IntelliJ's settings menu in the list's place**, with Back: ✓ Show Recent
   Branches · ✓ Group by Folder · ✓ Show Tags · ✓ Show Incoming/Outgoing Counts, each flipped
-  where it stands, then *Open All Branch Settings…*. Until POST-P14dv the ⚙ left the popup for
+  where it stands, then VS Code's Settings twice (POST-P14dw): *Branch Settings…* (the
+  `geet.branches.*` settings, Protected Branches and Smart Checkout) and *All Geet Settings…*
+  (every one of Geet's, as the Extensions view's own Settings shows them; nowhere else in Geet
+  opened them all). Until POST-P14dv the ⚙ left the popup for
   the Settings editor, and an `↔` button — the icon of *Checkout Branch in All Repositories* —
   toggled the counts; a repository row's `›` (its tooltip said *Branch actions*) is gone too,
   since a click opens it.

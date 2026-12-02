@@ -17,6 +17,7 @@ import {
   showCommonBranchActions,
 } from './branchesPopup';
 import type { CommonRef, TreeRow } from './popupTree';
+import { settingsQueries } from './settingsQueries';
 import { cleanUpBranches } from './branchCleanup';
 import { lastLocalChangesQuestion, pickAndCheckoutAcross } from './checkoutAcross';
 import { reposOf } from './panelActions';
@@ -124,7 +125,12 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
   setBranchesOpenHandler(async (repoRoot) => {
     const repo = pickRepo(repoRoot);
     if (!repo) return;
-    await showBranchesPopup(core, repo, serviceFor, ops, actions, { extensionUri: context.extensionUri });
+    await showBranchesPopup(core, repo, serviceFor, ops, actions, {
+      extensionUri: context.extensionUri,
+      // POST-P14dw: the ⚙ menu's two ways into VS Code's Settings, the
+      // extension's id read here, at run time.
+      settingsQueries: settingsQueries(context.extension.packageJSON, context.extension.id),
+    });
   });
 
   // ---- POST-P14u: the sidebar's repository scope, and the Repositories view -

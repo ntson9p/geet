@@ -22,7 +22,9 @@ pre-release convention (odd minor = pre-release).
   Side Bar** the Commit, Repositories and Branches panels, each as you left it; typing `log` or
   `side bar` finds them too. A branch's actions now include **Show in New Log Tab**.
 - **The ⚙ opens a settings menu inside the popup** (Show Recent Branches, Group by Folder, Show
-  Tags, Show Incoming/Outgoing Counts, Open All Branch Settings…) instead of the Settings editor.
+  Tags, Show Incoming/Outgoing Counts) instead of the Settings editor, then **Branch Settings…**
+  (now with Protected Branches and Smart Checkout) and **All Geet Settings…**, the first way in
+  Geet to open every one of its settings.
   The ↔ counts button is gone (its switch is in that menu), and so is the `›` on repository rows.
 - **Fewer actions at the top**: Update Project Without Fetching… is now found by typing
   (`update`); Fetch's button spins while it runs.
