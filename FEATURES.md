@@ -268,8 +268,10 @@ three questions, top to bottom.
   tabs (POST-P14dy): Local's first row, the ✓ one, is the branch checked out, with its `↓ ↑`
   counts, its chips and its card. It had a row of its own above the tabs too, until POST-P14dy,
   saying the same twice. With no branch checked out, Local starts with **HEAD (detached at
-  1a2b3c4)**, whose card is that commit and whose menu is the repository's. The repository's
-  own actions are in the toolbar's `⋯` (below).
+  1a2b3c4)**, whose card is that commit and whose menu is the repository's. In the middle of a
+  rebase, which detaches HEAD until it ends, the row names the branch as IntelliJ does, **HEAD
+  (Rebasing clash)**, and its card points at the banner's Continue, Skip and Abort rather than
+  at a checkout (POST-P14dz). The repository's own actions are in the toolbar's `⋯` (below).
 * **Several repositories:** the **Repositories** panel, one row per repository in the order the
   user reads them, each with a coloured dot (its colour in the log's `Roots`), what it has
   checked out, `↓ ↑` and changed files. Over them, its own filter, **Fetch** and **`⋯`**

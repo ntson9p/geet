@@ -1905,6 +1905,11 @@ export interface BranchPanelOperationDto {
   /** Rebase progress, when git reports it. */
   readonly step?: number;
   readonly total?: number;
+  /**
+   * POST-P14dz: the branch a rebase is rebasing (git's `head-name`); absent for
+   * the rebase of a detached HEAD, and for every other operation.
+   */
+  readonly branch?: string;
 }
 
 export interface BranchPanelRepoDto {

@@ -1382,6 +1382,61 @@ test.describe('one repository', () => {
     await expect(row(page, `head:${WEB}`)).toHaveCount(0);
   });
 
+  test('mid-rebase the HEAD row names the branch, HEAD (Rebasing clash), as IntelliJ does (POST-P14dz)', async ({
+    page,
+  }) => {
+    await openPanel(page, { single: true });
+    // Git detaches HEAD while it rebases `clash`, and stops on a conflict.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __mockState: {
+          repos: Array<{
+            detached: boolean;
+            head?: string;
+            headSha?: string;
+            upstream?: string;
+            operation?: { kind: string; conflicts: number; step?: number; total?: number; branch?: string };
+            locals: Array<{ name: string; current?: boolean }>;
+          }>;
+        };
+        __pushState: () => void;
+      };
+      const web = w.__mockState.repos[0]!;
+      web.detached = true;
+      web.headSha = '2810fb8f00000000000000000000000000000000';
+      web.operation = { kind: 'rebase', conflicts: 1, step: 1, total: 1, branch: 'clash' };
+      delete web.head;
+      delete web.upstream;
+      for (const l of web.locals) delete l.current;
+      w.__pushState();
+    });
+    const head = row(page, `head:${WEB}`);
+    await expect(head).toHaveAttribute('aria-label', 'HEAD (Rebasing clash)');
+    await expect(head.locator('.gtp-branch')).toHaveAttribute('title', /^HEAD \(Rebasing clash\)\nGit is rebasing clash: /u);
+    // The banner above the tabs, then the tabs, then the row.
+    const ids = await page
+      .locator('#gtp-branches-list [data-row-id]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-row-id')));
+    expect(ids.slice(0, 3)).toEqual([`op:${WEB}`, 'tabs', `head:${WEB}`]);
+    // Its card points at the banner's buttons, not at a checkout.
+    await head.dblclick();
+    const card = head.locator('.gtp-card');
+    await expect(card).toContainText('Rebasing clash: HEAD is at 2810fb8f');
+    await expect(card).toContainText('Continue, skip or abort the rebase from the banner above.');
+    await expect(card).not.toContainText('Check out a branch');
+    // The rebase over, HEAD detached on its own: the commit again.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __mockState: { repos: Array<{ operation?: unknown }> };
+        __pushState: () => void;
+      };
+      delete w.__mockState.repos[0]!.operation;
+      w.__pushState();
+    });
+    await expect(head).toHaveAttribute('aria-label', 'HEAD (detached at 2810fb8)');
+    await expect(card).toContainText('Check out a branch, or start one here.');
+  });
+
   test('keyboard: arrows move, Right opens a card, Left shuts it, typing filters', async ({ page }) => {
     // Local by Recently Used: feature/login, checked out, is the first branch under
     // the tabs, then the starred develop (POST-P14dr).

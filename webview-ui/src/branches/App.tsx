@@ -78,6 +78,7 @@ import {
   SORT_CHOICES,
   SORT_KEY,
   detachedHeadLabel,
+  rebasingBranch,
   sortHeading,
   sortOf,
   sortTitle,
@@ -1150,6 +1151,7 @@ export function App() {
     indent: number,
     menuFor: (at: { x: number; y: number }) => void,
     detachedAt?: string,
+    rebasing?: string,
   ) => (
     <BranchCard
       entry={entry}
@@ -1190,6 +1192,7 @@ export function App() {
         else run({ type: 'action', target: { ...target, roots: [...roots] }, action: 'stopTracking' });
       }}
       {...(detachedAt !== undefined ? { detachedAt } : {})}
+      {...(rebasing !== undefined ? { rebasing } : {})}
     />
   );
 
@@ -1254,7 +1257,15 @@ export function App() {
             }}
             card={
               row.card
-                ? card(row.id, undefined, row.cardLines ?? [], 8, headMenu, row.repo.headSha?.slice(0, 8))
+                ? card(
+                    row.id,
+                    undefined,
+                    row.cardLines ?? [],
+                    8,
+                    headMenu,
+                    row.repo.headSha?.slice(0, 8),
+                    rebasingBranch(row.repo),
+                  )
                 : null
             }
           />

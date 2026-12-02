@@ -21,6 +21,7 @@ import {
   cardLines,
   collapsedAll,
   detachedHeadLabel,
+  rebasingBranch,
   compareTags,
   compareVersions,
   entryKey,
@@ -1608,5 +1609,20 @@ describe('one repository without its own row (POST-P14dy)', () => {
       expect(model.rows[0]).toMatchObject({ kind: 'operation', id: 'op:/web' });
       expect(model.rows[1]).toMatchObject({ kind: 'tabs' });
     }
+  });
+
+  // POST-P14dz: IntelliJ's words mid-rebase: `HEAD (Rebasing clash)`.
+  it('says which branch a rebase under way is rebasing, as IntelliJ does', () => {
+    const rebasing = { ...detached, operation: { kind: 'rebase' as const, conflicts: 1, branch: 'clash' } };
+    expect(rebasingBranch(rebasing)).toBe('clash');
+    expect(detachedHeadLabel(rebasing)).toBe('HEAD (Rebasing clash)');
+    const head = buildPanel(state([rebasing]), ui({ tab: 'local' })).branchRows[1]!;
+    expect(head.kind === 'head' && detachedHeadLabel(head.repo)).toBe('HEAD (Rebasing clash)');
+    // A detached HEAD's own rebase names no branch; nor does any other operation.
+    const own = { ...detached, operation: { kind: 'rebase' as const, conflicts: 0 } };
+    expect(detachedHeadLabel(own)).toBe('HEAD (detached at abcdef1)');
+    const merging = { ...detached, operation: { kind: 'merge' as const, conflicts: 1, branch: 'clash' } };
+    expect(rebasingBranch(merging)).toBeUndefined();
+    expect(detachedHeadLabel(merging)).toBe('HEAD (detached at abcdef1)');
   });
 });

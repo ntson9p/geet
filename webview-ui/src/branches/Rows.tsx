@@ -24,6 +24,7 @@ import {
   isCurrentEverywhere,
   longAge,
   quickActions,
+  rebasingBranch,
   relationText,
   remoteTwin,
   repoHint,
@@ -426,12 +427,17 @@ export function DetachedHeadRow({
   onMenu: (e: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   const label = detachedHeadLabel(row.repo);
+  const rebasing = rebasingBranch(row.repo);
+  const state =
+    rebasing !== undefined
+      ? `Git is rebasing ${rebasing}: it is checked out again when the rebase ends.`
+      : 'No branch is checked out.';
   return (
     <div className="gtp-branch-wrap">
       <div
         className="gtp-branch gtp-is-current"
         style={{ paddingLeft: 8 }}
-        title={`${label}\nNo branch is checked out.\nDouble-click or Enter for details · right-click for every action`}
+        title={`${label}\n${state}\nDouble-click or Enter for details · right-click for every action`}
       >
         <span className="gtp-twisty">
           <Codicon name={row.card ? 'chevron-down' : 'chevron-right'} className="gtp-disclosure" />
@@ -761,6 +767,8 @@ export interface CardProps {
   readonly onToggleGroup: (key: string) => void;
   /** Detached HEAD: there is no branch to describe. */
   readonly detachedAt?: string;
+  /** POST-P14dz: the branch a rebase under way is rebasing, HEAD detached until it ends. */
+  readonly rebasing?: string;
   /** The button whose action is running: it spins until the host is done. */
   readonly running?: string;
 }
@@ -840,6 +848,7 @@ export function BranchCard({
   onStopTracking,
   onToggleGroup,
   detachedAt,
+  rebasing,
   running,
 }: CardProps) {
   // Too narrow for every button's words: the first keeps its own, then only
@@ -856,13 +865,22 @@ export function BranchCard({
         return (
           <div key={i} className="gtp-card-line">
             <Codicon name="git-commit" />
-            <span className="gtp-ellipsis">HEAD is detached at {detachedAt ?? 'a commit'}</span>
+            <span className="gtp-ellipsis">
+              {rebasing !== undefined
+                ? `Rebasing ${rebasing}: HEAD is at ${detachedAt ?? 'a commit'}`
+                : `HEAD is detached at ${detachedAt ?? 'a commit'}`}
+            </span>
           </div>
         );
       case 'detachedHint':
+        // POST-P14dz: mid-rebase a checkout is not the way out: the banner's buttons are.
         return (
           <div key={i} className="gtp-card-line gtp-dim">
-            <span className="gtp-ellipsis">Check out a branch, or start one here.</span>
+            <span className="gtp-ellipsis">
+              {rebasing !== undefined
+                ? 'Continue, skip or abort the rebase from the banner above.'
+                : 'Check out a branch, or start one here.'}
+            </span>
           </div>
         );
       case 'commit': {

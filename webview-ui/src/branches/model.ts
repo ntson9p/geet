@@ -1320,10 +1320,22 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
 }
 
 /**
+ * POST-P14dz: the branch a rebase under way is rebasing. Git detaches HEAD
+ * until the rebase ends, then checks the branch out again.
+ */
+export function rebasingBranch(repo: BranchPanelRepoDto): string | undefined {
+  return repo.operation?.kind === 'rebase' ? repo.operation.branch : undefined;
+}
+
+/**
  * POST-P14dy: what Local's first row says when no branch is checked out —
- * IntelliJ's word for it (its Branches tree's top item), and the commit.
+ * IntelliJ's word for it (its Branches tree's top item), and the commit. In
+ * the middle of a rebase, as IntelliJ says it, the branch being rebased
+ * (POST-P14dz): `HEAD (Rebasing clash)`.
  */
 export function detachedHeadLabel(repo: BranchPanelRepoDto): string {
+  const rebasing = rebasingBranch(repo);
+  if (rebasing !== undefined) return `HEAD (Rebasing ${rebasing})`;
   return `HEAD (detached at ${repo.headSha?.slice(0, 7) ?? 'an unknown commit'})`;
 }
 

@@ -35,7 +35,8 @@ pre-release convention (odd minor = pre-release).
 - **With one repository, the branch you are on is no longer shown twice.** The row above the
   tabs, with the branch's name, what it tracks, its counts and its card, is gone: Local's ✓
   row, first in the list, says all of it. With no branch checked out, Local starts with
-  **HEAD (detached at 1a2b3c4)**.
+  **HEAD (detached at 1a2b3c4)**; in the middle of a rebase, **HEAD (Rebasing clash)**, as
+  IntelliJ says it.
 - **The repository's own actions moved to the toolbar's `⋯`**, under *Repository*: Show in
   New Log Tab, Stash Changes…, Unstash Changes… and Manage Remotes…. Update Project…, Commit…
   and Push… stay first in that menu.
