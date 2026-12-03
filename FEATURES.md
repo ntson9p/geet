@@ -1187,6 +1187,36 @@ docked bottom, tabs `Log | Console`").
   out. The multi-diff opens the same set. The first 1 000 commits count (IntelliJ's
   `MAX_SELECTED_COMMITS`); their files are read in one `git log`. Population is lazy —
   selection pushes ids, each pane fetches its own data.
+* **Right-click a file, a folder or the repository row** (POST-P14eb; native menu, no Cut /
+  Copy / Paste anywhere in the pane): Show Diff · Open File · Show File at Revision |
+  Compare with Local · Compare Before with Local | Reveal in File Explorer · Reveal in
+  Explorer View | Copy Path · Copy Relative Path | Cherry-Pick Selected Changes · Revert
+  Selected Changes · Get from Revision… · Create Patch… | History Up to Here. Inside the
+  selection it acts on every file the selection stands for; outside it, on the row clicked
+  (a folder: the files under it), as IntelliJ's change tree does.
+  - **Show Diff** is a click's diff; **Open File** the working-tree file (IntelliJ's *Edit
+    Source*); **Show File at Revision** the file as the change left it, read-only (IntelliJ's
+    *Open Repository Version*). **Compare with Local** / **Compare Before with Local** diff the
+    version after / before the change with the working file; several files open one
+    multi-file diff.
+  - **Reveal** shows the row clicked, as the Commit window's Reveal items do (the same
+    commands). A file the change deleted offers **Reveal Folder in Explorer View** instead,
+    and no OS item; a file gone since shows the folder it was in and says so.
+  - **Copy Path** / **Copy Relative Path** are VS Code's Explorer items: each row's own path,
+    one a line; the relative one below its workspace folder, with
+    `explorer.copyRelativePathSeparator`.
+  - **Cherry-Pick** / **Revert Selected Changes** apply just these files' changes from the
+    commit (or several commits, each file between its own two ends) to the working tree,
+    forwards or backwards: a plain `git apply` first, which leaves the index alone, and a
+    three-way merge only when that does not apply, its conflicts left as merge conflicts.
+    **Get from Revision…** writes the files as the change left them over the working copies,
+    after a confirm (`git restore --source --worktree`; a file the change deleted is left
+    alone). None of them commits, stages or moves HEAD; each takes a Local History snapshot
+    of the files first. **Create Patch…** saves a plain patch of just these files.
+  - **History Up to Here** opens the file's history in a Log tab of its own, from the change
+    back (a file the change deleted from before it), as IntelliJ's does.
+  - Not offered yet: IntelliJ's history-rewriting *Drop Selected Changes* and *Extract
+    Selected Changes to Separate Commit…* (the owner will ask for them later).
 * **Commit Details:** subject → `<hash> <author>` (+ copy actions) → `<email> on <date> at
   <time>` → typed ref chips → committer-when-different → **GPG signature state** → clickable
   parent links → lazy `Contained in branches: Show all`. Body URLs and issue keys

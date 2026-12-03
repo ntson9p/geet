@@ -6,6 +6,18 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Added — a menu for the Log's Changed Files
+
+- **Right-click a file in a commit's Changed Files** for its own menu, in place of the
+  webview's Cut, Copy and Paste: **Show Diff**, **Open File**, **Show File at Revision**;
+  **Compare with Local** and **Compare Before with Local**; **Reveal in File Explorer** and
+  **Reveal in Explorer View**, which shows the file in VS Code's Explorer; **Copy Path** and
+  **Copy Relative Path**; **Cherry-Pick Selected Changes**, **Revert Selected Changes**, **Get
+  from Revision…** and **Create Patch…**; and **History Up to Here**.
+- It acts on every selected file, and a folder or the repository row acts on the files under
+  it. Cherry-Pick, Revert and Get change only your working tree: nothing is committed or
+  staged, and a Local History snapshot of the files is taken first.
+
 ### Fixed — Geet shows sooner in a new window
 
 - **Geet no longer waits for every repository.** A new window showed Geet's panels empty, and

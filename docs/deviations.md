@@ -67,6 +67,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D50](#d50--the-push-dialog-lists-only-what-has-something-to-push) | The Push dialog lists only the repositories with something to push, and those named; *Show all repositories* lists the rest. The project's Push checks every repository with something to push | Deliberate (owner's request) |
 | [D51](#d51--nothing-starts-ticked-in-the-commit-window) | Nothing starts ticked in the Commit window, tracked changes neither; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and all changes | Deliberate (owner's request) |
 | [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; Reopen in Separate Editors; `geet.merge.editor: separate` |
+| [D53](#d53--the-logs-changed-files-menu-has-vs-codes-file-items) | The log's Changed Files menu has VS Code's Reveal and Copy Path items beside IntelliJ's; Get is *Get from Revision…*, Edit Source is *Open File*; it acts on the working tree only, and IntelliJ's Drop and Extract Selected Changes are not there yet | Deliberate (owner's request) |
 
 ---
 
@@ -1677,3 +1678,28 @@ document no editor shows). Full project knowledge needs the file's own document,
 Code opens a tab for a file with unsaved changes (measured), so that way is not taken. The
 size the editor adds to the package (about 1.25 MB, to 1.76 MB of the 2.5 MB budget) could
 be trimmed by sharing one icon font and dropping the editor's background worker.
+
+## D53 · The log's Changed Files menu has VS Code's file items
+
+**IntelliJ:** the Git log's changes tree has its own menu (`Vcs.Log.ChangesBrowser.Popup`):
+Show Diff, Compare with Local, Compare Before with Local, Edit Source, Show File at
+Revision, Revert Selected Changes, Cherry-Pick Selected Changes, Drop Selected Changes,
+Extract Selected Changes to Separate Commit…, Create Patch…, Get, History Up to Here, Show
+Changes to Parents.
+**Geet:** the owner chose the items (2026-12-03, POST-P14eb), with VS Code's own file items
+among them:
+
+| IntelliJ | Geet | Why |
+| --- | --- | --- |
+| *Edit Source* (F4) | **Open File** | VS Code's name for opening the working file, as the Commit window's menu has it |
+| *Get* | **Get from Revision…**, after a confirm | "Get" alone does not say what it gets; it overwrites the working copy, so it asks (a Local History snapshot is taken first) |
+| Not in the menu (*Select In…*, Alt+F1) | **Reveal in File Explorer** · **Reveal in Explorer View**, the Commit window's items | The owner's request: the file in VS Code's Explorer |
+| Not in the menu (*Copy Path*, Ctrl+Shift+C, works in any tree) | **Copy Path** · **Copy Relative Path** | VS Code's Explorer items, as VS Code copies: each row's own path, one a line |
+| Cherry-Pick / Revert apply into a changelist, merging in IntelliJ's own merge window | A plain `git apply` to the working tree first; a three-way `git apply` when it does not apply, its conflicts left as merge conflicts | Nothing staged when it applies cleanly; a conflict goes where every other merge conflict in Geet goes |
+| *Drop Selected Changes*, *Extract Selected Changes to Separate Commit…* | Not offered yet | They rewrite the commit and every one after it; the owner asked for them later |
+| *Show Changes to Parents* | Not offered | It changes the whole list for a merge commit; it is not a file's item |
+
+Folder rows and the repository row have the menu too, acting on the files under them, as
+IntelliJ's selection of a folder does; their Reveal and Copy Path act on the folder itself.
+
+**Revisitable:** yes — the menu is package.json entries over `src/log/fileActions.ts`.

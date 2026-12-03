@@ -20,6 +20,7 @@ import {
   LOG_METHODS,
   type CommitDetailsDto,
   type CommitFileDto,
+  type LogChangedFilesDto,
   type LogDiffOnScreenDto,
   type LogFilterDto,
   type LogInitDto,
@@ -563,21 +564,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     // merge of exactly their changes, as IntelliJ shows it.
     rpc.on(LOG_METHODS.changedFiles, async (params) => {
       const { shas } = params as { shas: string[] };
-      const session = this.sessions.get(tabOf(params));
-      if (!session || !Array.isArray(shas) || shas.length === 0) return { files: [] };
-      if (shas.length === 1) {
-        const details = await session.service.getCommitDetails(shas[0]!);
-        const files =
-          details?.files.map((f) => ({
-            status: f.status,
-            path: f.path,
-            ...(f.origPath !== undefined ? { origPath: f.origPath } : {}),
-          })) ?? [];
-        return { files, newest: shas[0]! };
-      }
-      const sorted = this.newestFirst(session, shas);
-      const files = await this.zippedFiles(session, sorted);
-      return { files, newest: sorted[0]!, shas: sorted };
+      return this.changedFilesOf(tabOf(params), Array.isArray(shas) ? shas : []);
     });
 
     // P12-T8: the Console tab — a delta read over the redacted command ring,
@@ -1765,6 +1752,35 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    * changes (`zipChanges`), oldest commit first. The first thousand commits
    * count, IntelliJ's `MAX_SELECTED_COMMITS`.
    */
+  /**
+   * The Changed Files pane's change set for `shas` in `tab`: one commit's own
+   * files, or several commits' merge of their changes, newest first. Also what
+   * the pane's row menu (POST-P14eb) reads its files' ends from.
+   */
+  async changedFilesOf(tab: string, shas: readonly string[]): Promise<LogChangedFilesDto> {
+    const session = this.sessions.get(tab);
+    const wanted = shas.filter((s): s is string => typeof s === 'string' && s.length > 0);
+    if (!session || wanted.length === 0) return { files: [] };
+    if (wanted.length === 1) {
+      const details = await session.service.getCommitDetails(wanted[0]!);
+      const files =
+        details?.files.map((f) => ({
+          status: f.status,
+          path: f.path,
+          ...(f.origPath !== undefined ? { origPath: f.origPath } : {}),
+        })) ?? [];
+      return { files, newest: wanted[0]! };
+    }
+    const sorted = this.newestFirst(session, wanted);
+    const files = await this.zippedFiles(session, sorted);
+    return { files, newest: sorted[0]!, shas: sorted };
+  }
+
+  /** The repository `tab` shows, if the tab is open. */
+  repoRootOfTab(tab: string): string | undefined {
+    return this.sessions.get(tab)?.repo.root;
+  }
+
   private async zippedFiles(session: Session, newestFirst: readonly string[]): Promise<CommitFileDto[]> {
     const shas = newestFirst.slice(0, MAX_SELECTED_COMMITS);
     const perCommit = await session.service.getCommitsFiles([...shas].reverse());

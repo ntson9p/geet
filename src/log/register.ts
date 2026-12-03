@@ -8,6 +8,7 @@ import { canonicalKey } from '../core/repoDiscovery';
 import { REV_TREE_SCHEME, RevTreeFs, RevTreeViewProvider } from '../core/vdocs/revTreeFs';
 import { registerCommitActions } from './commitActions';
 import { BlameUi } from './blame/blameUi';
+import { registerLogFileActions } from './fileActions';
 import { registerFileHistory } from './fileHistory';
 import { LogViewProvider } from './logView';
 import { presentationSettingIds } from './presentation';
@@ -29,6 +30,7 @@ export function registerPhase04(context: vscode.ExtensionContext, core: Core): P
   );
 
   registerCommitActions(context, core, logView);
+  registerLogFileActions(context, core, logView);
   registerFileHistory(context, core, logView);
 
   const blameUi = new BlameUi(context, core);

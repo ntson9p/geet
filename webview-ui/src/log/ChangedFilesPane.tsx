@@ -5,6 +5,9 @@
  * selection shows the aggregate (`git diff <oldest>^..<newest>`), which is
  * how IntelliJ's "Compare Versions" reads; a file click opens the
  * range-scoped diff through the existing `geet-rev:` provider.
+ *
+ * POST-P14eb: a right-click opens the rows' own menu (`fileMenuContext`) rather
+ * than the webview's Cut, Copy and Paste; the pane's blank space has none.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CommitFileDto, LogChangedFilesDto } from '../../../src/shared/protocol';
@@ -18,10 +21,10 @@ import {
   type StatusKind,
 } from '../lib/status';
 import { ancestorDirs, buildTree, countFiles, selectionFollowing, type TreeNode } from '../lib/treeModel';
+import { NO_MENU } from '../lib/menuContext';
 import { useElementSize } from '../lib/useElementSize';
 import { diffChain } from './changedFilesChain';
-
-const REPO_ROOT_PATH = '@repo';
+import { fileMenuContext, REPO_ROW_PATH as REPO_ROOT_PATH } from './fileMenuContext';
 
 export interface ChangedFilesPaneProps {
   data: LogChangedFilesDto | undefined;
@@ -43,6 +46,8 @@ export interface ChangedFilesPaneProps {
   follow?: { readonly path: string };
   /** The file a diff opened from the pane is showing, whose row is marked. */
   onScreen?: string;
+  /** The Log tab the pane is in, which the rows' menu names (POST-P14eb). */
+  logTab: string;
 }
 
 export function ChangedFilesPane({
@@ -57,6 +62,7 @@ export function ChangedFilesPane({
   onSelectedFileChange,
   follow,
   onScreen,
+  logTab,
 }: ChangedFilesPaneProps) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
@@ -175,14 +181,46 @@ export function ChangedFilesPane({
     [byPath, colors, dirKinds],
   );
 
-  if (loading) return <div className="gt-pane-empty gt-muted">Loading…</div>;
-  if (!data) return <div className="gt-pane-empty gt-muted">Select a commit to see its files.</div>;
+  const newest = data?.newest;
+  const shas = data?.shas;
+  const rowContext = useCallback(
+    (node: TreeNode): Record<string, unknown> | undefined =>
+      newest === undefined
+        ? undefined
+        : fileMenuContext(node, nodes, selection, byPath, {
+            logTab,
+            repoRoot,
+            sha: newest,
+            ...(shas !== undefined ? { shas } : {}),
+            grouped,
+          }),
+    [byPath, grouped, logTab, newest, nodes, repoRoot, selection, shas],
+  );
+
+  if (loading) {
+    return (
+      <div className="gt-pane-empty gt-muted" data-vscode-context={NO_MENU}>
+        Loading…
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="gt-pane-empty gt-muted" data-vscode-context={NO_MENU}>
+        Select a commit to see its files.
+      </div>
+    );
+  }
   if (files.length === 0) {
-    return <div className="gt-pane-empty gt-muted" data-testid="changed-files-empty">No changed files.</div>;
+    return (
+      <div className="gt-pane-empty gt-muted" data-testid="changed-files-empty" data-vscode-context={NO_MENU}>
+        No changed files.
+      </div>
+    );
   }
 
   return (
-    <div className="gt-changed-files" ref={paneRef} data-testid="changed-files">
+    <div className="gt-changed-files" ref={paneRef} data-testid="changed-files" data-vscode-context={NO_MENU}>
       <FileTree
         nodes={nodes}
         height={Math.max(0, paneSize.height)}
@@ -219,6 +257,7 @@ export function ChangedFilesPane({
         description={description}
         icon={icon}
         nameColor={nameColor}
+        rowContext={rowContext}
         {...(reveal !== undefined ? { reveal } : {})}
         {...(onScreen !== undefined ? { current: onScreen } : {})}
       />

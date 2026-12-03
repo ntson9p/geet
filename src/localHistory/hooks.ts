@@ -43,6 +43,8 @@ export const SNAPSHOT_LABELS = {
   cleanUntracked: 'Before: clean untracked',
   branchForceDelete: 'Before: branch force-delete',
   smartCheckoutStash: 'Before: smart checkout (stash)',
+  /** POST-P14eb: the log's Get from Revision… overwrites working-tree files. */
+  getFromRevision: 'Before: get from revision',
 } as const;
 
 export type SnapshotLabelKey = keyof typeof SNAPSHOT_LABELS;

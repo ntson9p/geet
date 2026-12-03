@@ -197,6 +197,64 @@ test.describe('P4-T3/T4 log webview', () => {
       .toBe(true);
   });
 
+  test('POST-P14eb: a Changed Files row hands VS Code its own menu, and the pane has no Cut/Copy/Paste', async ({
+    page,
+  }) => {
+    await openLog(page);
+    await commitRow(page).locator('[data-gt-row="1"]').click();
+    const files = page.getByTestId('changed-files');
+    await expect(files).toContainText('app.ts');
+    // The pane's blank space: VS Code's Cut, Copy and Paste are left out.
+    expect(JSON.parse((await files.getAttribute('data-vscode-context')) ?? '{}')).toEqual({
+      preventDefaultContextMenuItems: true,
+    });
+    const ctxOf = async (name: RegExp): Promise<Record<string, unknown>> =>
+      JSON.parse(
+        (await files.getByRole('treeitem', { name }).getAttribute('data-vscode-context')) ?? '{}',
+      ) as Record<string, unknown>;
+
+    // A file row: that file, the commit, the tab and the repository.
+    const app = await ctxOf(/^app\.ts/);
+    expect(app).toMatchObject({
+      preventDefaultContextMenuItems: true,
+      webviewSection: 'logFile',
+      logTab: 'log',
+      repoRoot: '/repo',
+      relPath: 'src/app.ts',
+      relPaths: ['src/app.ts'],
+      rowPaths: ['src/app.ts'],
+      grouped: true,
+      'geet.logHasAfter': true,
+      'geet.logHasBefore': true,
+      'geet.logOneFile': true,
+    });
+    expect(String(app['sha'])).toMatch(/^00000001/);
+
+    // A folder row: the files under it, its own folder for Reveal.
+    const src = await ctxOf(/^src, 2 files$/);
+    expect(src).toMatchObject({ webviewSection: 'logFolder', folder: 'src', relPaths: ['src/app.ts', 'src/new.ts'] });
+
+    // Ctrl-selected, both files: the menu inside the selection acts on both.
+    await files.getByRole('treeitem', { name: /^app\.ts/ }).click();
+    await files.getByRole('treeitem', { name: /^new\.ts/ }).click({ modifiers: ['Control'] });
+    await expect.poll(async () => (await ctxOf(/^app\.ts/))['relPaths']).toEqual(['src/app.ts', 'src/new.ts']);
+    expect((await ctxOf(/^app\.ts/))['geet.logOneFile']).toBeUndefined();
+  });
+
+  test('POST-P14eb: several commits’ rows carry their shas, and a file they deleted says so', async ({ page }) => {
+    await openLog(page);
+    await commitRow(page).locator('[data-gt-row="4"]').click();
+    await commitRow(page).locator('[data-gt-row="2"]').click({ modifiers: ['Control'] });
+    const files = page.getByTestId('changed-files');
+    await expect(files).toContainText('agg-gone.md');
+    const gone = JSON.parse(
+      (await files.getByRole('treeitem', { name: /^agg-gone\.md/ }).getAttribute('data-vscode-context')) ?? '{}',
+    ) as Record<string, unknown>;
+    expect((gone['shas'] as string[]).map((s) => s.slice(0, 8))).toEqual(['00000002', '00000004']);
+    expect(gone['geet.logFileDeleted']).toBe(true);
+    expect(gone['geet.logHasAfter']).toBeUndefined();
+  });
+
   test('a diff walks the files in the order the tree shows them', async ({ page }) => {
     await openLog(page);
     // Two commits: the mock lists src/app.ts, src/agg-added.ts, docs/agg-gone.md.

@@ -1205,6 +1205,7 @@ export function LogTab({
               void send(LOG_METHODS.openFileDiff, { sha: changed.newest, file, files, browsing });
             }}
             onSelectedFileChange={setSelectedFile}
+            logTab={tabId}
             {...(diffFile !== undefined && diffFile.sha === changed?.newest ? { follow: diffFile } : {})}
             {...(diffOnScreen !== undefined && diffOnScreen.sha === changed?.newest
               ? { onScreen: diffOnScreen.path }
