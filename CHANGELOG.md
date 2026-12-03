@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-12-03
+
 ### Changed — the Branches popup
 
 - **It opens on Recent**: the branch you are on, under the cursor, then the 5 you were on
