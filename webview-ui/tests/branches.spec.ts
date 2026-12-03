@@ -1696,8 +1696,8 @@ test.describe('the tabs over the branches', () => {
 
   test('on the tabs, Left and Right switch them, round the ends, and Down goes into the list', async ({ page }) => {
     await openPanel(page, { single: true });
+    // POST-P14dy: the tabs are the first row with one repository.
     await page.getByLabel('Filter branches').press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
     const tabs = row(page, 'tabs');
     await expect(tabs).toBeFocused();
     await expect(tabs).toHaveAttribute('aria-label', 'Local tab, 1 of 3. Left and Right switch.');
@@ -1911,8 +1911,8 @@ test.describe('the orders', () => {
 
   test('Shift+F10 on the tabs opens their orders, the keyboard on the one set', async ({ page }) => {
     await openPanel(page, { single: true, sort: {} });
+    // POST-P14dy: the tabs are the first row with one repository.
     await page.getByLabel('Filter branches').press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
     await expect(row(page, 'tabs')).toBeFocused();
     await page.keyboard.press('Shift+F10');
     const menu = page.getByRole('menu', { name: 'Sort Local By' });
