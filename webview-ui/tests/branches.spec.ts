@@ -101,6 +101,85 @@ async function showTab(page: Page, name: TabName): Promise<void> {
 }
 
 test.describe('several repositories', () => {
+  test('the Repositories panel lines its rows up: what each has checked out, ↓ ↑ and the change badges (POST-P14ea)', async ({
+    page,
+  }) => {
+    await openPanel(page, { role: 'repositories' });
+    await page.addStyleTag({ content: VS_CODE_FONT });
+    const rows = [API, SHARED, WEB].map((r) => row(page, `repo:${r}`));
+    const left = (l: Locator): Promise<number> => l.evaluate((el) => el.getBoundingClientRect().left);
+    const right = (l: Locator): Promise<number> => l.evaluate((el) => el.getBoundingClientRect().right);
+    const one = (xs: number[]): number => new Set(xs.map((x) => Math.round(x))).size;
+    // What each has checked out starts in one place: api, shared and web are
+    // names of three lengths.
+    await expect.poll(async () => one(await Promise.all(rows.map((r) => left(r.locator('.gtp-repo-head')))))).toBe(1);
+    // ↓1 (api) and ↑2 (web) end in one place; shared has neither, and keeps the
+    // column, empty.
+    expect(one(await Promise.all(rows.map((r) => right(r.locator('.gtp-repo-sync')))))).toBe(1);
+    expect(await right(rows[0]!.locator('.gtp-behind'))).toBeCloseTo(await right(rows[2]!.locator('.gtp-ahead')), 0);
+    await expect(rows[1]!.locator('.gtp-repo-sync .gtp-sync')).toHaveCount(0);
+    // The changed files: a badge with the number, no icon, in a column at the far
+    // right that the rows without changes keep too.
+    const badge = rows[2]!.locator('.gtp-changes');
+    await expect(badge).toHaveText('3');
+    await expect(badge).toHaveAttribute('title', '3 changed files');
+    await expect(badge.locator('.codicon')).toHaveCount(0);
+    expect(one(await Promise.all(rows.map((r) => right(r.locator('.gtp-repo-changes')))))).toBe(1);
+    await expect(rows[0]!.locator('.gtp-changes')).toHaveCount(0);
+    expect(await right(rows[2]!.locator('.gtp-repo-changes'))).toBeCloseTo(await right(rows[2]!.locator('.gtp-repo')), -1);
+    // Hovered, the buttons come before the columns: the numbers stay put.
+    const api = rows[0]!;
+    const before = await right(api.locator('.gtp-behind'));
+    await api.hover();
+    const more = api.getByRole('button', { name: 'More Actions…' });
+    await expect(more).toBeVisible();
+    expect(await right(api.locator('.gtp-behind'))).toBeCloseTo(before, 0);
+    expect(await right(more)).toBeLessThanOrEqual((await left(api.locator('.gtp-repo-sync'))) + 0.5);
+  });
+
+  test("a hovered repository's buttons in a side bar of common width move none of its columns", async ({ page }) => {
+    // Found in a real VS Code: at about 290px the four buttons did not fit
+    // beside the name, and pushed the counts and the badge off the row's edge.
+    await page.setViewportSize({ width: 290, height: 600 });
+    await openPanel(page, { role: 'repositories' });
+    await page.addStyleTag({ content: VS_CODE_FONT });
+    const web = row(page, `repo:${WEB}`);
+    const right = (l: Locator): Promise<number> => l.evaluate((el) => el.getBoundingClientRect().right);
+    const sync = await right(web.locator('.gtp-repo-sync'));
+    const changes = await right(web.locator('.gtp-repo-changes'));
+    const edge = await right(web.locator('.gtp-repo'));
+    await web.hover();
+    await expect(web.getByRole('button', { name: 'Fetch' })).toBeVisible();
+    expect(await right(web.locator('.gtp-repo-sync'))).toBeCloseTo(sync, 0);
+    expect(await right(web.locator('.gtp-repo-changes'))).toBeCloseTo(changes, 0);
+    expect(await right(web.locator('.gtp-changes'))).toBeLessThanOrEqual(edge + 0.5);
+    // What it has checked out gave way, clipped: nothing of it under the buttons.
+    const head = await web.locator('.gtp-repo-head').evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return { right: b.right, clips: getComputedStyle(el).overflow === 'hidden' };
+    });
+    expect(head.clips).toBe(true);
+    expect(head.right).toBeLessThanOrEqual((await web.locator('.gtp-row-buttons').evaluate((el) => el.getBoundingClientRect().left)) + 0.5);
+  });
+
+  test('the Repositories panel has no ↓ ↑ column with the counts off, nor a changes column with nothing changed', async ({
+    page,
+  }) => {
+    await openPanel(page, { role: 'repositories' });
+    await expect(page.locator('.gtp-repo-sync')).toHaveCount(3);
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __mockState: { showInOut: boolean; repos: Array<{ changes: number }> };
+        __pushState: () => void;
+      };
+      w.__mockState.showInOut = false;
+      for (const r of w.__mockState.repos) r.changes = 0;
+      w.__pushState();
+    });
+    await expect(page.locator('.gtp-repo-sync')).toHaveCount(0);
+    await expect(page.locator('.gtp-repo-changes')).toHaveCount(0);
+  });
+
   test('lists each repository with what it has checked out, and a banner for the one mid-rebase', async ({
     page,
   }) => {
@@ -990,41 +1069,42 @@ test.describe('what a branch tracks', () => {
     });
   });
 
-  test("the current branch's row warns too, and says 'not tracking' rather than 'not published'", async ({
+  test("the branch checked out warns too, and its card says 'Not tracking' rather than 'Not published'", async ({
     page,
   }) => {
     await openPanel(page, { single: true });
-    const head = row(page, `head:${WEB}`);
-    const setHead = async (upstream: string | undefined): Promise<void> => {
+    // POST-P14dy: Local's ✓ row is the branch checked out; no row of its own above the tabs.
+    const current = row(page, 'br:local:local:feature/login');
+    const setUpstream = async (upstream: string | undefined): Promise<void> => {
       await page.evaluate((u) => {
         const w = window as unknown as {
           __mockState: {
             repos: Array<{
               upstream?: string;
-              head?: string;
               locals: Array<{ name: string; upstream?: string; current?: boolean }>;
             }>;
           };
           __pushState: () => void;
         };
         const web = w.__mockState.repos[0]!;
-        const current = web.locals.find((l) => l.current === true)!;
+        const checkedOut = web.locals.find((l) => l.current === true)!;
         if (u === null) {
           delete web.upstream;
-          delete current.upstream;
+          delete checkedOut.upstream;
         } else {
           web.upstream = u;
-          current.upstream = u;
+          checkedOut.upstream = u;
         }
         w.__pushState();
       }, upstream ?? null);
     };
-    await setHead('origin/develop');
-    await expect(head.locator('.gtp-elsewhere')).toHaveText('→ origin/develop');
-    await setHead(undefined);
-    await expect(head.locator('.gtp-elsewhere')).toHaveCount(0);
+    await setUpstream('origin/develop');
+    await expect(current.locator('.gtp-elsewhere')).toHaveText('→ origin/develop');
+    await setUpstream(undefined);
+    await expect(current.locator('.gtp-elsewhere')).toHaveCount(0);
+    await current.dblclick();
     // origin/feature/login exists: the branch is published, it just isn't tracked.
-    await expect(head).toContainText('not tracking origin/feature/login');
+    await expect(current.locator('.gtp-card')).toContainText('Not tracking origin/feature/login');
   });
 
   test('the New Branch form says what the new branch will track', async ({ page }) => {
@@ -1259,35 +1339,181 @@ test.describe('which repositories a branch is in (POST-P14bt)', () => {
 });
 
 test.describe('one repository', () => {
-  test("the current branch's menu leaves out the repository's Show in New Log Tab", async ({
+  test("the toolbar's ⋯ has the repository's own actions, under Repository (POST-P14dy)", async ({ page }) => {
+    await openPanel(page, { single: true });
+    await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    await expect(menu).toBeVisible();
+    // The four the repository's row above the tabs alone offered, after the
+    // branches' own actions, under a heading, a rule above it.
+    const group = await menu.evaluate((el) => {
+      const all = [...el.querySelectorAll('[role="menuitem"], [role="separator"], .gt-menu-header')];
+      const text = (e: Element): string =>
+        e.getAttribute('role') === 'separator'
+          ? '—'
+          : (e.querySelector('.gt-menu-label')?.textContent ?? e.textContent ?? '').trim();
+      const at = all.findIndex((e) => text(e) === 'Repository');
+      return all.slice(at - 2, at + 6).map(text);
+    });
+    expect(group).toEqual([
+      'Clean Up Branches…',
+      '—',
+      'Repository',
+      'Show in New Log Tab',
+      'Stash Changes…',
+      'Unstash Changes…',
+      'Manage Remotes…',
+      '—',
+    ]);
+    // Each runs the command the repository's menu ran, on the one repository.
+    const commands: Array<[string, string]> = [
+      ['Show in New Log Tab', 'geet.repositories.showInLog'],
+      ['Stash Changes…', 'geet.stash.dialog'],
+      ['Unstash Changes…', 'geet.unstash.dialog'],
+      ['Manage Remotes…', 'geet.remotes.manage'],
+    ];
+    for (const [i, [name, command]] of commands.entries()) {
+      if (i > 0) await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
+      await page.getByRole('menu', { name: 'More actions' }).getByRole('menuitem', { name, exact: true }).click();
+      expect((await requests(page, 'branches/run')).at(-1)).toEqual({ run: { type: 'command', command, root: WEB } });
+    }
+  });
+
+  test("with several repositories the Branches panel's ⋯ has no Repository group: each repository's ⋯ has them", async ({
+    page,
+  }) => {
+    await openPanel(page);
+    await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    await expect(menu.getByRole('menuitem', { name: 'Clean Up Branches…' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Stash Changes…' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Manage Remotes…' })).toHaveCount(0);
+    await expect(menu.locator('.gt-menu-header', { hasText: /^Repository$/u })).toHaveCount(0);
+  });
+
+  test('starts with the tabs, the branch checked out first, whose card says where it stands', async ({ page }) => {
+    await openPanel(page, { single: true });
+    // POST-P14dy: nothing above the tabs, neither a repository's row nor the current branch's.
+    await expect(page.locator('[data-row-id^="repo:"]')).toHaveCount(0);
+    await expect(page.locator('[data-row-id^="head:"]')).toHaveCount(0);
+    const ids = await page
+      .locator('#gtp-branches-list [data-row-id]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-row-id')));
+    expect(ids.slice(0, 2)).toEqual(['tabs', 'br:local:local:feature/login']);
+    const current = row(page, 'br:local:local:feature/login');
+    await expect(current.locator('.gtp-branch')).toHaveClass(/gtp-is-current/u);
+    await current.click();
+    await expect(current.locator('.gtp-card')).toHaveCount(0);
+    await current.dblclick();
+    await expect(current.locator('.gtp-card')).toContainText('2 to push · origin/feature/login');
+  });
+
+  test('a detached HEAD heads Local as HEAD (detached at …), its menu the repository’s (POST-P14dy)', async ({
     page,
   }) => {
     await openPanel(page, { single: true });
-    await row(page, `head:${WEB}`).click({ button: 'right' });
-    const menu = page.getByRole('menu', { name: 'Actions for web' });
-    await expect(menu).toBeVisible();
-    // The branch's own stands in its part of the menu (the mock's branch menu has
-    // none); the repository's, its history at HEAD, would say the same again.
-    await expect(menu.getByRole('menuitem', { name: 'Show in New Log Tab' })).toHaveCount(0);
-    await expect(menu.getByRole('menuitem', { name: 'Update Project…' })).toBeVisible();
-    // No rule left dangling under the Repository heading.
-    const afterHeading = await menu.evaluate((el) => {
-      const all = [...el.querySelectorAll('[role="menuitem"], [role="separator"], .gt-menu-header')];
-      const at = all.findIndex((e) => (e.textContent ?? '').trim() === 'Repository');
-      return all[at + 1]?.getAttribute('role');
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __mockState: {
+          repos: Array<{
+            detached: boolean;
+            head?: string;
+            headSha?: string;
+            upstream?: string;
+            locals: Array<{ name: string; current?: boolean }>;
+          }>;
+        };
+        __pushState: () => void;
+      };
+      const web = w.__mockState.repos[0]!;
+      web.detached = true;
+      web.headSha = '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d';
+      delete web.head;
+      delete web.upstream;
+      for (const l of web.locals) delete l.current;
+      w.__pushState();
     });
-    expect(afterHeading).toBe('menuitem');
+    const head = row(page, `head:${WEB}`);
+    await expect(head).toHaveAttribute('aria-label', 'HEAD (detached at 1a2b3c4)');
+    await expect(head).toContainText('HEAD (detached at 1a2b3c4)');
+    const ids = await page
+      .locator('#gtp-branches-list [data-row-id]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-row-id')));
+    expect(ids.slice(0, 2)).toEqual(['tabs', `head:${WEB}`]);
+    // The checked-out look is HEAD's alone: no branch is checked out.
+    await expect(page.locator('.gtp-branch.gtp-is-current')).toHaveCount(1);
+    await expect(head.locator('.gtp-branch.gtp-is-current')).toHaveCount(1);
+    // Its card: the commit HEAD is on.
+    await head.dblclick();
+    await expect(head.locator('.gtp-card')).toBeVisible();
+    // Its menu: the repository's, the only one there is with no branch checked out.
+    await head.click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Actions for web' });
+    await expect(menu.getByRole('menuitem', { name: 'Show in New Log Tab' })).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Update Repository…' })).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Update Project…' }).click();
+    // The only repository's own update is the project's (POST-P14bx).
+    expect((await requests(page, 'branches/run')).at(-1)).toEqual({
+      run: { type: 'command', command: 'geet.update.dialog', root: WEB },
+    });
+    // On the other tabs it is not there: it is a part of Local, as the ✓ row was.
+    await showTab(page, 'Remote');
+    await expect(row(page, `head:${WEB}`)).toHaveCount(0);
   });
 
-  test('starts with the current branch, whose card says where it stands', async ({ page }) => {
+  test('mid-rebase the HEAD row names the branch, HEAD (Rebasing clash), as IntelliJ does (POST-P14dz)', async ({
+    page,
+  }) => {
     await openPanel(page, { single: true });
+    // Git detaches HEAD while it rebases `clash`, and stops on a conflict.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __mockState: {
+          repos: Array<{
+            detached: boolean;
+            head?: string;
+            headSha?: string;
+            upstream?: string;
+            operation?: { kind: string; conflicts: number; step?: number; total?: number; branch?: string };
+            locals: Array<{ name: string; current?: boolean }>;
+          }>;
+        };
+        __pushState: () => void;
+      };
+      const web = w.__mockState.repos[0]!;
+      web.detached = true;
+      web.headSha = '2810fb8f00000000000000000000000000000000';
+      web.operation = { kind: 'rebase', conflicts: 1, step: 1, total: 1, branch: 'clash' };
+      delete web.head;
+      delete web.upstream;
+      for (const l of web.locals) delete l.current;
+      w.__pushState();
+    });
     const head = row(page, `head:${WEB}`);
-    await expect(head).toHaveAttribute('aria-label', 'Current branch feature/login');
-    await expect(page.locator('[data-row-id^="repo:"]')).toHaveCount(0);
-    await head.click();
-    await expect(head.locator('.gtp-card')).toHaveCount(0);
+    await expect(head).toHaveAttribute('aria-label', 'HEAD (Rebasing clash)');
+    await expect(head.locator('.gtp-branch')).toHaveAttribute('title', /^HEAD \(Rebasing clash\)\nGit is rebasing clash: /u);
+    // The banner above the tabs, then the tabs, then the row.
+    const ids = await page
+      .locator('#gtp-branches-list [data-row-id]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-row-id')));
+    expect(ids.slice(0, 3)).toEqual([`op:${WEB}`, 'tabs', `head:${WEB}`]);
+    // Its card points at the banner's buttons, not at a checkout.
     await head.dblclick();
-    await expect(head.locator('.gtp-card')).toContainText('2 to push · origin/feature/login');
+    const card = head.locator('.gtp-card');
+    await expect(card).toContainText('Rebasing clash: HEAD is at 2810fb8f');
+    await expect(card).toContainText('Continue, skip or abort the rebase from the banner above.');
+    await expect(card).not.toContainText('Check out a branch');
+    // The rebase over, HEAD detached on its own: the commit again.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __mockState: { repos: Array<{ operation?: unknown }> };
+        __pushState: () => void;
+      };
+      delete w.__mockState.repos[0]!.operation;
+      w.__pushState();
+    });
+    await expect(head).toHaveAttribute('aria-label', 'HEAD (detached at 2810fb8)');
+    await expect(card).toContainText('Check out a branch, or start one here.');
   });
 
   test('keyboard: arrows move, Right opens a card, Left shuts it, typing filters', async ({ page }) => {
@@ -1295,8 +1521,7 @@ test.describe('one repository', () => {
     // the tabs, then the starred develop (POST-P14dr).
     await openPanel(page, { single: true, sort: {} });
     await page.getByLabel('Filter branches').press('ArrowDown');
-    await expect(row(page, `head:${WEB}`)).toBeFocused();
-    await page.keyboard.press('ArrowDown');
+    // POST-P14dy: the tabs first; nothing above them with one repository.
     await expect(row(page, 'tabs')).toBeFocused();
     await page.keyboard.press('ArrowDown');
     await expect(row(page, 'br:local:local:feature/login')).toBeFocused();
@@ -1381,23 +1606,16 @@ test.describe('one repository', () => {
     });
   });
 
-  test("the only repository's own update is the project's too, from its row and its menu (POST-P14bx)", async ({
-    page,
-  }) => {
+  test("the only repository's update is the project's: the toolbar's ⋯ says so (POST-P14bx)", async ({ page }) => {
     await openPanel(page, { single: true });
-    const head = row(page, `head:${WEB}`);
-    await head.hover();
-    await expect(head.getByRole('button', { name: 'Update Repository…' })).toHaveCount(0);
-    await head.getByRole('button', { name: 'Update Project…' }).click();
-    expect((await requests(page, 'branches/run')).at(-1)).toEqual({
-      run: { type: 'command', command: 'geet.update.dialog', root: WEB },
-    });
-    await head.click({ button: 'right' });
-    const menu = page.getByRole('menu', { name: 'Actions for web' });
+    // POST-P14dy: the row above the tabs, with its Update Project… button, is gone; the
+    // toolbar's ⋯ leads with the project's four.
+    await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
+    const menu = page.getByRole('menu', { name: 'More actions' });
     await expect(menu.getByRole('menuitem', { name: 'Update Repository…' })).toHaveCount(0);
-    await menu.getByRole('menuitem', { name: 'Update Project Without Fetching…' }).click();
+    await menu.getByRole('menuitem', { name: 'Update Project…', exact: true }).click();
     expect((await requests(page, 'branches/run')).at(-1)).toEqual({
-      run: { type: 'command', command: 'geet.update.withoutFetch', root: WEB },
+      run: { type: 'inView', verb: 'update', roots: [] },
     });
   });
 
@@ -1478,8 +1696,8 @@ test.describe('the tabs over the branches', () => {
 
   test('on the tabs, Left and Right switch them, round the ends, and Down goes into the list', async ({ page }) => {
     await openPanel(page, { single: true });
+    // POST-P14dy: the tabs are the first row with one repository.
     await page.getByLabel('Filter branches').press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
     const tabs = row(page, 'tabs');
     await expect(tabs).toBeFocused();
     await expect(tabs).toHaveAttribute('aria-label', 'Local tab, 1 of 3. Left and Right switch.');
@@ -1693,8 +1911,8 @@ test.describe('the orders', () => {
 
   test('Shift+F10 on the tabs opens their orders, the keyboard on the one set', async ({ page }) => {
     await openPanel(page, { single: true, sort: {} });
+    // POST-P14dy: the tabs are the first row with one repository.
     await page.getByLabel('Filter branches').press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
     await expect(row(page, 'tabs')).toBeFocused();
     await page.keyboard.press('Shift+F10');
     const menu = page.getByRole('menu', { name: 'Sort Local By' });
@@ -2369,40 +2587,6 @@ test.describe('a narrow sidebar', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  test('the current branch keeps its name, and what it tracks gives way first', async ({ page }) => {
-    await page.setViewportSize({ width: 340, height: 600 });
-    await openPanel(page, { single: true });
-    await page.addStyleTag({ content: VS_CODE_FONT });
-    const head = row(page, `head:${WEB}`);
-    await page.getByLabel('Filter branches').press('ArrowDown');
-    await expect(head).toBeFocused();
-    // Its buttons show, and still `feature/login` is whole: `origin/feature/login` is what shrinks.
-    await expect(visibleButtons(head)).toHaveCount(4);
-    await expect.poll(() => isCut(head.locator('.gtp-head-name'))).toBe(false);
-    await expect.poll(() => isCut(head.locator('.gtp-head-upstream'))).toBe(true);
-    await expect(head.locator('.gtp-head-upstream')).toHaveAttribute('title', 'Tracks origin/feature/login');
-  });
-
-  test("narrower, a repository's row keeps only ⋯, then leaves out its changes and what it tracks", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 400, height: 600 });
-    await openPanel(page, { single: true });
-    await page.addStyleTag({ content: VS_CODE_FONT });
-    const head = row(page, `head:${WEB}`);
-    await page.getByLabel('Filter branches').press('ArrowDown');
-    await expect(visibleButtons(head)).toHaveCount(4);
-    await page.setViewportSize({ width: 230, height: 600 });
-    await expect(visibleButtons(head)).toHaveCount(1);
-    await expect(visibleButtons(head)).toHaveAttribute('title', 'More Actions…');
-    await expect(head.locator('.gtp-changes')).toBeVisible();
-    await page.setViewportSize({ width: 180, height: 600 });
-    await expect(head.locator('.gtp-changes')).toBeHidden();
-    await expect(head.locator('.gtp-head-upstream')).toBeHidden();
-    // The name has the room they left.
-    await expect(head.locator('.gtp-head-name')).toBeVisible();
-  });
-
   test("with several repositories, a repository's row on hover keeps only ⋯ too", async ({ page }) => {
     await page.setViewportSize({ width: 230, height: 600 });
     await openPanel(page, { role: 'repositories' });
@@ -2417,9 +2601,9 @@ test.describe('a narrow sidebar', () => {
     await page.setViewportSize({ width: 600, height: 600 });
     await openPanel(page, { single: true });
     await page.addStyleTag({ content: VS_CODE_FONT });
-    const head = row(page, `head:${WEB}`);
-    await head.dblclick();
-    const buttons = head.locator('.gtp-card-buttons');
+    const current = row(page, 'br:local:local:feature/login');
+    await current.dblclick();
+    const buttons = current.locator('.gtp-card-buttons');
     await expect(buttons).toHaveAttribute('data-fit', 'full');
     await expect(buttons.getByRole('button', { name: 'Checkout' }).locator('.gtp-button-label')).toBeVisible();
     for (const width of [300, 220, 180, 170]) {
@@ -2473,13 +2657,13 @@ test.describe('a narrow sidebar', () => {
     await page.setViewportSize({ width: 600, height: 600 });
     await openPanel(page, { single: true });
     await page.addStyleTag({ content: VS_CODE_FONT });
-    const head = row(page, `head:${WEB}`);
-    await head.dblclick();
-    const meta = head.locator('.gtp-card-meta');
-    await expect(head.locator('.gtp-card-author')).toBeVisible();
+    const current = row(page, 'br:local:local:feature/login');
+    await current.dblclick();
+    const meta = current.locator('.gtp-card-meta');
+    await expect(current.locator('.gtp-card-author')).toBeVisible();
     await expect(meta).toContainText('Alice · ');
     await page.setViewportSize({ width: 240, height: 600 });
-    await expect(head.locator('.gtp-card-author')).toBeHidden();
+    await expect(current.locator('.gtp-card-author')).toBeHidden();
     await expect(meta).toBeVisible();
     await expect(meta).toHaveAttribute('title', /^Alice · /u);
   });

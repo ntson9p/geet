@@ -15,7 +15,9 @@ import {
   commonActionItems,
   folderOf,
   HUB_VERBS,
+  POPUP_SETTINGS,
   refActionItems,
+  settingsItems,
   toQuickPickItems,
 } from '../../../src/branches/branchesPopup';
 import type { TreeRow } from '../../../src/branches/popupTree';
@@ -245,7 +247,7 @@ suite('P13 branches hub', () => {
 
   // ---- POST-P14du: a branch opens its actions in the popup's place ----------
 
-  test("POST-P14du: a branch row carries the star alone; a repository row keeps its ›", () => {
+  test("POST-P14du/dv: a branch row carries the star alone; a repository row has no button (a click opens it)", () => {
     const flat = repo.model.snapshot.refs.find((r) => r.name === 'p13flat')!;
     const refRow: TreeRow = {
       id: 'ref:x',
@@ -276,7 +278,7 @@ suite('P13 branches hub', () => {
       ['Add to favorites'],
       'a click opens the actions now: no ›',
     );
-    assert.deepStrictEqual((repoItem?.buttons ?? []).map((b) => b.tooltip), ['Branch actions (→)']);
+    assert.deepStrictEqual((repoItem?.buttons ?? []).map((b) => b.tooltip), []);
   });
 
   test("POST-P14du: a branch's actions in place: Checkout first, every one runnable, Toggle Favorite comes back", () => {
@@ -303,6 +305,66 @@ suite('P13 branches hub', () => {
     assert.ok(items.length > 0, 'no common action for a local branch');
     assert.match(items[0]?.label ?? '', /^Checkout in /u);
     assert.ok(items.every((i) => typeof i.run === 'function'));
+  });
+
+  // ---- POST-P14dv: Show in New Log Tab, and the ⚙'s menu --------------------
+
+  test("POST-P14dv: Show in New Log Tab leads the group that looks at the ref, as in the Branches panel", async () => {
+    const ctx: BranchActionContext = { repo, name: 'p13flat', type: 'local', isCurrent: false };
+    let shown = 0;
+    const items = refActionItems(p2.actions, ctx, branch, () => {
+      shown++;
+      return Promise.resolve();
+    });
+    const labels = items.map((i) => (i.kind === vscode.QuickPickItemKind.Separator ? '—' : i.label));
+    const at = labels.indexOf('Show in New Log Tab');
+    assert.ok(at > 0, `no Show in New Log Tab: ${labels.join(' | ')}`);
+    // Right after the checkout group, a rule before it: the panel's place for it.
+    assert.strictEqual(labels[at - 1], '—');
+    assert.strictEqual(labels[0], 'Checkout');
+    const checkoutGroup = labels.slice(0, at - 1);
+    assert.ok(!checkoutGroup.includes('—'), 'one rule, between the checkout group and it');
+    await items[at]!.run!();
+    assert.strictEqual(shown, 1);
+    // Without it, the registry's list as before.
+    assert.ok(!refActionItems(p2.actions, ctx, branch).some((i) => i.label === 'Show in New Log Tab'));
+  });
+
+  test('POST-P14dv: a branch several repositories have offers Show in New Log Tab for each', async () => {
+    const seen: string[] = [];
+    const items = commonActionItems(
+      [repo],
+      { name: 'p13flat', kind: 'local' },
+      p2.actions,
+      (r) => {
+        seen.push(r.root);
+        return Promise.resolve();
+      },
+      () => 'b',
+    );
+    const log = items.find((i) => i.label === 'Show in New Log Tab (b)');
+    assert.ok(log, `no per-repository Show in New Log Tab: ${items.map((i) => i.label).join(' | ')}`);
+    await log.run!();
+    assert.deepStrictEqual(seen, [repo.root]);
+  });
+
+  test("POST-P14dv: the ⚙'s menu ticks the switches that are on, each a boolean setting on by default", () => {
+    const on = new Set(['showRecent', 'showTags']);
+    const items = settingsItems((id) => on.has(id));
+    const switches = items.filter((i) => i.setting !== undefined).map((i) => i.label);
+    assert.deepStrictEqual(switches, [
+      '$(check) Show Recent Branches',
+      '$(blank) Group by Folder',
+      '$(check) Show Tags',
+      '$(blank) Show Incoming/Outgoing Counts',
+    ]);
+    // POST-P14dw: the Settings editor twice — Geet's branch settings, and all of Geet's.
+    const editors = items.filter((i) => i.setting === undefined && typeof i.run === 'function').map((i) => i.label);
+    assert.deepStrictEqual(editors, ['$(gear) Branch Settings…', '$(settings) All Geet Settings…']);
+    for (const s of POPUP_SETTINGS) {
+      const inspected = vscode.workspace.getConfiguration('geet').inspect<boolean>(s.key);
+      assert.strictEqual(inspected?.defaultValue, true, `geet.${s.key} is a declared setting, on by default`);
+    }
   });
 
   test('POST-P14bp: from the palette, with several repositories, Checkout Tag or Revision asks which', async function () {

@@ -213,6 +213,18 @@ describe('operationOf and changeCount', () => {
     expect(operationOf(snapshot())).toBeUndefined();
   });
 
+  // POST-P14dz: the branch a rebase is rebasing, for the Branches panel's `HEAD (Rebasing x)`.
+  it('names the branch a rebase is rebasing, and none for a detached one or another operation', () => {
+    for (const kind of ['rebase-interactive', 'rebase-apply'] as const) {
+      expect(operationOf(snapshot({ inProgressOp: { kind, headName: 'clash' } }))?.branch).toBe('clash');
+    }
+    // git writes `detached HEAD` as a detached rebase's head-name.
+    const detached = operationOf(snapshot({ inProgressOp: { kind: 'rebase-interactive', headName: 'detached HEAD' } }));
+    expect(detached).toEqual({ kind: 'rebase', conflicts: 0 });
+    expect(operationOf(snapshot({ inProgressOp: { kind: 'rebase-apply' } }))).not.toHaveProperty('branch');
+    expect(operationOf(snapshot({ inProgressOp: { kind: 'merge', headName: 'clash' } }))).not.toHaveProperty('branch');
+  });
+
   it('counts changed files but not ignored ones', () => {
     const snap = snapshot({
       statusEntries: [entry('ordinary', 'a'), entry('untracked', 'b'), entry('ignored', 'c')],

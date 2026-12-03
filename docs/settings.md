@@ -163,28 +163,34 @@ Auto-fetch interval in seconds.
 - Type: `number` · Default: `180`
 - Minimum: `30`
 
+### `geet.branches.showRecent`
+
+Show the Recent section at the top of the branches popup: the branch checked out, then the ones you were on last (`geet.branches.recentCount`). Off, the popup opens on Local Branches. Toggled from the popup's settings (the gear button).
+
+- Type: `boolean` · Default: `true`
+
 ### `geet.branches.recentCount`
 
-How many branches the Branches popup's Recent section lists: the ones you were on last, the last used first. The branch checked out now is the popup's Current, so it is not counted.
+How many branches the Branches popup's Recent section lists besides the one checked out, which heads it: the ones you were on last, the last used first.
 
 - Type: `number` · Default: `5`
 - Minimum: `0`
 
 ### `geet.branches.showIncomingOutgoing`
 
-Show incoming (↓) and outgoing (↑) commit counts beside branches in the branches popup and the Branches panel, and beside repositories in the Repositories panel. Toggled from the popup's header and the More Actions menu (the `⋯` button) of the Branches panel or the Repositories panel.
+Show incoming (↓) and outgoing (↑) commit counts beside branches in the branches popup and the Branches panel, and beside repositories in the Repositories panel. Toggled from the popup's settings (the gear button) and the More Actions menu (the `⋯` button) of the Branches panel or the Repositories panel.
 
 - Type: `boolean` · Default: `true`
 
 ### `geet.branches.showTags`
 
-List tags in the branches popup, as the Branches panel's Tags tab, and as a Tags node in the Branches (Tree) view and the log's Branches pane. Toggled from the log's Branches Pane Settings menu (the gear button) and the Branches panel's More Actions menu (the `⋯` button).
+List tags in the branches popup, as the Branches panel's Tags tab, and as a Tags node in the Branches (Tree) view and the log's Branches pane. Toggled from the popup's settings (the gear button), the log's Branches Pane Settings menu (the gear button) and the Branches panel's More Actions menu (the `⋯` button).
 
 - Type: `boolean` · Default: `true`
 
 ### `geet.branches.groupByFolder`
 
-Group branches into folders on `/` in the Branches panel (`feature/login` under `feature`), while a tab is sorted by Name; the other orders list whole names. Toggled from the panel's More Actions menu (the `⋯` button).
+Group branches into folders on `/` (`feature/login` under `feature`): in the Branches panel while a tab is sorted by Name (the other orders list whole names), and in the branches popup. Toggled from the panel's More Actions menu (the `⋯` button) and the popup's settings (the gear button).
 
 - Type: `boolean` · Default: `true`
 

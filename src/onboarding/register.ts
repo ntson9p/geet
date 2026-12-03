@@ -4,6 +4,7 @@
  * registerPhase10Hardening — P10 keeps a single phase entry point (§0.6).
  */
 import * as vscode from 'vscode';
+import { extensionQuery } from '../branches/settingsQueries';
 import type { Core } from '../core/core';
 import type { Telemetry } from '../core/telemetry';
 import { generatePlayground } from './playground';
@@ -32,6 +33,12 @@ export function registerOnboarding(
       telemetry?.featureFirstUse('playground');
       return generatePlayground(core);
     }),
+    // POST-P14dx: every one of Geet's settings, as the Extensions view's own
+    // Settings shows them — the Branches popup's All Geet Settings…, from
+    // anywhere. Until then nothing in Geet opened them all.
+    vscode.commands.registerCommand('geet.openSettings', () =>
+      vscode.commands.executeCommand('workbench.action.openSettings', extensionQuery(context.extension.id)),
+    ),
   );
 
   void maybeShowWhatsNew(context);

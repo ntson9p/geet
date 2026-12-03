@@ -20,6 +20,8 @@ import {
   cardHeight,
   cardLines,
   collapsedAll,
+  detachedHeadLabel,
+  rebasingBranch,
   compareTags,
   compareVersions,
   entryKey,
@@ -33,6 +35,7 @@ import {
   relationShort,
   relationText,
   remoteTwin,
+  repoColumnsOf,
   repoHint,
   repositoryActionsPanel,
   listOrder,
@@ -627,25 +630,26 @@ describe('buildPanel: one repository', () => {
     buildPanel(state([web], { localSortOrder: 'name' }), ui({ tab, ...extra }));
   const names = (rows: readonly PanelRow[]) => rows.flatMap((r) => (r.kind === 'branch' ? [r.entry.name] : []));
 
-  it('starts with the current branch, then the tabs over its branches', () => {
+  // POST-P14dy: no row of its own above the tabs; Local's ✓ row is the branch checked out.
+  it('starts with the tabs, the branch checked out first in Local', () => {
     expect(model.multi).toBe(false);
     expect(model.markers).toBe(false);
-    const first = model.rows[0]!;
-    expect(first.kind).toBe('head');
-    if (first.kind === 'head') expect(first.entry?.name).toBe('feature/login');
-    expect(model.rows[1]).toMatchObject({ kind: 'tabs', id: TABS_ID, height: TABS });
+    expect(model.rows[0]).toMatchObject({ kind: 'tabs', id: TABS_ID, height: TABS });
+    const first = model.rows[1]!;
+    expect(first.kind === 'branch' && [first.entry.name, first.entry.currentIn]).toEqual(['feature/login', ['/web']]);
+    expect(model.rows.some((r) => r.kind === 'head')).toBe(false);
     // Local, Remote and Tags are tabs, never headings stacked one under another.
     expect(model.rows.some((r) => r.kind === 'section')).toBe(false);
   });
 
-  it('is one list, the current branch at its head: there is nothing to split with one repository', () => {
-    expect(kinds(model.repoRows)).toEqual(['head']);
+  it('is one list: with one repository there is nothing above the tabs', () => {
+    expect(kinds(model.repoRows)).toEqual([]);
     expect(model.branchRows[0]).toMatchObject({ kind: 'tabs', id: TABS_ID });
     expect(model.rows).toEqual([...model.repoRows, ...model.branchRows]);
   });
 
   it('counts each kind on its tab: Local, Remote and Tags, no Recent', () => {
-    const tabs = model.rows[1]!;
+    const tabs = model.rows[0]!;
     expect(tabs.kind === 'tabs' && tabs.tabs.map((t) => [t.id, t.label, t.count])).toEqual([
       ['local', 'Local', 4],
       ['remote', 'Remote', 3],
@@ -655,7 +659,7 @@ describe('buildPanel: one repository', () => {
 
   it('opens on Local, the current branch in its list too', () => {
     expect(model.tab).toBe('local');
-    expect(model.rows[1]?.kind === 'tabs' && model.rows[1].active).toBe('local');
+    expect(model.rows[0]?.kind === 'tabs' && model.rows[0].active).toBe('local');
     expect(model.rows.some((r) => r.kind === 'branch' && r.entry.name === 'feature/login')).toBe(true);
   });
 
@@ -1014,8 +1018,8 @@ describe("buildPanel: the Repositories panel's filter (POST-P14cp)", () => {
     ]);
   });
 
-  it("leaves one repository's current branch, which heads the Branches panel, alone", () => {
-    expect(kinds(buildPanel(state([web]), ui({ repoQuery: 'zzz' })).repoRows)).toEqual(['head']);
+  it('has no row for one repository for the filter to hide (POST-P14dy)', () => {
+    expect(kinds(buildPanel(state([web]), ui({ repoQuery: 'zzz' })).repoRows)).toEqual([]);
   });
 });
 
@@ -1023,13 +1027,12 @@ describe('buildPanel: searching', () => {
   it('lists the matches flat, by whole name, each kind under its heading', () => {
     const model = buildPanel(state([web]), ui({ query: 'log' }));
     expect(ids(model.rows)).toEqual([
-      'head:/web',
       'sec:local',
       'br:local:local:feature/login',
       'sec:remote',
       'br:remote:remote:origin/feature/login',
     ]);
-    const hit = model.rows[2]!;
+    const hit = model.rows[1]!;
     expect(hit.kind === 'branch' && [hit.prefix, hit.label, hit.highlights]).toEqual([
       'feature/',
       'login',
@@ -1561,5 +1564,89 @@ describe("a branch's card: repositories that say the same are one line", () => {
     expect(open.rows.find((r) => r.id === id)?.height).toBe(ROW + CARD_PAD + (3 + 18) * CARD_LINE + CARD_BUTTONS);
     // A row whose card is shut carries no lines.
     expect(open.rows.find((r) => r.id === 'br:local:local:main')).not.toHaveProperty('cardLines');
+  });
+});
+
+// POST-P14dy: the one repository's row above the tabs is gone; what it alone did stays.
+describe('one repository without its own row (POST-P14dy)', () => {
+  const detached = repo('/web', {
+    detached: true,
+    headSha: 'abcdef1234567890',
+    locals: [ref('main', { upstream: 'origin/main' }), ref('develop')],
+    remotes: [ref('origin/main', { remote: 'origin' })],
+  });
+
+  it('puts HEAD (detached at …) first in Local when no branch is checked out', () => {
+    const model = buildPanel(state([detached], { localSortOrder: 'name' }), ui({ tab: 'local' }));
+    expect(kinds(model.repoRows)).toEqual([]);
+    const head = model.branchRows[1]!;
+    expect(head).toMatchObject({ kind: 'head', id: 'head:/web', height: ROW });
+    expect(head.kind === 'head' && detachedHeadLabel(head.repo)).toBe('HEAD (detached at abcdef1)');
+    expect(model.branchRows.slice(2).every((r) => r.kind === 'branch' || r.kind === 'folder')).toBe(true);
+  });
+
+  it('opens its card, the commit HEAD is on, as a branch row does', () => {
+    const shut = buildPanel(state([detached]), ui({ tab: 'local' })).branchRows[1]!;
+    const open = buildPanel(state([detached]), ui({ tab: 'local', openCard: 'head:/web' })).branchRows[1]!;
+    expect(shut.kind === 'head' && shut.card).toBe(false);
+    expect(open.kind === 'head' && open.card).toBe(true);
+    expect(open.height).toBeGreaterThan(ROW);
+  });
+
+  it('is not there on a branch, on the other tabs, before the first commit, or with several repositories', () => {
+    expect(buildPanel(state([web]), ui({ tab: 'local' })).rows.some((r) => r.kind === 'head')).toBe(false);
+    expect(buildPanel(state([detached]), ui({ tab: 'remote' })).rows.some((r) => r.kind === 'head')).toBe(false);
+    const unborn = repo('/new', { unborn: true, detached: true });
+    expect(buildPanel(state([unborn]), ui({ tab: 'local' })).rows.some((r) => r.kind === 'head')).toBe(false);
+    const other = repo('/api', { head: 'main', locals: [ref('main', { current: true })] });
+    expect(buildPanel(state([detached, other]), ui({ tab: 'local' })).rows.some((r) => r.kind === 'head')).toBe(false);
+  });
+
+  it('keeps an operation under way above the tabs, on every tab', () => {
+    const busy = { ...detached, operation: { kind: 'rebase' as const, conflicts: 1, step: 1, total: 3 } };
+    for (const tab of ['local', 'remote', 'tags'] as const) {
+      const model = buildPanel(state([busy]), ui({ tab }));
+      expect(kinds(model.repoRows)).toEqual(['operation']);
+      expect(model.rows[0]).toMatchObject({ kind: 'operation', id: 'op:/web' });
+      expect(model.rows[1]).toMatchObject({ kind: 'tabs' });
+    }
+  });
+
+  // POST-P14dz: IntelliJ's words mid-rebase: `HEAD (Rebasing clash)`.
+  it('says which branch a rebase under way is rebasing, as IntelliJ does', () => {
+    const rebasing = { ...detached, operation: { kind: 'rebase' as const, conflicts: 1, branch: 'clash' } };
+    expect(rebasingBranch(rebasing)).toBe('clash');
+    expect(detachedHeadLabel(rebasing)).toBe('HEAD (Rebasing clash)');
+    const head = buildPanel(state([rebasing]), ui({ tab: 'local' })).branchRows[1]!;
+    expect(head.kind === 'head' && detachedHeadLabel(head.repo)).toBe('HEAD (Rebasing clash)');
+    // A detached HEAD's own rebase names no branch; nor does any other operation.
+    const own = { ...detached, operation: { kind: 'rebase' as const, conflicts: 0 } };
+    expect(detachedHeadLabel(own)).toBe('HEAD (detached at abcdef1)');
+    const merging = { ...detached, operation: { kind: 'merge' as const, conflicts: 1, branch: 'clash' } };
+    expect(rebasingBranch(merging)).toBeUndefined();
+    expect(detachedHeadLabel(merging)).toBe('HEAD (detached at abcdef1)');
+  });
+});
+
+// POST-P14ea: the Repositories panel's right-hand columns.
+describe('repoColumnsOf', () => {
+  const plain = repo('/a', { head: 'main' });
+  const ahead = repo('/b', { head: 'main', ahead: 2 });
+  const behind = repo('/c', { head: 'main', behind: 1 });
+  const changed = repo('/d', { head: 'main', changes: 3 });
+
+  it('has a ↓ ↑ column when any repository has a count, and the counts are shown', () => {
+    expect(repoColumnsOf([plain, ahead], true).sync).toBe(true);
+    expect(repoColumnsOf([plain, behind], true).sync).toBe(true);
+    expect(repoColumnsOf([plain, changed], true).sync).toBe(false);
+    // Counts switched off: no column, whatever the repositories have.
+    expect(repoColumnsOf([ahead, behind], false).sync).toBe(false);
+  });
+
+  it('has a changes column when any repository has a changed file, counts shown or not', () => {
+    expect(repoColumnsOf([plain, changed], true).changes).toBe(true);
+    expect(repoColumnsOf([plain, changed], false).changes).toBe(true);
+    expect(repoColumnsOf([plain, ahead], true).changes).toBe(false);
+    expect(repoColumnsOf([], true)).toEqual({ sync: false, changes: false });
   });
 });

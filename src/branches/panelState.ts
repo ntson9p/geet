@@ -211,11 +211,14 @@ export function operationOf(snapshot: RepoSnapshot): BranchPanelOperationDto | u
       ? op.kind
       : 'merge';
   const conflicts = snapshot.statusEntries.filter((e) => e.kind === 'unmerged').length;
+  // POST-P14dz: git writes `detached HEAD` as the head-name of a detached rebase.
+  const branch = kind === 'rebase' && op.headName !== undefined && op.headName !== 'detached HEAD' ? op.headName : undefined;
   return {
     kind,
     conflicts,
     ...(op.step !== undefined ? { step: op.step } : {}),
     ...(op.total !== undefined ? { total: op.total } : {}),
+    ...(branch !== undefined ? { branch } : {}),
   };
 }
 

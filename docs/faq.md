@@ -142,8 +142,9 @@ a profile that has never rendered the container, so an existing install kept sho
 **Repositories** and **Branches**, under the Commit window, answer three questions. *Where am
 I:* the Repositories panel lists every repository with what it has checked out, how far that is
 from its upstream and how many files are changed. With one repository there is no Repositories
-panel: the Branches panel starts with its current branch. *Where can I go:* the Branches panel
-lists the branches under **Recent**, **Local**, **Remote** and **Tags** tabs, one list at a time.
+panel: the Branches panel's Local tab starts with its current branch, marked ✓. *Where can I
+go:* the Branches panel lists the branches under **Local**, **Remote** and **Tags** tabs, one list
+at a time.
 *What can I do:* a click opens a branch's card, with the actions its state calls for; right-click
 has the rest. See FEATURES and D34.
 

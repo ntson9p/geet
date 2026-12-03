@@ -6,6 +6,50 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-12-03
+
+### Changed — the Branches popup
+
+- **It opens on Recent**: the branch you are on, under the cursor, then the 5 you were on
+  last (`geet.branches.recentCount`), each with when you last used it. Local Branches starts
+  folded. **Show Recent Branches** (`geet.branches.showRecent`, a new setting) turns Recent off;
+  the popup then opens on Local Branches.
+- **Rows say only what is news**: ↓↑ counts, a branch tracking another name
+  (`→ origin/develop`), `not published`, `not tracking` or `upstream gone`, then its age. Local
+  Branches lists the branch you are on, then your starred ones, first, as the Branches panel
+  does, and the popup follows **Group by Folder**.
+- **A rebase, merge, cherry-pick or revert under way** puts its Resolve Conflicts…, Continue,
+  Skip and Abort at the top.
+- **Two new header buttons**: **Show Git Log** opens the Log in the Geet panel, and **Show Geet
+  Side Bar** the Commit, Repositories and Branches panels, each as you left it; typing `log` or
+  `side bar` finds them too. A branch's actions now include **Show in New Log Tab**.
+- **The ⚙ opens a settings menu inside the popup** (Show Recent Branches, Group by Folder, Show
+  Tags, Show Incoming/Outgoing Counts) instead of the Settings editor, then **Branch Settings…**
+  (now with Protected Branches and Smart Checkout) and **All Geet Settings…**, the first way in
+  Geet to open every one of its settings. The ↔ counts button is gone (its switch is in that
+  menu), and so is the `›` on repository rows.
+- **Geet: Open Settings**, a new command, opens every Geet setting from the Command Palette.
+- **Fewer actions at the top**: Update Project Without Fetching… is now found by typing
+  (`update`); Fetch's button spins while it runs.
+
+### Changed — the Repositories and Branches panels
+
+- **The Repositories panel's rows line up like a table.** Every repository's branch starts in
+  the same place, and the ↓↑ counts and changed files sit in columns at the right edge, so
+  they line up down the list. The changed files are a count badge, as in Source Control,
+  instead of an orange icon; the hover buttons appear before the columns, and the numbers
+  never move.
+
+- **With one repository, the branch you are on is no longer shown twice.** The row above the
+  tabs, with the branch's name, what it tracks, its counts and its card, is gone: Local's ✓
+  row, first in the list, says all of it. With no branch checked out, Local starts with
+  **HEAD (detached at 1a2b3c4)**; in the middle of a rebase, **HEAD (Rebasing clash)**, as
+  IntelliJ says it.
+- **The repository's own actions moved to the toolbar's `⋯`**, under *Repository*: Show in
+  New Log Tab, Stash Changes…, Unstash Changes… and Manage Remotes…. Update Project…, Commit…
+  and Push… stay first in that menu.
+- **A rebase, merge, cherry-pick or revert under way** keeps its banner above the tabs.
+
 ## [0.2.3] — 2026-12-01
 
 ### Changed

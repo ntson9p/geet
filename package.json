@@ -2,7 +2,7 @@
   "name": "geet",
   "displayName": "Geet for Git",
   "description": "IntelliJ-grade Git integration for VS Code: changelists, log graph, interactive rebase, 3-pane merge, shelve, and local history.",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "publisher": "ntson9p",
   "license": "MIT",
   "private": true,
@@ -237,6 +237,11 @@
             "default": 180,
             "minimum": 30,
             "description": "%geet.config.autofetch.intervalSeconds.description%"
+          },
+          "geet.branches.showRecent": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branches.showRecent.description%"
           },
           "geet.branches.recentCount": {
             "type": "number",
@@ -1446,8 +1451,7 @@
       {
         "command": "geet.commit.configureChecks",
         "title": "%geet.command.commit.configureChecks.title%",
-        "category": "Geet",
-        "icon": "$(settings-gear)"
+        "category": "Geet"
       },
       {
         "command": "geet.changelist.new",
@@ -2115,6 +2119,11 @@
       {
         "command": "geet.openWalkthrough",
         "title": "%geet.command.openWalkthrough.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.openSettings",
+        "title": "%geet.command.openSettings.title%",
         "category": "Geet"
       },
       {

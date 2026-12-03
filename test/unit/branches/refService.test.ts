@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckoutEvent } from '../../../src/core/git/parsers/reflog';
-import { lastUsedBranches } from '../../../src/branches/refService';
+import { lastUsedBranches, recentOf } from '../../../src/branches/refService';
 
 const DAY = 24 * 60 * 60;
 const NOW = 1_700_000_000;
@@ -81,5 +81,26 @@ describe('lastUsedBranches', () => {
 
   it('has nothing to say without switches', () => {
     expect(lastUsedBranches([], new Set(['main']))).toEqual([]);
+  });
+});
+
+// POST-P14dv: the Branches popup's Recent beyond the branch checked out, which heads it.
+describe('recentOf', () => {
+  const uses = [
+    { name: 'main', time: 50 },
+    { name: 'develop', time: 40 },
+    { name: 'feature/a', time: 30 },
+    { name: 'feature/b', time: 20 },
+  ];
+
+  it('lists the last used first, the branch checked out left out, up to the count', () => {
+    expect(recentOf(uses, 'main', 5)).toEqual(['develop', 'feature/a', 'feature/b']);
+    expect(recentOf(uses, 'develop', 2)).toEqual(['main', 'feature/a']);
+  });
+
+  it('keeps every branch when none is checked out (a detached HEAD), and none for a count of 0', () => {
+    expect(recentOf(uses, undefined, 5)).toEqual(['main', 'develop', 'feature/a', 'feature/b']);
+    expect(recentOf(uses, 'main', 0)).toEqual([]);
+    expect(recentOf(uses, 'main', -1)).toEqual([]);
   });
 });
