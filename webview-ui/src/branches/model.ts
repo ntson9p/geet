@@ -1320,6 +1320,24 @@ export function buildPanel(state: BranchPanelStateDto, ui: PanelUiState): PanelM
 }
 
 /**
+ * POST-P14ea: which of the Repositories panel's right-hand columns any
+ * repository fills: `↓ ↑` (while the counts are shown) and the changed files.
+ * A column no repository fills is left out, gap and all; one that some fill is
+ * on every row, empty where a repository has nothing, so the columns line up.
+ */
+export interface RepoColumns {
+  readonly sync: boolean;
+  readonly changes: boolean;
+}
+
+export function repoColumnsOf(repos: readonly BranchPanelRepoDto[], showInOut: boolean): RepoColumns {
+  return {
+    sync: showInOut && repos.some((r) => (r.ahead ?? 0) > 0 || (r.behind ?? 0) > 0),
+    changes: repos.some((r) => r.changes > 0),
+  };
+}
+
+/**
  * POST-P14dz: the branch a rebase under way is rebasing. Git detaches HEAD
  * until the rebase ends, then checks the branch out again.
  */

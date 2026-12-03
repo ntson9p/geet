@@ -277,6 +277,15 @@ three questions, top to bottom.
   checked out, `↓ ↑` and changed files. Over them, its own filter, **Fetch** and **`⋯`**
   (below); no heading inside it, no count: VS Code's own header names the panel. The branches
   are the **Branches** panel under it (below).
+* **The Repositories panel's rows line up like a table** (POST-P14ea): every repository's
+  branch starts in one place, just after the longest name (at most 45% of the row; a longer
+  name ends in `…`, its hover has it); at the right edge, `↓ ↑` in one right-aligned column
+  and the changed files in another, a count badge in the theme's badge colours as Source
+  Control shows one. Each column is as wide as its widest cell in the list, and a row with
+  nothing to show keeps the space, so the numbers line up down the list; a column no
+  repository fills is left out. They were laid out one after another, so the counts started
+  wherever the branch's name ended, and the changes were an orange icon that read as a
+  checkbox.
 * **Two panels, so VS Code folds, sizes and scrolls each** (POST-P14co): twenty repositories
   never push the branches out of sight, a panel folded stays folded, and VS Code keeps the
   sizes. They were two panes of one panel with a divider of their own (new-way-6).
@@ -322,7 +331,7 @@ three questions, top to bottom.
     the row can take the keyboard.
 * Every repository row has **Update Repository…**, **Push** (straight away, spinning while it
   runs; POST-P14dj), **Fetch** (that repository alone; it spins while it runs) and **`⋯`** on
-  hover. Right-click or `⋯` gives the
+  hover, before the `↓ ↑` and changes columns, so the numbers never move (POST-P14ea). Right-click or `⋯` gives the
   repository's menu, whose update is **Update Repository…** and **Update Repository Without
   Fetching…** too (POST-P14bx; it said *Update Project…*, which everywhere else updates every
   repository). With one repository there is no repository row: its update is the project's,

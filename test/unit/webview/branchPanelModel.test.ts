@@ -35,6 +35,7 @@ import {
   relationShort,
   relationText,
   remoteTwin,
+  repoColumnsOf,
   repoHint,
   repositoryActionsPanel,
   listOrder,
@@ -1624,5 +1625,28 @@ describe('one repository without its own row (POST-P14dy)', () => {
     const merging = { ...detached, operation: { kind: 'merge' as const, conflicts: 1, branch: 'clash' } };
     expect(rebasingBranch(merging)).toBeUndefined();
     expect(detachedHeadLabel(merging)).toBe('HEAD (detached at abcdef1)');
+  });
+});
+
+// POST-P14ea: the Repositories panel's right-hand columns.
+describe('repoColumnsOf', () => {
+  const plain = repo('/a', { head: 'main' });
+  const ahead = repo('/b', { head: 'main', ahead: 2 });
+  const behind = repo('/c', { head: 'main', behind: 1 });
+  const changed = repo('/d', { head: 'main', changes: 3 });
+
+  it('has a ↓ ↑ column when any repository has a count, and the counts are shown', () => {
+    expect(repoColumnsOf([plain, ahead], true).sync).toBe(true);
+    expect(repoColumnsOf([plain, behind], true).sync).toBe(true);
+    expect(repoColumnsOf([plain, changed], true).sync).toBe(false);
+    // Counts switched off: no column, whatever the repositories have.
+    expect(repoColumnsOf([ahead, behind], false).sync).toBe(false);
+  });
+
+  it('has a changes column when any repository has a changed file, counts shown or not', () => {
+    expect(repoColumnsOf([plain, changed], true).changes).toBe(true);
+    expect(repoColumnsOf([plain, changed], false).changes).toBe(true);
+    expect(repoColumnsOf([plain, ahead], true).changes).toBe(false);
+    expect(repoColumnsOf([], true)).toEqual({ sync: false, changes: false });
   });
 });

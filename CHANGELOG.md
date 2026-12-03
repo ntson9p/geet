@@ -30,7 +30,13 @@ pre-release convention (odd minor = pre-release).
 - **Fewer actions at the top**: Update Project Without Fetching… is now found by typing
   (`update`); Fetch's button spins while it runs.
 
-### Changed — the Branches panel
+### Changed — the Repositories and Branches panels
+
+- **The Repositories panel's rows line up like a table.** Every repository's branch starts in
+  the same place, and the ↓↑ counts and changed files sit in columns at the right edge, so
+  they line up down the list. The changed files are a count badge, as in Source Control,
+  instead of an orange icon; the hover buttons appear before the columns, and the numbers
+  never move.
 
 - **With one repository, the branch you are on is no longer shown twice.** The row above the
   tabs, with the branch's name, what it tracks, its counts and its card, is gone: Local's ✓

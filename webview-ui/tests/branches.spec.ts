@@ -101,6 +101,85 @@ async function showTab(page: Page, name: TabName): Promise<void> {
 }
 
 test.describe('several repositories', () => {
+  test('the Repositories panel lines its rows up: what each has checked out, ↓ ↑ and the change badges (POST-P14ea)', async ({
+    page,
+  }) => {
+    await openPanel(page, { role: 'repositories' });
+    await page.addStyleTag({ content: VS_CODE_FONT });
+    const rows = [API, SHARED, WEB].map((r) => row(page, `repo:${r}`));
+    const left = (l: Locator): Promise<number> => l.evaluate((el) => el.getBoundingClientRect().left);
+    const right = (l: Locator): Promise<number> => l.evaluate((el) => el.getBoundingClientRect().right);
+    const one = (xs: number[]): number => new Set(xs.map((x) => Math.round(x))).size;
+    // What each has checked out starts in one place: api, shared and web are
+    // names of three lengths.
+    await expect.poll(async () => one(await Promise.all(rows.map((r) => left(r.locator('.gtp-repo-head')))))).toBe(1);
+    // ↓1 (api) and ↑2 (web) end in one place; shared has neither, and keeps the
+    // column, empty.
+    expect(one(await Promise.all(rows.map((r) => right(r.locator('.gtp-repo-sync')))))).toBe(1);
+    expect(await right(rows[0]!.locator('.gtp-behind'))).toBeCloseTo(await right(rows[2]!.locator('.gtp-ahead')), 0);
+    await expect(rows[1]!.locator('.gtp-repo-sync .gtp-sync')).toHaveCount(0);
+    // The changed files: a badge with the number, no icon, in a column at the far
+    // right that the rows without changes keep too.
+    const badge = rows[2]!.locator('.gtp-changes');
+    await expect(badge).toHaveText('3');
+    await expect(badge).toHaveAttribute('title', '3 changed files');
+    await expect(badge.locator('.codicon')).toHaveCount(0);
+    expect(one(await Promise.all(rows.map((r) => right(r.locator('.gtp-repo-changes')))))).toBe(1);
+    await expect(rows[0]!.locator('.gtp-changes')).toHaveCount(0);
+    expect(await right(rows[2]!.locator('.gtp-repo-changes'))).toBeCloseTo(await right(rows[2]!.locator('.gtp-repo')), -1);
+    // Hovered, the buttons come before the columns: the numbers stay put.
+    const api = rows[0]!;
+    const before = await right(api.locator('.gtp-behind'));
+    await api.hover();
+    const more = api.getByRole('button', { name: 'More Actions…' });
+    await expect(more).toBeVisible();
+    expect(await right(api.locator('.gtp-behind'))).toBeCloseTo(before, 0);
+    expect(await right(more)).toBeLessThanOrEqual((await left(api.locator('.gtp-repo-sync'))) + 0.5);
+  });
+
+  test("a hovered repository's buttons in a side bar of common width move none of its columns", async ({ page }) => {
+    // Found in a real VS Code: at about 290px the four buttons did not fit
+    // beside the name, and pushed the counts and the badge off the row's edge.
+    await page.setViewportSize({ width: 290, height: 600 });
+    await openPanel(page, { role: 'repositories' });
+    await page.addStyleTag({ content: VS_CODE_FONT });
+    const web = row(page, `repo:${WEB}`);
+    const right = (l: Locator): Promise<number> => l.evaluate((el) => el.getBoundingClientRect().right);
+    const sync = await right(web.locator('.gtp-repo-sync'));
+    const changes = await right(web.locator('.gtp-repo-changes'));
+    const edge = await right(web.locator('.gtp-repo'));
+    await web.hover();
+    await expect(web.getByRole('button', { name: 'Fetch' })).toBeVisible();
+    expect(await right(web.locator('.gtp-repo-sync'))).toBeCloseTo(sync, 0);
+    expect(await right(web.locator('.gtp-repo-changes'))).toBeCloseTo(changes, 0);
+    expect(await right(web.locator('.gtp-changes'))).toBeLessThanOrEqual(edge + 0.5);
+    // What it has checked out gave way, clipped: nothing of it under the buttons.
+    const head = await web.locator('.gtp-repo-head').evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return { right: b.right, clips: getComputedStyle(el).overflow === 'hidden' };
+    });
+    expect(head.clips).toBe(true);
+    expect(head.right).toBeLessThanOrEqual((await web.locator('.gtp-row-buttons').evaluate((el) => el.getBoundingClientRect().left)) + 0.5);
+  });
+
+  test('the Repositories panel has no ↓ ↑ column with the counts off, nor a changes column with nothing changed', async ({
+    page,
+  }) => {
+    await openPanel(page, { role: 'repositories' });
+    await expect(page.locator('.gtp-repo-sync')).toHaveCount(3);
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __mockState: { showInOut: boolean; repos: Array<{ changes: number }> };
+        __pushState: () => void;
+      };
+      w.__mockState.showInOut = false;
+      for (const r of w.__mockState.repos) r.changes = 0;
+      w.__pushState();
+    });
+    await expect(page.locator('.gtp-repo-sync')).toHaveCount(0);
+    await expect(page.locator('.gtp-repo-changes')).toHaveCount(0);
+  });
+
   test('lists each repository with what it has checked out, and a banner for the one mid-rebase', async ({
     page,
   }) => {

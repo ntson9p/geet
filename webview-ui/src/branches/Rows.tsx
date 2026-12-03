@@ -4,6 +4,7 @@
  * gesture goes back to the App through the callbacks.
  */
 import {
+  Fragment,
   useLayoutEffect,
   useRef,
   useState,
@@ -38,6 +39,7 @@ import {
   type CardLine,
   type PanelRow,
   type QuickAction,
+  type RepoColumns,
   type RowWhere,
 } from './model';
 
@@ -355,15 +357,89 @@ function RepoButtons({ repo, updateTitle, pushTitle, onUpdate, onPush, onFetch, 
   );
 }
 
+/** A repository's changed files: a count badge, as VS Code's Source Control shows one (POST-P14ea). */
+function ChangesBadge({ count }: { count: number }) {
+  return (
+    <span className="gtp-changes" title={`${count} changed file${count === 1 ? '' : 's'}`}>
+      {count}
+    </span>
+  );
+}
+
+/**
+ * POST-P14ea: the Repositories panel's columns, each as wide as its widest
+ * cell in the list. Each row is drawn on its own, so a hidden grid of every
+ * repository's name, `↓ ↑` and badge, in the rows' own classes, is measured:
+ * its resolved tracks set `--gtp-repo-name-w`, `--gtp-repo-sync-w` and
+ * `--gtp-repo-changes-w` on the panel, the element this is put in. Measured
+ * again when the repositories change, and when the grid's width does (a font,
+ * a zoom).
+ */
+export function RepoColumnSizer({
+  repos,
+  columns,
+}: {
+  repos: readonly BranchPanelRepoDto[];
+  columns: RepoColumns;
+}) {
+  const clip = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const key = `${columns.sync}|${columns.changes}|${repos
+    .map((r) => `${r.label}\u0000${r.behind ?? 0}\u0000${r.ahead ?? 0}\u0000${r.changes}`)
+    .join('\u0001')}`;
+  useLayoutEffect(() => {
+    const el = grid.current;
+    const host = clip.current?.parentElement;
+    if (!el || !host) return;
+    const apply = (): void => {
+      const tracks = getComputedStyle(el)
+        .gridTemplateColumns.split(' ')
+        .map((t) => Number.parseFloat(t));
+      const px = (n: number | undefined): string => `${Math.ceil(Number.isFinite(n) ? n! : 0)}px`;
+      // A pixel to spare: the name's sliver of the shrink a row's branch takes
+      // never cuts the longest name.
+      host.style.setProperty('--gtp-repo-name-w', px((tracks[0] ?? 0) + 1));
+      host.style.setProperty('--gtp-repo-sync-w', px(tracks[1]));
+      host.style.setProperty('--gtp-repo-changes-w', px(tracks[2]));
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [key]);
+  return (
+    <div ref={clip} className="gtp-repo-sizer" aria-hidden="true">
+      <div ref={grid} className="gtp-repo-sizer-grid">
+        {repos.map((r) => (
+          <Fragment key={r.root}>
+            <span className="gtp-repo-sizer-name">{r.label}</span>
+            <span>{columns.sync ? <SyncCounts ahead={r.ahead} behind={r.behind} /> : null}</span>
+            <span>{columns.changes && r.changes > 0 ? <ChangesBadge count={r.changes} /> : null}</span>
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A repository's row in the Repositories panel: a small table (POST-P14ea).
+ * Its dot and name; what it has checked out, every row's starting in the same
+ * place; then, at the right edge, `↓ ↑` and the changed files, each a column
+ * as wide as its widest cell in the list. The hover buttons come before the
+ * columns, as a branch row's do, so the numbers never move.
+ */
 export function RepoRow({
   row,
   color,
   showInOut,
+  columns,
   buttons,
 }: {
   row: Extract<PanelRow, { kind: 'repo' }>;
   color: string;
   showInOut: boolean;
+  columns: RepoColumns;
   buttons: Omit<RepoButtonsProps, 'repo'>;
 }) {
   const { repo } = row;
@@ -396,15 +472,16 @@ ${hint}`}>
         <Codicon name={repo.detached ? 'git-commit' : 'git-branch'} />
         <span className="gtp-repo-head-name">{headText(repo)}</span>
       </span>
-      {showInOut ? <SyncCounts ahead={repo.ahead} behind={repo.behind} /> : null}
-      {repo.changes > 0 ? (
-        <span className="gtp-changes" title={`${repo.changes} changed file${repo.changes === 1 ? '' : 's'}`}>
-          <Codicon name="diff-modified" />
-          {repo.changes}
-        </span>
-      ) : null}
       <span className="gtp-spacer" />
       <RepoButtons repo={repo} {...buttons} />
+      {columns.sync ? (
+        <span className="gtp-repo-sync">
+          {showInOut ? <SyncCounts ahead={repo.ahead} behind={repo.behind} /> : null}
+        </span>
+      ) : null}
+      {columns.changes ? (
+        <span className="gtp-repo-changes">{repo.changes > 0 ? <ChangesBadge count={repo.changes} /> : null}</span>
+      ) : null}
     </div>
   );
 }

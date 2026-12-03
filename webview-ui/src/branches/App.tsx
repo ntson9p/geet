@@ -79,6 +79,7 @@ import {
   SORT_KEY,
   detachedHeadLabel,
   rebasingBranch,
+  repoColumnsOf,
   sortHeading,
   sortOf,
   sortTitle,
@@ -107,6 +108,7 @@ import {
   GroupRow,
   INDENT,
   OperationRow,
+  RepoColumnSizer,
   RepoRow,
   RowButton,
   SectionRow,
@@ -1225,6 +1227,9 @@ export function App() {
     };
   };
 
+  // POST-P14ea: the Repositories panel's right-hand columns any repository fills.
+  const repoColumns = repoColumnsOf(state.repos, state.showInOut);
+
   const renderRow = (row: PanelRow) => {
     switch (row.kind) {
       case 'section': {
@@ -1242,6 +1247,7 @@ export function App() {
             row={row}
             color={colorOf(row.repo)}
             showInOut={state.showInOut}
+            columns={repoColumns}
             buttons={repoButtons(row.repo)}
           />
         );
@@ -1463,6 +1469,8 @@ export function App() {
     const firstMatch = listRows.find((r) => r.kind === 'repo');
     return (
       <div className="gtp-root">
+        {/* POST-P14ea: measures the rows' columns, every repository's, filtered out or not. */}
+        <RepoColumnSizer repos={state.repos} columns={repoColumns} />
         {/* POST-P14cp: a filter of the repositories by name, and Fetch for every
             one beside it, moved here from the Branches panel's toolbar. */}
         <div className="gtp-toolbar">
