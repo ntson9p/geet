@@ -80,7 +80,8 @@ describe('normalizePick', () => {
 
   it('keeps a pick of the repositories open so far while others are still opening (POST-P14ed)', () => {
     expect(normalizePick([A, B], [A, B], keyOf, [C])).toEqual([A, B]);
-    expect(normalizePick([A], [A, C], keyOf, [C])).toEqual([A, C]);
+    // A pick naming one still opening, and leaving another out, is kept whole.
+    expect(normalizePick([A], [A, C], keyOf, [B, C])).toEqual([A, C]);
     // Every one, open or opening: showing them all.
     expect(normalizePick([A, B], [A, B, C], keyOf, [C])).toEqual([]);
   });
