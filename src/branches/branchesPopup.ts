@@ -43,6 +43,7 @@ import {
 } from './branchActions';
 import type { BranchOps } from './branchOps';
 import { operationOf } from './panelState';
+import { gitReadFor, OPEN_WAIT_MS, READ_AT_ONCE, readInTurn, settlesWithin, type GitRead } from './popupLoad';
 import {
   applyShowTags,
   commonRefNames,
@@ -828,6 +829,9 @@ export async function showBranchesPopup(
    */
   const opened = new Set<string>();
   const pendingFirst = new Set<string>([entry.root]);
+  // The entry repository starts open, with more than one: not the first
+  // build's doing, so that a search typed before it ends keeps it open.
+  if (multiRoot) expanded.add(nodeIds.repo(entry.root));
 
   const btnSideBar = sideBarButton(options.extensionUri);
   const btnFetch = makeFetchButton(core.repos.length);
@@ -855,13 +859,20 @@ export async function showBranchesPopup(
     // Sorted by VS Code, as before.
   }
   qp.busy = true;
-  qp.show();
+  // POST-P14ec: what the box says, and its buttons, before its list is built,
+  // so that a box shown while the list is read is never a bare one.
+  qp.placeholder = vscode.l10n.t('Search for branches, actions, repositories');
+  qp.buttons = headerButtons(false);
+  /** The popup was closed: what it would read next for later is left unread. */
+  let closed = false;
 
   /**
    * Every branch's last use, the last used first, read once a popup per
-   * repository: Recent's branches and dates, and a search's ties.
+   * repository: Recent's branches and dates, and a search's ties. `usesRead`:
+   * those read already, for a build that waits for none (POST-P14ec).
    */
   const usesByRoot = new Map<string, Promise<readonly BranchUse[]>>();
+  const usesRead = new Map<string, readonly BranchUse[]>();
   const usesOf = (repo: RepoHandle): Promise<readonly BranchUse[]> => {
     let uses = usesByRoot.get(repo.root);
     if (uses === undefined) {
@@ -870,23 +881,49 @@ export async function showBranchesPopup(
         .then(
           (read) => read,
           () => [],
-        );
+        )
+        .then((read) => {
+          usesRead.set(repo.root, read);
+          return read;
+        });
       usesByRoot.set(repo.root, uses);
     }
     return uses;
   };
 
-  const repoRefs = async (repo: RepoHandle, labels: Map<string, string>): Promise<RepoRefs> => {
+  /**
+   * A repository as the tree takes it, and, taken without waiting, what of it
+   * is still being read. POST-P14ec: `read` says how its stars and last uses —
+   * what git is asked for — are taken (`gitReadFor`); a closed repository's
+   * row is its name and its branch, from its snapshot.
+   */
+  const repoRefs = async (
+    repo: RepoHandle,
+    labels: Map<string, string>,
+    read: GitRead,
+  ): Promise<{ refs: RepoRefs; reading?: Promise<unknown> }> => {
     const service = refServiceFor(repo);
     const snap = repo.model.snapshot;
     const showRecent = settingOn('showRecent');
-    const [favorites, uses] = await Promise.all([
-      service.getFavorites(),
-      // Recent, and a search's ties; neither, no reflog read.
-      showRecent || searching() ? usesOf(repo) : Promise.resolve(undefined),
-    ]);
+    // Recent, and a search's ties; neither, no reflog read.
+    const wantUses = showRecent || searching();
+    let favorites: Set<string> | undefined;
+    let uses: readonly BranchUse[] | undefined;
+    let reading: Promise<unknown> | undefined;
+    if (read === 'wait') {
+      [favorites, uses] = await Promise.all([
+        service.getFavorites(),
+        wantUses ? usesOf(repo) : Promise.resolve(undefined),
+      ]);
+    } else if (read === 'ready') {
+      favorites = service.favoritesNow();
+      uses = wantUses ? usesRead.get(repo.root) : undefined;
+      if (favorites === undefined || (wantUses && uses === undefined)) {
+        reading = Promise.allSettled([service.getFavorites(), wantUses ? usesOf(repo) : undefined]);
+      }
+    }
     const operation = operationOf(snap);
-    return {
+    const refs: RepoRefs = {
       root: repo.root,
       // The same naming rule the sidebar's two lists use, so a repository reads
       // the same in all three (`core/util/repoLabels`).
@@ -899,13 +936,14 @@ export async function showBranchesPopup(
       locals: service.localBranches,
       remotes: service.remoteBranches,
       tags: service.tags,
-      favorites,
+      favorites: favorites ?? new Set<string>(),
       ...(uses !== undefined ? { used: new Map(uses.map((u) => [u.name, u.time])) } : {}),
       ...(uses !== undefined && showRecent
         ? { recent: recentOf(uses, snap.detached ? undefined : snap.headRef, service.recentLimit) }
         : {}),
       ...(operation !== undefined ? { operation } : {}),
     };
+    return reading !== undefined ? { refs, reading } : { refs };
   };
 
   /**
@@ -930,10 +968,11 @@ export async function showBranchesPopup(
    * not necessarily the one that matches what is in the box — and one that
    * finishes after a branch's actions or the settings took the list's place.
    * `start`: the popup's first build, which opens the entry repository's first
-   * section and puts the cursor on the branch checked out.
+   * section and puts the cursor on the branch checked out. `again`: a search's
+   * build once what it did not wait for is read (POST-P14ec).
    */
   let generation = 0;
-  const populate = async (keepId?: string, start = false): Promise<void> => {
+  const populate = async (keepId?: string, start = false, again = false): Promise<void> => {
     const mine = ++generation;
     const value = qp.value;
     // A repository that left while it was the scope takes the scope with it.
@@ -942,7 +981,10 @@ export async function showBranchesPopup(
     }
     const labels = repoLabels(core.repos.map((r) => r.root));
     const showInOut = settingOn('showIncomingOutgoing');
-    const repos = await Promise.all(core.repos.map((r) => repoRefs(r, labels)));
+    // POST-P14ec: the build waits for git only where rows show what it reads.
+    const state = { multiRoot, query: value, expanded, pendingFirst };
+    const taken = await Promise.all(core.repos.map((r) => repoRefs(r, labels, gitReadFor(r.root, state))));
+    const repos = taken.map((t) => t.refs);
     const ctx = applyShowTags(
       {
         repos,
@@ -966,7 +1008,6 @@ export async function showBranchesPopup(
       expanded.add(firstSectionOf(repo));
     }
     if (start) {
-      if (multiRoot) expanded.add(nodeIds.repo(entry.root));
       const own = repos.find((r) => sameRoot(r.root, entry.root));
       if (own !== undefined) keepId ??= currentRowOf(own);
     }
@@ -996,8 +1037,22 @@ export async function showBranchesPopup(
       (value.trim().length > 0 ? qp.items.find((i) => i.row !== undefined) : undefined);
     if (found) qp.activeItems = [found];
     qp.busy = false;
+
+    // POST-P14ec: a search that took only what was read already is built again
+    // once the rest is, its ties then ordered by every repository's stars and
+    // last uses; the cursor stays on a row it was moved to, else on the best
+    // match. Not when a newer build has started, and only once: a read that
+    // failed is not waited for again.
+    const reading = taken.flatMap((t) => (t.reading !== undefined ? [t.reading] : []));
+    if (reading.length > 0 && !again) {
+      void Promise.all(reading).then(() => {
+        if (mine !== generation || mode !== 'list') return;
+        const active = qp.activeItems[0];
+        const moved = active !== undefined && active !== qp.items.find((i) => i.row !== undefined);
+        void populate(moved ? active.row?.id : undefined, false, true);
+      });
+    }
   };
-  await populate(undefined, true);
 
   /** The repository a row belongs to, or the entry root for rows that have none. */
   const repoOf = (row: TreeRow): RepoHandle =>
@@ -1319,7 +1374,29 @@ export async function showBranchesPopup(
     if (row.kind === 'ref' || row.kind === 'common') showActions(row);
   });
 
-  qp.onDidHide(() => qp.dispose());
+  qp.onDidHide(() => {
+    closed = true;
+    qp.dispose();
+  });
+
+  // POST-P14ec: the first list is built before the popup shows, so it opens
+  // whole; one that takes longer than OPEN_WAIT_MS (a first reading of a
+  // repository's switches, on a slow drive) shows its box busy meanwhile.
+  // Everything above is wired by then: what is typed into that box is searched.
+  const first = populate(undefined, true);
+  await settlesWithin(first, OPEN_WAIT_MS);
+  qp.show();
+  await first;
+  // The other repositories' stars and switches, behind the first paint, a few
+  // at a time: a search, or a repository opened next, then finds them read.
+  if (multiRoot) {
+    void readInTurn(
+      core.repos.filter((r) => !sameRoot(r.root, entry.root)),
+      READ_AT_ONCE,
+      (repo) => Promise.all([refServiceFor(repo).getFavorites(), usesOf(repo)]),
+      () => closed,
+    );
+  }
 }
 
 interface ActionItem extends vscode.QuickPickItem {

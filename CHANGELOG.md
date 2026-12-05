@@ -6,6 +6,16 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Fixed — the Branches popup opens at once
+
+- **No more empty box.** A click on Geet in the status bar showed an empty search box, then the
+  popup about three seconds later in a project of 20 repositories. It waited for a `git` run in
+  every repository each time it opened, though only one starts open. It now waits only for the
+  repositories it shows, reads a repository's recent branch switches again only after they
+  changed, and reads the rest after it is on screen. It opens whole, the list already in place.
+- **A search does not wait either**: it lists every repository's branches at once and puts
+  equally good matches in order again when the rest has been read.
+
 ## [0.2.4] — 2026-12-03
 
 ### Changed — the Branches popup
