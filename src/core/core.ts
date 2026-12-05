@@ -19,7 +19,8 @@ import { migrateUnsetGitEnabled } from './migrations/unsetGitEnabled';
 import { RepositoryModel } from './model/repositoryModel';
 import { OperationQueue } from './ops/operationQueue';
 import { StatusRefresher } from './ops/statusRefresher';
-import { canonicalKey, RepoDiscovery, type ScanOptions } from './repoDiscovery';
+import { canonicalKey, RepoDiscovery, type ScanOptions, type ScanResult } from './repoDiscovery';
+import { firstToOpen, OpenQueue, RepoRegistry } from './repoRegistry';
 import { DisposableStore, Emitter, type Event } from './util/events';
 import { GitDirWatcher, resolveGitDir, type ResolvedGitDir } from './watch/gitDirWatcher';
 import { createWorkspaceWatcher } from './watch/workspaceWatcher';
@@ -41,10 +42,20 @@ export interface RepoHandle {
   disposables: DisposableStore;
 }
 
-
 export class Core implements vscode.Disposable {
-  private readonly handles = new Map<string, RepoHandle>(); // canonical key → handle
+  /** Open repositories (in the list) and those still opening — POST-P14ed. */
+  private readonly registry = new RepoRegistry<RepoHandle>();
   private readonly store = new DisposableStore();
+  /**
+   * POST-P14ed: settles once the window's first scan has opened every
+   * repository it found. `initialize` returns before — once the first ones are
+   * open — so that Geet shows while the rest join through `onDidAddRepo`.
+   */
+  initialScan: Promise<void> = Promise.resolve();
+  /** True from `initialize` until `initialScan` settles. */
+  private scanning = false;
+  /** The repositories the running scan has still to open, while it runs. */
+  private openQueue: OpenQueue<string> | undefined;
   /** Per-phase registries for integration tests (reachable via getCore()). */
   readonly debugRegistry = new Map<string, unknown>();
   /** P10-T4: recent trace lines — feeds the sanitized issue report. */
@@ -71,12 +82,13 @@ export class Core implements vscode.Disposable {
     });
   }
 
+  /** The open repositories, in the order they were found. */
   get repos(): RepoHandle[] {
-    return [...this.handles.values()];
+    return this.registry.list();
   }
 
   getRepo(id: RepoId): RepoHandle | undefined {
-    return this.handles.get(canonicalKey(id));
+    return this.registry.get(canonicalKey(id));
   }
 
   /** Longest-root match so nested open repos resolve to the inner one. */
@@ -85,17 +97,68 @@ export class Core implements vscode.Disposable {
     return this.repoForPath(uri.fsPath);
   }
 
+  /**
+   * POST-P14ed: none while the repository holding the path is still to open —
+   * not the one around it, which a nested repository's files would otherwise
+   * be taken for meanwhile.
+   */
   repoForPath(fsPath: string): RepoHandle | undefined {
-    const key = canonicalKey(fsPath);
-    let best: RepoHandle | undefined;
-    let bestLen = -1;
-    for (const [rootKey, handle] of this.handles) {
-      if ((key === rootKey || key.startsWith(rootKey + '/')) && rootKey.length > bestLen) {
-        best = handle;
-        bestLen = rootKey.length;
-      }
-    }
-    return best;
+    return this.registry.openForPath(canonicalKey(fsPath));
+  }
+
+  /**
+   * POST-P14ed: whether the window's first scan has opened every repository
+   * it found. Until then `repos` lists the ones open so far, and a command
+   * that would pick one itself, or act on every one, waits for `initialScan`.
+   */
+  get initialScanDone(): boolean {
+    return !this.scanning;
+  }
+
+  /** POST-P14ed: whether `root` is a repository found and not open yet. */
+  isPending(root: string): boolean {
+    return this.registry.isPending(canonicalKey(root));
+  }
+
+  /** POST-P14ed: the roots found and not open yet, in list order. */
+  get pendingRoots(): string[] {
+    return this.registry.pendingRoots();
+  }
+
+  /**
+   * POST-P14ed: the repository at `root` — at once when it is open; when it
+   * is still to open, once it is, opened ahead of the others waiting. None
+   * when Geet found no repository there, or it did not open.
+   */
+  whenRepoOpen(root: string): Promise<RepoHandle | undefined> {
+    return this.whenKeyOpen(canonicalKey(root));
+  }
+
+  /** POST-P14ed: as `repoForPath`, waiting for the repository holding the path while it is still to open. */
+  repoForPathSettled(fsPath: string): Promise<RepoHandle | undefined> {
+    const holder = this.registry.holderKey(canonicalKey(fsPath));
+    return holder === undefined ? Promise.resolve(undefined) : this.whenKeyOpen(holder);
+  }
+
+  private whenKeyOpen(key: string): Promise<RepoHandle | undefined> {
+    const open = this.registry.get(key);
+    if (open) return Promise.resolve(open);
+    if (!this.registry.isPending(key)) return Promise.resolve(undefined);
+    this.openQueue?.bump(key);
+    return new Promise((resolve) => {
+      let settled = false;
+      const settle = (): void => {
+        if (settled) return;
+        settled = true;
+        sub.dispose();
+        resolve(this.registry.get(key));
+      };
+      const sub = this.onDidAddRepo((handle) => {
+        if (this.registry.get(key) === handle) settle();
+      });
+      // It may not open — a failure, a removal: the rescans queued so far settle that.
+      void this.rescanning.then(settle);
+    });
   }
 
   /**
@@ -104,7 +167,16 @@ export class Core implements vscode.Disposable {
    * next thing needing extension state will want it back.
    */
   async initialize(_context: vscode.ExtensionContext): Promise<void> {
-    await this.queueRescan();
+    // POST-P14ed: returns once the first repositories are open (`firstToOpen`)
+    // — or the scan found none — so that Geet shows while the others open;
+    // `initialScan` settles when they all have.
+    let firstOpen!: () => void;
+    const firstOpened = new Promise<void>((resolve) => (firstOpen = resolve));
+    this.scanning = true;
+    this.initialScan = this.queueRescan(firstOpen).then(() => {
+      this.scanning = false;
+    });
+    await Promise.race([firstOpened, this.initialScan]);
 
     this.store.add(
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
@@ -129,7 +201,8 @@ export class Core implements vscode.Disposable {
     this.store.add(
       createWorkspaceWatcher(
         (fsPath) => {
-          const handle = this.repoForPath(fsPath);
+          // A repository still opening counts: an edit made while it opens is read.
+          const handle = this.registry.forPath(canonicalKey(fsPath), true);
           if (!handle) return undefined;
           return {
             root: handle.root,
@@ -167,10 +240,11 @@ export class Core implements vscode.Disposable {
     }, RESCAN_DEBOUNCE_MS);
   }
 
-  private queueRescan(): Promise<void> {
+  /** `onFirstOpen`: see `rescan`. */
+  private queueRescan(onFirstOpen?: () => void): Promise<void> {
     const next = this.rescanning.then(
-      () => this.rescan(),
-      () => this.rescan(),
+      () => this.rescan(onFirstOpen),
+      () => this.rescan(onFirstOpen),
     );
     // Triggers call this as `void queueRescan()`; a rejection here must not
     // surface as an unhandled one, nor fail activation over a single repo.
@@ -188,60 +262,104 @@ export class Core implements vscode.Disposable {
     };
   }
 
-  private async rescan(): Promise<void> {
+  /**
+   * Finds the repositories and opens the new ones. With `onFirstOpen` (the
+   * window's first scan), the first ones (`firstToOpen`) open alone, then
+   * `onFirstOpen` is called — Geet shows — and the rest follow. It is called
+   * however the scan ends.
+   */
+  private async rescan(onFirstOpen?: () => void): Promise<void> {
+    try {
+      await this.rescanInner(onFirstOpen);
+    } finally {
+      onFirstOpen?.();
+    }
+  }
+
+  private async rescanInner(onFirstOpen?: () => void): Promise<void> {
     const folders = (vscode.workspace.workspaceFolders ?? [])
       .filter((f) => f.uri.scheme === 'file')
       .map((f) => f.uri.fsPath);
-    let roots: string[];
+    let found: ScanResult;
     try {
-      roots = await this.discovery.scan(folders, this.scanOptions());
+      found = await this.discovery.scanDetailed(folders, this.scanOptions());
     } catch (err) {
       // Never let a failed rediscovery tear down the repositories already open.
       this.trace(`rescan failed, keeping the current repositories: ${String(err)}`);
       return;
     }
+    const roots = found.roots;
     const nextKeys = new Set(roots.map((r) => canonicalKey(r)));
     const opts = this.scanOptions();
     this.trace(
       `discovery: ${roots.length} repo(s) from ${folders.length} folder(s) ` +
         `(maxDepth ${String(opts.maxDepth)}): ${roots.join(', ') || '(none)'}`,
     );
+    if (found.unconfirmed.size > 0) {
+      this.trace(`discovery: ${found.unconfirmed.size} of them read from their .git, without git`);
+    }
 
-    for (const [key, handle] of [...this.handles]) {
-      if (!nextKeys.has(key)) {
-        this.handles.delete(key);
-        handle.disposables.dispose();
-        this._onDidRemoveRepo.fire(handle);
-        this.trace(`repo removed: ${handle.root}`);
-      }
+    for (const handle of this.registry.retain(nextKeys)) {
+      handle.disposables.dispose();
+      this._onDidRemoveRepo.fire(handle);
+      this.trace(`repo removed: ${handle.root}`);
     }
     // Opening a repository costs several git invocations, and a folder of
     // checkouts can now yield dozens, so they open a few at a time rather than
     // strictly one after another — the difference between a window that is
-    // ready in a moment and one that is ready in several seconds. `handles` is
-    // still filled in `roots` order: addRepo registers its handle before its
-    // first await, so the batch's synchronous prefixes run in order.
-    const pending = roots.filter((root) => !this.handles.has(canonicalKey(root)));
-    for (let i = 0; i < pending.length; i += OPEN_CONCURRENCY) {
-      if (this.disposed) return;
-      await Promise.all(
-        pending.slice(i, i + OPEN_CONCURRENCY).map(async (root) => {
-          try {
-            await this.addRepo(canonicalKey(root), root);
-          } catch (err) {
-            // One repository that will not open (permissions, a corrupt git
-            // dir) must not hide the rest.
-            this.trace(`repo at ${root} failed to open: ${String(err)}`);
-          }
-        }),
-      );
+    // ready in a moment and one that is ready in several seconds. The list
+    // keeps `roots` order whatever order they finish in: each one's place is
+    // reserved now (POST-P14ed).
+    const keys = new Map<string, string>();
+    for (const root of roots) keys.set(root, canonicalKey(root));
+    const keyOf = (root: string): string => keys.get(root) ?? canonicalKey(root);
+    const pending = roots.filter((root) => !this.registry.has(keyOf(root)));
+    this.registry.reserve(pending.map((root) => ({ key: keyOf(root), root })));
+    const open = async (root: string): Promise<void> => {
+      const key = keyOf(root);
+      try {
+        await this.addRepo(key, root, !found.unconfirmed.has(key));
+      } catch (err) {
+        // One repository that will not open (permissions, a corrupt git
+        // dir) must not hide the rest.
+        this.trace(`repo at ${root} failed to open: ${String(err)}`);
+        this.registry.release(key);
+      }
+    };
+    const first = onFirstOpen ? firstToOpen(pending, keyOf, activeEditorKey()) : [];
+    // The rest open `OPEN_CONCURRENCY` at a time, a new one as soon as one is
+    // done; one a view is waiting for (`whenRepoOpen`) goes first.
+    const queue = new OpenQueue(
+      pending.filter((root) => !first.includes(root)),
+      keyOf,
+    );
+    this.openQueue = queue;
+    try {
+      if (onFirstOpen) {
+        if (first.length > 0) {
+          if (this.disposed) return;
+          await Promise.all(first.map(open));
+        }
+        onFirstOpen();
+      }
+      await queue.run(OPEN_CONCURRENCY, open, () => this.disposed);
+    } finally {
+      if (this.openQueue === queue) this.openQueue = undefined;
     }
   }
 
-  private async addRepo(key: string, root: string): Promise<void> {
+  /**
+   * Opens the repository at `root` and, once its state is read, announces it
+   * (`onDidAddRepo`) — the moment it enters `repos`. `confirmed`: git found
+   * it; one taken from its `.git` alone that git then cannot read is asked
+   * about as discovery used to, and dropped unless git calls it this root
+   * (an ownership `safe.directory` refuses, say).
+   */
+  private async addRepo(key: string, root: string, confirmed = true): Promise<void> {
     const dirs = resolveGitDir(root);
     if (!dirs) {
       this.trace(`repo at ${root} has no resolvable git dir; skipped`);
+      this.registry.release(key);
       return;
     }
     const disposables = new DisposableStore();
@@ -266,9 +384,30 @@ export class Core implements vscode.Disposable {
     disposables.add(watcher.onDidChange((e) => refresher.poke('gitdir', e.ts)));
 
     const handle: RepoHandle = { id: root, root, dirs, model, queue, refresher, disposables };
-    this.handles.set(key, handle);
-    model.update({ capabilities: this.git.caps });
-    await refresher.refreshNow();
+    this.registry.startOpening(key, handle);
+    try {
+      model.update({ capabilities: this.git.caps });
+      await refresher.refreshNow();
+      if (!this.registry.stillOpening(key, handle)) return; // removed meanwhile
+      if (!confirmed && refresher.refreshCount === 0) {
+        let top: string | undefined;
+        try {
+          top = await this.getRepoRoot(root);
+        } catch {
+          top = undefined;
+        }
+        if (!this.registry.stillOpening(key, handle)) return;
+        if (top === undefined || canonicalKey(top) !== key) {
+          this.registry.abandon(key, handle);
+          this.trace(`repo at ${root} is not a repository git will read; skipped`);
+          return;
+        }
+      }
+    } catch (err) {
+      this.registry.abandon(key, handle);
+      throw err;
+    }
+    if (!this.registry.finishOpening(key, handle)) return;
     this._onDidAddRepo.fire(handle);
     this.trace(`repo added: ${root} (git dir ${dirs.gitDir})`);
   }
@@ -288,14 +427,17 @@ export class Core implements vscode.Disposable {
     // A rescan already in flight must not re-add handles after teardown.
     this.disposed = true;
     if (this.rescanTimer) clearTimeout(this.rescanTimer);
-    for (const handle of this.handles.values()) {
-      handle.disposables.dispose();
-    }
-    this.handles.clear();
+    this.registry.disposeAll();
     this.store.dispose();
     this._onDidAddRepo.dispose();
     this._onDidRemoveRepo.dispose();
   }
+}
+
+/** The canonical key of the active editor's file, when it has one on disk. */
+function activeEditorKey(): string | undefined {
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  return uri?.scheme === 'file' ? canonicalKey(uri.fsPath) : undefined;
 }
 
 export async function createCore(context: vscode.ExtensionContext): Promise<Core | undefined> {

@@ -19,6 +19,7 @@ import { pathListDetail } from '../ui/pathList';
 import { folderOf } from '../ui/rowContext';
 import { appendPatterns, planIgnoreEdits } from './gitignoreRules';
 import { showInfo } from '../ui/notices';
+import { untilAllReposOpen } from '../ui/reposOpening';
 
 interface Selection {
   repo: RepoHandle;
@@ -371,6 +372,9 @@ export function registerFileOps(context: vscode.ExtensionContext, core: Core): v
   });
 
   register('geet.cleanUntracked', async (...args) => {
+    // POST-P14ed: it deletes files, so it never takes the first repository for
+    // one still opening: it waits for them all.
+    await untilAllReposOpen(core);
     const sel = normalize(core, args);
     const repo = sel?.repo ?? core.repos[0];
     if (!repo) return;

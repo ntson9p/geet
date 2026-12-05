@@ -18,6 +18,17 @@
  * and on the no-scan path it is exactly the older "unless both open" rule,
  * because probing an open folder returns that folder iff it is a root.
  *
+ * POST-P14ed: a directory whose own `.git` plainly makes it a repository's
+ * root is taken as one without spawning git (`plainRepoRoot`), which is
+ * every checkout the walk finds and the open folder of a one-repository
+ * window. A folder of twenty checkouts used to cost twenty-one processes
+ * before anything could open; now it costs one. Git is still asked wherever
+ * its answer could differ — no `.git` of its own, a `.git` that is not
+ * plainly a repository, a configured work tree, a bare flag, an include, an
+ * environment that moves the repository — and the roots taken without it are
+ * reported (`unconfirmed`) so that opening one git then cannot read is asked
+ * about as before (`Core`).
+ *
  * vscode-free: the rev-parse probe and the directory reads are injected.
  */
 import * as fs from 'node:fs';
@@ -30,7 +41,114 @@ export interface RepoDiscoveryDeps {
   listDirs?: (dir: string) => Promise<readonly string[] | undefined>;
   /** True when `dir` carries a `.git` entry (directory or gitfile). */
   hasGitEntry?: (dir: string) => Promise<boolean>;
+  /**
+   * The root `dir` is, when its own `.git` plainly makes it one — no process;
+   * undefined to ask `getRepoRoot` instead. Defaults to `plainRepoRoot`.
+   */
+  plainRoot?: (dir: string) => Promise<string | undefined>;
   trace?: (line: string) => void;
+}
+
+/** What a scan found, and which of it git has not been asked about. */
+export interface ScanResult {
+  /** Repo roots (native path form), sorted, the nested-repo rule applied. */
+  roots: string[];
+  /** Canonical keys of the roots taken from their `.git` alone (`plainRoot`). */
+  unconfirmed: ReadonlySet<string>;
+}
+
+/** Environment that moves where git looks for a repository: with any set, git is asked. */
+const DISCOVERY_ENV = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_CEILING_DIRECTORIES',
+  'GIT_DISCOVERY_ACROSS_FILESYSTEM',
+];
+
+/** A HEAD git accepts: a symbolic ref, or a SHA-1 or SHA-256 object name. */
+const HEAD_LINE = /^(?:ref: refs\/\S+|[0-9a-f]{40}|[0-9a-f]{64})$/u;
+
+/**
+ * Whether a repository's config could make git answer differently from the
+ * folder holding `.git`: a configured work tree, a bare flag that is not
+ * plainly false, or an include (which could carry either).
+ */
+export function configAsksGit(text: string): boolean {
+  for (const raw of text.split(/\r?\n/u)) {
+    const line = raw.trim().toLowerCase();
+    if (/^worktree(?:\s*=|\s*$|\s*[;#])/u.test(line) || /^\[\s*include/u.test(line)) return true;
+    // A key with no `=` is true in git's config: `bare` alone is a bare repository.
+    const bare = /^bare(?:\s*=\s*(.*)|\s*(?:[;#].*)?)$/u.exec(line);
+    if (bare) {
+      const value = (bare[1] ?? 'true').replace(/\s*[;#].*$/u, '').trim();
+      if (!['false', 'no', 'off', '0'].includes(value)) return true;
+    }
+  }
+  return false;
+}
+
+async function readText(file: string): Promise<string | undefined> {
+  try {
+    return await fs.promises.readFile(file, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+async function isDirectory(dir: string): Promise<boolean> {
+  try {
+    return (await fs.promises.stat(dir)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The root `dir` is when its own `.git` is plainly a repository git would
+ * take it for — what `git rev-parse --show-toplevel` answers there, read from
+ * the disk: the folder's real path (as git gives it: real case, junctions and
+ * short names resolved). Undefined whenever git could answer otherwise, so
+ * that git is asked: no `.git` here, a `.git` that is neither a directory nor
+ * a `gitdir:` file, no valid HEAD, no `objects` or `refs`, a config that
+ * names a work tree, a bare flag or an include, or an environment that moves
+ * the repository. An ownership git refuses (`safe.directory`) cannot be seen
+ * here; `Core` asks git about a root taken this way that git then cannot read.
+ */
+export async function plainRepoRoot(
+  dir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string | undefined> {
+  if (DISCOVERY_ENV.some((name) => (env[name] ?? '') !== '')) return undefined;
+  try {
+    const dotGit = path.join(dir, '.git');
+    const st = await fs.promises.lstat(dotGit);
+    let gitDir: string;
+    if (st.isDirectory()) {
+      gitDir = dotGit;
+    } else if (st.isFile()) {
+      const m = /^gitdir:\s*(.+?)\s*$/mu.exec(await fs.promises.readFile(dotGit, 'utf8'));
+      if (!m?.[1]) return undefined;
+      gitDir = path.resolve(dir, m[1]);
+    } else {
+      return undefined;
+    }
+    const common = (await readText(path.join(gitDir, 'commondir')))?.trim();
+    const commonDir = common ? path.resolve(gitDir, common) : gitDir;
+
+    const head = await readText(path.join(gitDir, 'HEAD'));
+    if (head === undefined || !HEAD_LINE.test(head.trim())) return undefined;
+    if (!(await isDirectory(path.join(commonDir, 'objects')))) return undefined;
+    if (!(await isDirectory(path.join(commonDir, 'refs')))) return undefined;
+    for (const config of [path.join(commonDir, 'config'), path.join(gitDir, 'config.worktree')]) {
+      const text = await readText(config);
+      if (text !== undefined && configAsksGit(text)) return undefined;
+    }
+    return path.normalize(await fs.promises.realpath(dir));
+  } catch {
+    return undefined;
+  }
 }
 
 export interface ScanOptions {
@@ -102,6 +220,11 @@ export class RepoDiscovery {
    * deduplicated and with the nested-repo rule applied.
    */
   async scan(folders: readonly string[], options: ScanOptions = {}): Promise<string[]> {
+    return (await this.scanDetailed(folders, options)).roots;
+  }
+
+  /** `scan`, saying also which roots were taken from their `.git` alone. */
+  async scanDetailed(folders: readonly string[], options: ScanOptions = {}): Promise<ScanResult> {
     const maxDepth = options.maxDepth ?? 0;
 
     const candidates: string[] = [];
@@ -118,7 +241,23 @@ export class RepoDiscovery {
       for (const hit of await this.walk(folders, options)) addCandidate(hit);
     }
 
-    const rootsByKey = await this.probe(candidates);
+    // A candidate whose own `.git` plainly makes it a root needs no process;
+    // git is asked about the rest, as before.
+    const plainRoot = this.deps.plainRoot ?? ((dir: string) => plainRepoRoot(dir));
+    const plain = await Promise.all(
+      candidates.map(async (dir) => ({ dir, root: await plainRoot(dir).catch(() => undefined) })),
+    );
+    const rootsByKey = new Map<string, Discovered>();
+    const fromPlain = new Set<string>();
+    const toProbe: string[] = [];
+    for (const { dir, root } of plain) {
+      if (root === undefined) toProbe.push(dir);
+      else fromPlain.add(foldRoot(rootsByKey, dir, root));
+    }
+    const confirmed = new Set<string>();
+    for (const { dir, root } of await this.probe(toProbe)) {
+      confirmed.add(foldRoot(rootsByKey, dir, root));
+    }
 
     // Nested-repo rule: drop a root nested inside another discovered root
     // unless that root was discovered directly.
@@ -133,7 +272,12 @@ export class RepoDiscovery {
       }
       keep.push(entry.root);
     }
-    return keep.sort();
+    const unconfirmed = new Set<string>();
+    for (const root of keep) {
+      const key = canonicalKey(root);
+      if (fromPlain.has(key) && !confirmed.has(key)) unconfirmed.add(key);
+    }
+    return { roots: keep.sort(), unconfirmed };
   }
 
   /**
@@ -187,9 +331,9 @@ export class RepoDiscovery {
     return hits;
   }
 
-  /** Probes candidates in bounded parallel, folding duplicates by root key. */
-  private async probe(candidates: readonly string[]): Promise<Map<string, Discovered>> {
-    const rootsByKey = new Map<string, Discovered>();
+  /** Probes candidates in bounded parallel; the directories git found a root for. */
+  private async probe(candidates: readonly string[]): Promise<Array<{ dir: string; root: string }>> {
+    const found: Array<{ dir: string; root: string }> = [];
     for (let i = 0; i < candidates.length; i += PROBE_CONCURRENCY) {
       const slice = candidates.slice(i, i + PROBE_CONCURRENCY);
       const results = await Promise.all(
@@ -203,16 +347,24 @@ export class RepoDiscovery {
         }),
       );
       for (const { dir, root } of results) {
-        if (!root) continue;
-        const normalized = path.normalize(root);
-        const key = canonicalKey(normalized);
-        const direct = key === canonicalKey(dir);
-        const prev = rootsByKey.get(key);
-        rootsByKey.set(key, { root: normalized, direct: direct || (prev?.direct ?? false) });
+        if (root) found.push({ dir, root });
       }
     }
-    return rootsByKey;
+    return found;
   }
+}
+
+/**
+ * Records that `dir` belongs to `root`, folding duplicates by root key: the
+ * root is direct when some directory that led to it *was* it. Gives the key.
+ */
+function foldRoot(rootsByKey: Map<string, Discovered>, dir: string, root: string): string {
+  const normalized = path.normalize(root);
+  const key = canonicalKey(normalized);
+  const direct = key === canonicalKey(dir);
+  const prev = rootsByKey.get(key);
+  rootsByKey.set(key, { root: normalized, direct: direct || (prev?.direct ?? false) });
+  return key;
 }
 
 async function defaultListDirs(dir: string): Promise<readonly string[] | undefined> {

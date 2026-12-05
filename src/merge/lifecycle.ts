@@ -132,7 +132,11 @@ export class MergeLifecycle implements vscode.Disposable {
         }
       }),
     );
-    this.evaluate(repo);
+    // POST-P14ed: a repository opened with the window — before Geet showed, or
+    // after it, while the rest open — finds its conflicts as the window starts:
+    // the view and its notice, as ever, and no Files Merged with Conflicts
+    // dialog, which nothing listened for yet when every repository opened first.
+    this.evaluate(repo, !this.core.initialScanDone);
   }
 
   private sourceOf(repo: RepoHandle): ConflictSource {
@@ -154,7 +158,8 @@ export class MergeLifecycle implements vscode.Disposable {
     }
   }
 
-  private evaluate(repo: RepoHandle): void {
+  /** `atWindowOpen`: see `attach`. */
+  private evaluate(repo: RepoHandle, atWindowOpen = false): void {
     const key = canonicalKey(repo.root);
     const existing = this.sessions.get(key);
     const unmerged = repo.model.snapshot.statusEntries.filter((e) => e.kind === 'unmerged').length;
@@ -174,7 +179,7 @@ export class MergeLifecycle implements vscode.Disposable {
         this._onDidChangeSessions.fire();
         this.offerCompletion(session);
       });
-      this.announce(session, unmerged);
+      this.announce(session, unmerged, atWindowOpen);
       return;
     }
 
@@ -195,7 +200,7 @@ export class MergeLifecycle implements vscode.Disposable {
    * stop. The Files Merged with Conflicts dialog is that notice when it is
    * on; a toast as well made two, three with the operation's own (POST-QA).
    */
-  private announce(session: ConflictSession, unmerged: number): void {
+  private announce(session: ConflictSession, unmerged: number, atWindowOpen = false): void {
     const repo = session.repo;
     void vscode.commands.executeCommand('geet.conflicts.focus');
     if (!this.quiet.has(canonicalKey(repo.root)) && !conflictsDialogEnabled()) {
@@ -219,7 +224,7 @@ export class MergeLifecycle implements vscode.Disposable {
     }
     // Fired last, so a subscriber that opens the S7 dialog sees a session
     // that is already registered and holding the mutation lane.
-    this._onDidStartSession.fire(session);
+    if (!atWindowOpen) this._onDidStartSession.fire(session);
   }
 
   private endSession(key: string, session: ConflictSession): void {

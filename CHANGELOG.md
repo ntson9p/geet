@@ -6,6 +6,24 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Fixed — Geet shows sooner in a new window
+
+- **Geet no longer waits for every repository.** A new window showed Geet's panels empty, and
+  no Geet item in the status bar, until every repository of the project had been read. Geet
+  now shows as soon as the first two are open (the first listed, and the one holding the file
+  you have open), and the others join one by one, in their usual order. In a project of 20
+  repositories its panels fill in about 7 seconds sooner, half the wait. A project of one
+  repository opens as before.
+- **Fewer `git` runs as a window opens** (164 instead of 224 for 20 repositories): a folder
+  whose own `.git` plainly makes it a repository is no longer checked with `git` first, reads
+  several panels made of the same repository are shared instead of repeated, and commit
+  templates and the large-repository check are read a few at a time instead of all at once.
+- **Nothing changes meaning while the rest open.** A command that acts on every repository, or
+  asks you to pick one, waits until they are all open (*Geet: opening repositories…* in the
+  status bar); one that acts on your file's repository waits for that one only. The Log, the
+  Repositories and Branches panels keep the repository you chose even when it opens last, and
+  that one is opened first.
+
 ### Fixed — the Branches popup opens at once
 
 - **No more empty box.** A click on Geet in the status bar showed an empty search box, then the

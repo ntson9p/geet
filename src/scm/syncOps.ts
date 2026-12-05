@@ -36,6 +36,7 @@ import {
 } from './fetchAll';
 import { pullResultMessage } from './resultMessages';
 import { chooseRepo } from '../ui/chooseRepo';
+import { untilAllReposOpen } from '../ui/reposOpening';
 import { pullStrategyArgs } from './pullArgs';
 import { showInfo } from '../ui/notices';
 import { repoRootOf } from '../ui/rowContext';
@@ -212,6 +213,8 @@ export function registerSyncOps(
    * same progress, same actionable error dialog.
    */
   async function fetchAll(): Promise<void> {
+    // POST-P14ed: every root the window has, not only those open so far.
+    await untilAllReposOpen(core);
     const targets = await fetchTargets();
     if (targets.length === 0) {
       showInfo(

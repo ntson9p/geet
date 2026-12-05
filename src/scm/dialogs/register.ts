@@ -8,7 +8,8 @@
  * misfile it. `extension.ts` stays append-only per master §0.6.
  */
 import * as vscode from 'vscode';
-import { askRepo, chooseRepo, implicitRepo } from '../../ui/chooseRepo';
+import { askRepo, chooseRepo, implicitRepo, implicitRepoSettled } from '../../ui/chooseRepo';
+import { untilAllReposOpen } from '../../ui/reposOpening';
 import type { Core, RepoHandle } from '../../core/core';
 import { canonicalKey } from '../../core/repoDiscovery';
 import { registerWorktrees, type WorktreeRegistry } from '../../branches/worktrees';
@@ -416,6 +417,8 @@ export function registerPhase13Dialogs(
       return;
     }
     const named = namedRepo(core, arg);
+    // POST-P14ed: the project's Push lists every repository, so it waits for them all.
+    if (named === undefined) await untilAllReposOpen(core);
     const current = resolveRepo(core, arg);
     await push(
       {
@@ -566,6 +569,8 @@ export function registerPhase13Dialogs(
         await showUpdateDialog(updateDeps, repo);
         return;
       }
+      // POST-P14ed: the project is every repository the window has.
+      await untilAllReposOpen(core);
       if (core.repos.length === 0) {
         showInfo(
           vscode.l10n.t('Open a repository to update.'),
@@ -589,6 +594,7 @@ export function registerPhase13Dialogs(
         await showUpdateDialog(updateDeps, repo, { fetch: false });
         return;
       }
+      await untilAllReposOpen(core);
       if (core.repos.length === 0) {
         showInfo(vscode.l10n.t('Open a repository to update.'));
         return;
@@ -613,7 +619,7 @@ export function registerPhase13Dialogs(
     // where `Update Project…` is the verb. Returns the outcome so the caller
     // can tell a fan-out whether to carry on.
     vscode.commands.registerCommand('geet.update.run', async (arg?: unknown) => {
-      const repo = resolveRepo(core, arg);
+      const repo = await implicitRepoSettled(core, arg);
       return repo ? runRememberedUpdate(updateDeps, repo) : undefined;
     }),
     // The "gear" that brings the question back after Don't Ask Again.
@@ -733,7 +739,9 @@ export function registerPhase13Dialogs(
       const phase06 = core.debugRegistry.get('phase06') as
         | { getSession?: (repoRoot: string) => ConflictSession | undefined }
         | undefined;
-      const repo = implicitRepo(core, arg) ?? core.repos.find((r) => phase06?.getSession?.(r.root) !== undefined);
+      const repo =
+        (await implicitRepoSettled(core, arg)) ??
+        core.repos.find((r) => phase06?.getSession?.(r.root) !== undefined);
       const session = repo !== undefined ? phase06?.getSession?.(repo.root) : undefined;
       if (session !== undefined && session.remaining > 0) {
         await showConflictsDialog(deps, session);

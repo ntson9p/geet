@@ -20,6 +20,7 @@ import {
   type OpsItem,
 } from './operationsModel';
 import { showInfo } from './notices';
+import { untilEditorRepoOpen } from './reposOpening';
 
 const RECENT_KEY = 'geet.operationsPopup.recent';
 
@@ -127,6 +128,8 @@ export function registerOperationsPopup(
 
   context.subscriptions.push(
     vscode.commands.registerCommand('geet.operationsPopup', async (arg?: unknown) => {
+      // POST-P14ed: the editor's repository, once it is open when it is still opening.
+      if (typeof arg !== 'string' || arg.length === 0) await untilEditorRepoOpen(core);
       const repo = repoOf(arg);
       const items = buildItems(arg);
       if (items.length === 0) {

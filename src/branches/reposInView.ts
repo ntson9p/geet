@@ -88,11 +88,21 @@ export function resolveInView(
  * open repository. Picking them all is showing them all, and must not stay a
  * pick that narrows the list the day another repository opens; the panel's
  * Ctrl+click makes the same rule.
+ *
+ * POST-P14ed: `pending`, the repositories the window found that are still
+ * opening, count as open here: while a window opens, a pick of the ones open
+ * so far is not a pick of them all, and is kept.
  */
-export function normalizePick(open: readonly string[], roots: readonly unknown[], keyOf: KeyOf = canonicalKey): string[] {
+export function normalizePick(
+  open: readonly string[],
+  roots: readonly unknown[],
+  keyOf: KeyOf = canonicalKey,
+  pending: readonly string[] = [],
+): string[] {
   const picks = picksOf(roots, keyOf);
   const keys = new Set(picks.map(keyOf));
-  return open.length > 0 && open.every((root) => keys.has(keyOf(root))) ? [] : picks;
+  const every = [...open, ...pending];
+  return open.length > 0 && every.every((root) => keys.has(keyOf(root))) ? [] : picks;
 }
 
 export class ReposInView implements ReposInViewReader {
@@ -105,10 +115,15 @@ export class ReposInView implements ReposInViewReader {
   /** Roots' keys: `canonicalKey` asks the disk, and the state pushes ask for every repository. */
   private readonly keys = new Map<string, string>();
 
+  /**
+   * @param pendingRoots POST-P14ed: the repositories found and still opening
+   * (`normalizePick`).
+   */
   constructor(
     private readonly memento: ReposInViewMemento,
     private readonly openRoots: () => readonly string[],
     private readonly keyOf: KeyOf = canonicalKey,
+    private readonly pendingRoots: () => readonly string[] = () => [],
   ) {
     const raw = memento.get();
     this.kept = raw !== undefined;
@@ -146,7 +161,7 @@ export class ReposInView implements ReposInViewReader {
 
   /** Picks these repositories; none, or every one, shows them all. */
   set(roots: readonly unknown[], source: ReposInViewSource): void {
-    const next = normalizePick(this.openRoots(), roots, (root) => this.key(root));
+    const next = normalizePick(this.openRoots(), roots, (root) => this.key(root), this.pendingRoots());
     const same = next.length === this.picks.length && next.every((root, i) => root === this.picks[i]);
     if (same && this.kept) return;
     this.picks = next;

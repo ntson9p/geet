@@ -1374,8 +1374,20 @@ export async function showBranchesPopup(
     if (row.kind === 'ref' || row.kind === 'common') showActions(row);
   });
 
+  // POST-P14ed: while the window's repositories are still opening, one that
+  // opens joins the list, the cursor where it was — once the first build,
+  // which places the cursor, is done.
+  let built = false;
+  const addSub = core.onDidAddRepo(() => {
+    if (closed || !built || mode !== 'list') return;
+    void populate(qp.activeItems[0]?.row?.id);
+  });
+  if (core.initialScanDone) addSub.dispose();
+  else void core.initialScan.then(() => addSub.dispose());
+
   qp.onDidHide(() => {
     closed = true;
+    addSub.dispose();
     qp.dispose();
   });
 
@@ -1387,6 +1399,7 @@ export async function showBranchesPopup(
   await settlesWithin(first, OPEN_WAIT_MS);
   qp.show();
   await first;
+  built = true;
   // The other repositories' stars and switches, behind the first paint, a few
   // at a time: a search, or a repository opened next, then finds them read.
   if (multiRoot) {

@@ -239,8 +239,9 @@ export class BlameUi implements vscode.Disposable {
       this.clear(editor);
       return;
     }
-    const repo = this.core.repoForUri(doc.uri);
-    if (!repo) return;
+    // POST-P14ed: a file whose repository is still opening is annotated once it is.
+    const repo = doc.uri.scheme === 'file' ? await this.core.repoForPathSettled(doc.uri.fsPath) : undefined;
+    if (!repo || vscode.window.activeTextEditor !== editor) return;
     const blame = await this.serviceFor(repo).blameFile(
       doc.uri.fsPath,
       doc.getText(),

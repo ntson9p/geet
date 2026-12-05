@@ -77,6 +77,13 @@ describe('normalizePick', () => {
     expect(normalizePick([A, B], [A, B, 'D:/w/gone'], keyOf)).toEqual([]);
     expect(normalizePick([A, B, C], [A, B], keyOf)).toEqual([A, B]);
   });
+
+  it('keeps a pick of the repositories open so far while others are still opening (POST-P14ed)', () => {
+    expect(normalizePick([A, B], [A, B], keyOf, [C])).toEqual([A, B]);
+    expect(normalizePick([A], [A, C], keyOf, [C])).toEqual([A, C]);
+    // Every one, open or opening: showing them all.
+    expect(normalizePick([A, B], [A, B, C], keyOf, [C])).toEqual([]);
+  });
 });
 
 describe('ReposInView', () => {
@@ -195,6 +202,23 @@ describe('ReposInView', () => {
     view.adoptLegacy(undefined);
     expect(kept.writes).toBe(0);
     expect(view.picked).toEqual([]);
+  });
+
+  it('keeps a pick, and an old one adopted, while other repositories are still opening (POST-P14ed)', () => {
+    const kept = memento();
+    const open = { roots: [A, B], pending: [C] };
+    const view = new ReposInView(kept, () => open.roots, keyOf, () => open.pending);
+    view.adoptLegacy([A, B]);
+    expect(kept.value).toEqual([A, B]);
+    expect(view.picked).toEqual([A, B]);
+    view.set([A], 'repositories');
+    view.set([A, B], 'repositories');
+    expect(kept.value).toEqual([A, B]);
+    // Once every repository is open, picking them all is showing them all.
+    open.roots = [A, B, C];
+    open.pending = [];
+    view.set([A, B, C], 'repositories');
+    expect(kept.value).toEqual([]);
   });
 
   it('asks the disk for a root once', () => {

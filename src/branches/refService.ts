@@ -4,10 +4,10 @@
  * repo-identity (remote-URL hash so favorites survive re-clones). vscode-free:
  * storage is injected.
  */
-import * as crypto from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import type { RepoHandle } from '../core/core';
+import { repoIdentityHash } from '../core/util/repoIdentity';
 import { CHECKOUT_GREP, parseCheckoutEvents, REFLOG_ARGS, type CheckoutEvent } from '../core/git/parsers/reflog';
 import type { RefInfo } from '../core/model/refs';
 import { Emitter, type Event } from '../core/util/events';
@@ -191,29 +191,16 @@ export class RefService {
 
   // ---- Favorites -----------------------------------------------------------
 
-  /** Stable per-repo identity: first remote URL hashed, else the root path. */
+  /**
+   * Stable per-repo identity: first remote URL hashed, else the root path.
+   * POST-P14ed: the message history's very read (`repoIdentityHash`), shared —
+   * the same hash, so the same key as ever.
+   */
   private async favoritesKey(): Promise<string> {
     if (this.favoritesKeyCache) return this.favoritesKeyCache;
-    const result = await this.repo.queue.enqueue({
-      label: 'read remote url',
-      kind: 'read',
-      run: (git, token) =>
-        git.exec(this.repo.root, ['config', '--get', 'remote.origin.url'], {
-          structured: true,
-          noOptionalLocks: true,
-          allowNonZeroExit: true,
-          token,
-        }),
-    });
-    const identity = result.exitCode === 0 && result.stdout.trim().length > 0
-      ? result.stdout.trim()
-      : this.repo.root;
-    this.favoritesKeyCache = `geet.favorites.${crypto
-      .createHash('sha256')
-      .update(identity)
-      .digest('hex')
-      .slice(0, 16)}`;
-    return this.favoritesKeyCache;
+    const key = `geet.favorites.${await repoIdentityHash(this.repo)}`;
+    this.favoritesKeyCache = key;
+    return key;
   }
 
   async getFavorites(): Promise<Set<string>> {

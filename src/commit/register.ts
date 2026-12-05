@@ -50,6 +50,8 @@ import { STAGING_SIDES, stagingSideOf } from '../shared/protocol';
 import type { Phase02Registry } from '../branches/register';
 import type { PushSafetyService } from '../rewrite/pushSafety';
 import { everyRepoInView, type ReposInViewReader } from '../branches/reposInView';
+import { untilAllReposOpen } from '../ui/reposOpening';
+import { Turns } from '../core/util/turns';
 
 export interface Phase03Registry {
   paradigm: ParadigmManager;
@@ -466,7 +468,9 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
           prompt: vscode.l10n.t('Comment (optional)'),
           ignoreFocusOut: true,
         }));
-    for (const repo of repos) {
+    // POST-P14ed: in every repository the window has, not only those open so far.
+    if (!explicit) await untilAllReposOpen(core);
+    for (const repo of explicit ? [explicit] : core.repos) {
       changelistsFor(repo).create(name.trim(), comment?.trim() || undefined, false);
     }
   });
@@ -692,8 +696,10 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
   });
 
   // Template prefill per repo (P14-T2 dropped acceptInputCommand with the box).
+  // POST-P14ed: two repositories' reads at a time, not every one's at once.
+  const templateTurns = new Turns(2);
   const attach = (repo: RepoHandle): void => {
-    void history.applyTemplate(repo, messageBoxFor(repo));
+    void templateTurns.run(() => history.applyTemplate(repo, messageBoxFor(repo)));
   };
   for (const repo of core.repos) attach(repo);
   const addSub2 = core.onDidAddRepo((repo) => attach(repo));

@@ -337,14 +337,32 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     return (uri && this.core.repoForUri(uri)) ?? this.session?.repo ?? this.core.repos[0];
   }
 
-  /** The remembered repository, or undefined once it leaves the workspace. */
+  /**
+   * The remembered repository, or undefined once it leaves the workspace.
+   * POST-P14ed: one still opening is not open yet, and is remembered still.
+   */
   private pinnedRoot(): RepoHandle | undefined {
     const key = this.context.workspaceState.get<string>(ROOT_MEMENTO_KEY);
     if (key === undefined) return undefined;
     const repo = this.core.getRepo(key);
     if (repo) return repo;
+    if (this.core.isPending(key)) return undefined;
     void this.context.workspaceState.update(ROOT_MEMENTO_KEY, undefined);
     return undefined;
+  }
+
+  /**
+   * POST-P14ed: the repository a tab remembers — the main tab's pinned one, an
+   * extra tab's own — when it is still opening and no session shows the tab
+   * yet. The window shows Geet before all its repositories are open; a tab
+   * waits for its own (`whenRepoOpen` opens it next) rather than showing
+   * another, which it would then remember in its place.
+   */
+  private rememberedPending(tab: string): string | undefined {
+    if (this.sessions.has(tab)) return undefined;
+    const root =
+      tab === MAIN_LOG_TAB ? this.context.workspaceState.get<string>(ROOT_MEMENTO_KEY) : this.record(tab)?.root;
+    return root !== undefined && this.core.isPending(root) ? root : undefined;
   }
 
   private pinRoot(root: string): void {
@@ -443,9 +461,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       return { ok: true };
     });
 
-    rpc.on(LOG_METHODS.init, (params) => {
+    rpc.on(LOG_METHODS.init, async (params) => {
       this.debugTrail.push('rpc:init');
       const tab = tabOf(params);
+      // POST-P14ed: the tab's repository first, when it is still opening.
+      const waitFor = this.rememberedPending(tab);
+      if (waitFor !== undefined) await this.core.whenRepoOpen(waitFor);
       const record = this.record(tab);
       // A tab closed while its view was starting: nothing to start.
       if (record === undefined) return undefined;
@@ -881,6 +902,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private repoOfTab(tab: string): RepoHandle | undefined {
     const live = this.sessions.get(tab)?.repo;
     if (live) return live;
+    // POST-P14ed: none while the tab's own is still opening — not another one.
+    if (this.rememberedPending(tab) !== undefined) return undefined;
     const record = this.record(tab);
     const root = record !== undefined && tab !== MAIN_LOG_TAB ? record.root : undefined;
     return (root !== undefined ? this.core.getRepo(root) : undefined) ?? this.activeRepo();

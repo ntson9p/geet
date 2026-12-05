@@ -14,6 +14,7 @@ import { LocalHistoryHooks } from './hooks';
 import { RecoveryWatch } from './recoveryWatch';
 import { LocalHistoryViewProvider, RestoreUx, type HistoryNode } from './restoreUx';
 import { repoStoreKey, SnapshotStore } from './snapshotStore';
+import { untilEditorRepoOpen } from '../ui/reposOpening';
 
 interface RepoHistory {
   store: SnapshotStore;
@@ -89,7 +90,10 @@ export function registerPhase09LocalHistory(context: vscode.ExtensionContext, co
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(
       SNAP_SCHEME,
-      new SnapContentProvider((repoRoot) => getSnapshotStore(repoRoot)),
+      new SnapContentProvider(
+        (repoRoot) => getSnapshotStore(repoRoot),
+        (repoRoot) => core.whenRepoOpen(repoRoot),
+      ),
     ),
   );
   const viewProvider = new LocalHistoryViewProvider(core, storeForRepo);
@@ -113,6 +117,11 @@ export function registerPhase09LocalHistory(context: vscode.ExtensionContext, co
     const uri = vscode.window.activeTextEditor?.document.uri;
     return (uri && core.repoForUri(uri)) ?? core.repos[0];
   };
+  /** POST-P14ed: `pickRepo`, once the editor's repository is open when nothing is named. */
+  const pickRepoSettled = async (arg?: unknown): Promise<RepoHandle | undefined> => {
+    if (typeof arg !== 'string') await untilEditorRepoOpen(core);
+    return pickRepo(arg);
+  };
   const register = (id: string, fn: (...args: unknown[]) => Promise<void> | void): void => {
     context.subscriptions.push(vscode.commands.registerCommand(id, fn));
   };
@@ -125,7 +134,8 @@ export function registerPhase09LocalHistory(context: vscode.ExtensionContext, co
   register('geet.history.showForPath', async (arg) => {
     const uri = arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor?.document.uri;
     if (!uri || uri.scheme !== 'file') return;
-    const repo = core.repoForUri(uri);
+    // POST-P14ed: waited for while it is still opening.
+    const repo = await core.repoForPathSettled(uri.fsPath);
     if (!repo) return;
     const rel = repoRelative(repo.root, uri.fsPath);
     if (rel === undefined) return;
@@ -138,8 +148,8 @@ export function registerPhase09LocalHistory(context: vscode.ExtensionContext, co
   register('geet.history.restoreSnapshot', (node) => restoreUx.restore(node as HistoryNode, false));
   register('geet.history.restoreFiles', (node) => restoreUx.restore(node as HistoryNode, true));
   register('geet.history.deleteSnapshot', (node) => restoreUx.deleteSnapshot(node as HistoryNode));
-  register('geet.history.clearAll', (repoRoot) => restoreUx.clearAll(pickRepo(repoRoot)));
-  register('geet.history.gcNow', (repoRoot) => restoreUx.gcNow(pickRepo(repoRoot)));
+  register('geet.history.clearAll', async (repoRoot) => restoreUx.clearAll(await pickRepoSettled(repoRoot)));
+  register('geet.history.gcNow', async (repoRoot) => restoreUx.gcNow(await pickRepoSettled(repoRoot)));
   register('geet.history.clearFilter', () => setFilter(undefined));
 
   // Keep the view fresh as snapshots land (current and future repos).
@@ -147,14 +157,25 @@ export function registerPhase09LocalHistory(context: vscode.ExtensionContext, co
     repo.disposables.add(repo.queue.onDidFinishMutation(() => viewProvider.refresh()));
   };
   for (const repo of core.repos) hookRefresh(repo);
-  const refreshSub = core.onDidAddRepo((repo) => hookRefresh(repo));
-  context.subscriptions.push(new vscode.Disposable(() => refreshSub.dispose()));
+  // POST-P14ed: a repository joining or leaving changes the view's layout (one
+  // repository's snapshots, or one node per repository) — drawn again.
+  const refreshSub = core.onDidAddRepo((repo) => {
+    hookRefresh(repo);
+    viewProvider.refresh();
+  });
+  const removeSub = core.onDidRemoveRepo(() => viewProvider.refresh());
+  context.subscriptions.push(
+    new vscode.Disposable(() => {
+      refreshSub.dispose();
+      removeSub.dispose();
+    }),
+  );
 
   // ---- P9-T4: destruction detection ----------------------------------------
   const recovery = new RecoveryWatch(core);
   context.subscriptions.push(recovery);
   register('geet.history.recoverCommit', async (repoRoot, sha) => {
-    const repo = pickRepo(repoRoot);
+    const repo = await pickRepoSettled(repoRoot);
     if (repo && typeof sha === 'string') {
       await recovery.recoverCommit(repo, sha);
     }
