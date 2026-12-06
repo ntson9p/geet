@@ -27,8 +27,8 @@ pre-release convention (odd minor = pre-release).
   repositories its panels fill in about 7 seconds sooner, half the wait. A project of one
   repository opens as before.
 - **Fewer `git` runs as a window opens** (164 instead of 224 for 20 repositories): a folder
-  whose own `.git` plainly makes it a repository is no longer checked with `git` first, reads
-  several panels made of the same repository are shared instead of repeated, and commit
+  whose own `.git` plainly makes it a repository is no longer checked with `git` first, the reads
+  several panels make of the same repository are shared instead of repeated, and commit
   templates and the large-repository check are read a few at a time instead of all at once.
 - **Nothing changes meaning while the rest open.** A command that acts on every repository, or
   asks you to pick one, waits until they are all open (*Geet: opening repositories…* in the
