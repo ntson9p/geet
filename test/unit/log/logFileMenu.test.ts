@@ -46,8 +46,11 @@ function holds(expr: string | undefined, keys: Record<string, unknown>): boolean
   });
 }
 
+// The rows' entries name their section as `== 'logFile'` or as the regex
+// `=~ /^log(File|Folder)$/`; a later key such as `geet.logFileDeleted` is not
+// the section.
 const entries = manifest.contributes.menus['webview/context']!.filter((m) =>
-  /webviewSection (==|=~) .*log(File|Folder)/u.test(m.when ?? ''),
+  /webviewSection (==|=~) [^&]*log(File|Folder|\(File\|Folder\))/u.test(m.when ?? ''),
 );
 const sorted = [...entries].sort((a, b) => {
   const [ga, oa] = (a.group ?? '').split('@');
