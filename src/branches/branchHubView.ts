@@ -58,6 +58,8 @@ export class BranchHubViewProvider
   /** Rebuilt on refresh; `childRows` needs it synchronously. */
   private ctx: TreeContext | undefined;
   private readonly watches = new Map<string, vscode.Disposable>();
+  /** Bumped by every refresh: which `context()` build may be kept. */
+  private ctxGeneration = 0;
 
   constructor(private readonly deps: BranchHubDeps) {
     this.rewatch();
@@ -93,6 +95,7 @@ export class BranchHubViewProvider
 
   refresh(): void {
     this.ctx = undefined;
+    this.ctxGeneration++;
     this.rewatch();
     this._onDidChange.fire();
   }
@@ -118,8 +121,11 @@ export class BranchHubViewProvider
 
   private async context(): Promise<TreeContext> {
     if (this.ctx) return this.ctx;
+    // POST-P14ed: a build that a refresh overtook (repositories joining one by
+    // one while the window opens) is not kept in place of the newer one.
+    const generation = this.ctxGeneration;
     const repos = await Promise.all(this.deps.core.repos.map((r) => this.repoRefs(r)));
-    this.ctx = applyShowTags(
+    const ctx = applyShowTags(
       {
         repos,
         commonLocals: commonRefNames(repos.map((r) => r.locals.map((b) => b.name))),
@@ -129,7 +135,8 @@ export class BranchHubViewProvider
       },
       showTagsSetting(),
     );
-    return this.ctx;
+    if (generation === this.ctxGeneration) this.ctx = ctx;
+    return ctx;
   }
 
   async getChildren(row?: TreeRow): Promise<TreeRow[]> {

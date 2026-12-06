@@ -18,7 +18,6 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Core, RepoHandle } from '../core';
 import { literalPathspec } from '../git/pathspec';
-import { canonicalKey } from '../repoDiscovery';
 
 export const REV_TREE_SCHEME = 'geet-tree';
 
@@ -82,8 +81,9 @@ export class RevTreeFs implements vscode.FileSystemProvider {
 
   constructor(private readonly core: Core) {}
 
-  private repoFor(root: string): RepoHandle | undefined {
-    return this.core.repos.find((r) => canonicalKey(r.root) === canonicalKey(root));
+  /** POST-P14ed: waited for while it is still opening — a tab the window restores. */
+  private repoFor(root: string): Promise<RepoHandle | undefined> {
+    return this.core.whenRepoOpen(root);
   }
 
   private async lsTree(repo: RepoHandle, rev: string, rel: string): Promise<LsTreeEntry[]> {
@@ -113,7 +113,7 @@ export class RevTreeFs implements vscode.FileSystemProvider {
   async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
     const parsed = parseUri(uri);
     if (!parsed) throw vscode.FileSystemError.FileNotFound(uri);
-    const repo = this.repoFor(parsed.repo);
+    const repo = await this.repoFor(parsed.repo);
     if (!repo) throw vscode.FileSystemError.FileNotFound(uri);
     if (parsed.rel.length === 0) {
       return { type: vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0 };
@@ -143,7 +143,7 @@ export class RevTreeFs implements vscode.FileSystemProvider {
   async readDirectory(uri: vscode.Uri): Promise<Array<[string, vscode.FileType]>> {
     const parsed = parseUri(uri);
     if (!parsed) throw vscode.FileSystemError.FileNotFound(uri);
-    const repo = this.repoFor(parsed.repo);
+    const repo = await this.repoFor(parsed.repo);
     if (!repo) throw vscode.FileSystemError.FileNotFound(uri);
     const entries = await this.lsTree(repo, parsed.rev, parsed.rel);
     return entries.map((e) => [
@@ -155,7 +155,7 @@ export class RevTreeFs implements vscode.FileSystemProvider {
   async readFile(uri: vscode.Uri): Promise<Uint8Array> {
     const parsed = parseUri(uri);
     if (!parsed) throw vscode.FileSystemError.FileNotFound(uri);
-    const repo = this.repoFor(parsed.repo);
+    const repo = await this.repoFor(parsed.repo);
     if (!repo) throw vscode.FileSystemError.FileNotFound(uri);
     return repo.queue.enqueue({
       label: `read ${parsed.rev.slice(0, 7)}:${parsed.rel}`,

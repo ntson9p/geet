@@ -18,6 +18,7 @@ import type { Core, RepoHandle } from '../core/core';
 import { canonicalKey } from '../core/repoDiscovery';
 import { showInfo } from './notices';
 import { repoPickOrder } from './repoPickOrder';
+import { untilAllReposOpen } from './reposOpening';
 
 /** The repository an argument names: a root path, a Uri, or an object carrying either. */
 export function repoNamedBy(core: Core, arg: unknown): RepoHandle | undefined {
@@ -50,12 +51,35 @@ export function implicitRepo(core: Core, arg?: unknown): RepoHandle | undefined 
 }
 
 /**
+ * POST-P14ed: waits, while the window's repositories are still opening, until
+ * `implicitRepo` answers as it will once they all are: the repository the
+ * argument names is open, or the editor's is (waited for: it opens next) —
+ * else every one is, for "the only one", or a pick of them all.
+ */
+async function settleFor(core: Core, arg: unknown): Promise<void> {
+  if (core.initialScanDone || repoNamedBy(core, arg) !== undefined) return;
+  if (arg instanceof vscode.Uri) {
+    if (arg.scheme === 'file' && (await core.repoForPathSettled(arg.fsPath)) !== undefined) return;
+  } else if (arg === undefined || arg === null) {
+    const doc = vscode.window.activeTextEditor?.document;
+    if (doc?.uri.scheme === 'file' && (await core.repoForPathSettled(doc.uri.fsPath)) !== undefined) return;
+  }
+  await untilAllReposOpen(core);
+}
+
+/** `implicitRepo`, once it answers as it will when every repository is open (POST-P14ed). */
+export async function implicitRepoSettled(core: Core, arg?: unknown): Promise<RepoHandle | undefined> {
+  await settleFor(core, arg);
+  return implicitRepo(core, arg);
+}
+
+/**
  * The repository the command acts on, asking when it is not clear. Undefined
  * when there is none, or the pick was dismissed — the command then does
  * nothing, which is what Escape means.
  */
 export async function chooseRepo(core: Core, arg?: unknown, placeHolder?: string): Promise<RepoHandle | undefined> {
-  const known = implicitRepo(core, arg);
+  const known = await implicitRepoSettled(core, arg);
   if (known) return known;
   if (core.repos.length === 0) {
     showInfo(vscode.l10n.t('Open a repository first.'));
@@ -77,6 +101,10 @@ export async function chooseRepo(core: Core, arg?: unknown, placeHolder?: string
 export async function askRepo(core: Core, arg?: unknown, placeHolder?: string): Promise<RepoHandle | undefined> {
   const named = repoNamedBy(core, arg);
   if (named) return named;
+  // POST-P14ed: the pick lists every repository, so it waits for them all.
+  await untilAllReposOpen(core);
+  const namedNow = repoNamedBy(core, arg);
+  if (namedNow) return namedNow;
   if (core.repos.length === 0) {
     showInfo(vscode.l10n.t('Open a repository first.'));
     return undefined;

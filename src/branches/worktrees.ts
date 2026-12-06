@@ -433,13 +433,27 @@ export function registerWorktrees(
   );
 
   // Ref changes can create or retire a worktree's branch — keep the view honest.
-  for (const repo of core.repos) {
+  const watchRefs = (repo: RepoHandle): void => {
     repo.disposables.add(
       repo.model.onDidChange((sections) => {
         if (sections.has('refs')) provider.refresh();
       }),
     );
-  }
+  };
+  for (const repo of core.repos) watchRefs(repo);
+  // POST-P14ed: a repository opened later — the window's first ones are opened
+  // before Geet shows, the rest after — is watched too, and listed at once.
+  const addSub = core.onDidAddRepo((repo) => {
+    watchRefs(repo);
+    provider.refresh();
+  });
+  const removeSub = core.onDidRemoveRepo(() => provider.refresh());
+  context.subscriptions.push(
+    new vscode.Disposable(() => {
+      addSub.dispose();
+      removeSub.dispose();
+    }),
+  );
 
   const registry: WorktreeRegistry = {
     provider,

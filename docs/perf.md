@@ -149,3 +149,11 @@ Notes:
 - Large-repo playbook: repos with > 50k tracked files (capability-gated on git ≥
   2.37) get a one-time prompt to enable `core.fsmonitor` + `core.untrackedCache`;
   commit-graph maintenance ships since P4-T1.
+- POST-P14ed: `createCore()` returns once the first two repositories are open
+  (the first listed and the active editor's), not all of them; the rest open 4 at
+  a time behind it (`core.initialScan`). Discovery takes a folder whose own `.git`
+  plainly makes it a root without spawning git (`plainRepoRoot`). The start-up
+  reads are shared or taken in turn (`repoIdentityHash`, `mergedOf`/`lastUsedOf`,
+  `Turns`), and the date format is read at activation. 20 repositories on C:,
+  VS Code 1.146: views filled ~7 s sooner (Commit 8.5–10.1 s after launch, was
+  15.5–18.1 s), 164 git runs instead of 224; one repository unchanged.

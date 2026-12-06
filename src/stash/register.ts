@@ -32,6 +32,7 @@ import { StashService, type StashPushOptions } from './stashService';
 import { relativeTime, stashDiffSides, StashViewProvider, type StashNode } from './stashView';
 import { stashRowOf } from './stashRow';
 import { showInfo } from '../ui/notices';
+import { untilEditorRepoOpen } from '../ui/reposOpening';
 
 /**
  * P7-T3: shelf root — `geet.shelf.path` when set AND write-probe passes,
@@ -174,7 +175,9 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
     return vscode.window.showQuickPick(choices, { placeHolder: vscode.l10n.t('Select a stash') });
   };
 
-  const repoForNew = (): RepoHandle | undefined => {
+  // POST-P14ed: the editor's repository, once it is open when it is still opening.
+  const repoForNew = async (): Promise<RepoHandle | undefined> => {
+    await untilEditorRepoOpen(core);
     const repo =
       core.repos.length === 1
         ? core.repos[0]
@@ -186,7 +189,7 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
 
   /** View-title `+`: message → option toggles → optional file subset. */
   register('geet.stash.push', async () => {
-    const repo = repoForNew();
+    const repo = await repoForNew();
     if (!repo) return;
     const service = services.get(canonicalKey(repo.root))!;
     const includeUntrackedDefault = vscode.workspace
@@ -284,7 +287,7 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
     notifySuccess(vscode.l10n.t('Stash successfully applied on new branch {0}', name.trim()));
   });
   register('geet.stash.clear', async () => {
-    const repo = repoForNew();
+    const repo = await repoForNew();
     if (!repo) return;
     const service = services.get(canonicalKey(repo.root))!;
     const n = service.list().length;
@@ -328,6 +331,7 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
   const shelfContent = new ShelfContentProvider(
     (repoRoot) => shelves.get(canonicalKey(repoRoot)),
     (repoRoot) => core.repos.find((r) => canonicalKey(r.root) === canonicalKey(repoRoot)),
+    (repoRoot) => core.whenRepoOpen(repoRoot),
   );
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(SHELF_SCHEME, shelfContent),
@@ -406,7 +410,7 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
     // P14-T2: the changelists tree view is gone; the commit window's group row
     // passes {repoRoot, listId} through its native context menu instead.
     const ctx = listCtx(arg);
-    const repo = ctx?.repo ?? repoForNew();
+    const repo = ctx?.repo ?? (await repoForNew());
     if (!repo) return;
     const store = shelves.get(canonicalKey(repo.root))!;
     const list = ctx ? listOf(repo, ctx.listId) : undefined;
@@ -497,7 +501,7 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
   });
 
   register('geet.shelf.import', async () => {
-    const repo = repoForNew();
+    const repo = await repoForNew();
     if (!repo) return;
     const store = shelves.get(canonicalKey(repo.root))!;
     const seeded = process.env['GEET_TEST_SHELF_IMPORT'];
@@ -871,7 +875,7 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
         if (root !== undefined) repo = core.repos.find((r) => canonicalKey(r.root) === canonicalKey(root));
       }
     }
-    repo ??= repoForNew();
+    repo ??= await repoForNew();
     if (!repo) return;
     await showShelveDialog(
       {

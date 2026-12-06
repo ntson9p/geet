@@ -9,6 +9,7 @@ import { writeSetting } from '../ui/writeSetting';
 import type { Core } from '../core/core';
 import { Emitter, type Event } from '../core/util/events';
 import { confirmModal } from '../ui/confirm';
+import { untilAllReposOpen } from '../ui/reposOpening';
 
 export type CommitParadigm = 'changelists' | 'staging';
 
@@ -52,6 +53,8 @@ export class ParadigmManager implements vscode.Disposable {
 
   /** `geet.commit.switchParadigm` — flips the setting with side effects. */
   async switch(): Promise<void> {
+    // POST-P14ed: what is staged is unstaged in every repository the window has.
+    await untilAllReposOpen(this.core);
     const target: CommitParadigm = this.current === 'changelists' ? 'staging' : 'changelists';
     if (target === 'changelists') {
       // Changelists ignore the index: unstage everything so state is honest.

@@ -24,6 +24,7 @@ import { registerOnboarding } from '../onboarding/register';
 import { collectIssueInfo, errorCopy, presentGitError, registerErrorReporting } from './errorUx';
 import { newIssueUrl } from '../core/errorUx';
 import type { GitErrorKind } from '../core/git/errors';
+import { Turns } from '../core/util/turns';
 
 /** Tracked-file threshold above which the playbook prompt appears. */
 const LARGE_REPO_FILES = 50_000;
@@ -79,12 +80,15 @@ export function registerPhase10Hardening(
   // ---- P10-T4: error UX (report command; presenter exported for features) --
   registerErrorReporting(context, core);
 
+  // POST-P14ed: one repository's file count at a time — a window opening twenty
+  // used to list every one's files at once, as its views were drawn.
+  const countTurns = new Turns(1);
   const maybeOffer = async (repo: RepoHandle): Promise<void> => {
     if (context.globalState.get<boolean>(promptedKey(repo)) === true) return;
 
     // Capability gate (executor-owned caps) + tracked-file count in one cheap
     // read op; the count is NUL-counted (no path decoding).
-    const count = await repo.queue.enqueue({
+    const count = await countTurns.run(() => repo.queue.enqueue({
       label: 'perf playbook file count',
       kind: 'read',
       run: async (git, token) => {
@@ -98,7 +102,7 @@ export function registerPhase10Hardening(
         for (let i = 0; i < out.stdout.length; i++) if (out.stdout.charCodeAt(i) === 0) n++;
         return n;
       },
-    });
+    }));
     if (count < 0 || count <= threshold()) return;
 
     const enable = vscode.l10n.t('Enable');

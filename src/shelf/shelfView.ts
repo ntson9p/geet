@@ -40,9 +40,14 @@ export class ShelfContentProvider implements vscode.TextDocumentContentProvider 
   private readonly _onDidChange = new vscode.EventEmitter<vscode.Uri>();
   readonly onDidChange = this._onDidChange.event;
 
+  /**
+   * @param whenOpen POST-P14ed: settles once the repository is open, when it
+   * is still opening — a shelved file an editor the window restores asks for.
+   */
   constructor(
     private readonly getStore: (repoRoot: string) => ShelfStore | undefined,
     private readonly getRepo: (repoRoot: string) => RepoHandle | undefined,
+    private readonly whenOpen?: (repoRoot: string) => Promise<unknown>,
   ) {}
 
   fireChanged(uri: vscode.Uri): void {
@@ -56,8 +61,13 @@ export class ShelfContentProvider implements vscode.TextDocumentContentProvider 
     } catch {
       return '';
     }
-    const store = this.getStore(q.repo);
-    const repo = this.getRepo(q.repo);
+    let store = this.getStore(q.repo);
+    let repo = this.getRepo(q.repo);
+    if ((!store || !repo) && this.whenOpen !== undefined && typeof q.repo === 'string') {
+      await this.whenOpen(q.repo);
+      store = this.getStore(q.repo);
+      repo = this.getRepo(q.repo);
+    }
     if (!store || !repo) return '';
     const meta = store.get(q.id);
     if (!meta) return '';

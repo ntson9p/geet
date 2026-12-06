@@ -64,7 +64,9 @@ export class RevContentProvider implements vscode.TextDocumentContentProvider {
   async provideTextDocumentContent(uri: vscode.Uri, token: vscode.CancellationToken): Promise<string> {
     const q = parseRevUri(uri);
     if (!q) return '';
-    const repo = this.core.repoForPath(q.repo);
+    // POST-P14ed: a side asked for while its repository is still opening — an
+    // editor the window restores — waits for it rather than showing empty.
+    const repo = await this.core.repoForPathSettled(q.repo);
     if (!repo) return '';
 
     this.remember(repo.root, uri);

@@ -33,6 +33,7 @@ import * as vscode from 'vscode';
 import { writeSetting } from '../ui/writeSetting';
 import type { Core, RepoHandle } from '../core/core';
 import { canonicalKey } from '../core/repoDiscovery';
+import { Builds } from '../core/util/builds';
 import { repoLabels, sortRootsByLabel } from '../core/util/repoLabels';
 import { rootColorIndices } from '../log/graphLayout/colors';
 import {
@@ -146,12 +147,18 @@ export class BranchPanelProvider {
   private readonly fetching = new Set<string>();
   private fetchingAll = false;
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
-  private generation = 0;
+  /** Which finished build to show (POST-P14ed: as the repositories open, too). */
+  private readonly builds = new Builds();
 
-  private readonly usedCache = new Map<string, { key: string; used: ReadonlyMap<string, number> }>();
+  /**
+   * POST-P14ed: the reads themselves are kept, not only their answers, so that
+   * builds started together — repositories joining one by one as a window
+   * opens each push one — share one git run per repository.
+   */
+  private readonly usedCache = new Map<string, { key: string; used: Promise<ReadonlyMap<string, number>> }>();
   private readonly mergedCache = new Map<
     string,
-    { key: string; main: string | undefined; names: readonly string[] }
+    { key: string; read: Promise<{ main: string | undefined; names: readonly string[] }> }
   >();
   private readonly detailsCache = new Map<string, BranchPanelRepoDetailsDto>();
   /** The last state built: what menus and buttons read merged-ness and favourites from. */
@@ -277,10 +284,13 @@ export class BranchPanelProvider {
   private async push(): Promise<void> {
     const shown = Object.values(this.pages).filter((page) => page.rpc !== undefined && page.view?.visible === true);
     if (shown.length === 0) return;
-    const mine = ++this.generation;
+    const mine = this.builds.start();
     const state = await this.buildState();
-    // A newer build started while this one waited on git: it wins.
-    if (mine !== this.generation) return;
+    // A newer build started while this one waited on git: it wins. POST-P14ed:
+    // while the window's repositories are still opening, each one joining
+    // starts a build, and one is always newer; this one is shown meanwhile,
+    // unless a newer one already was, so that they appear as they open.
+    if (!this.builds.show(mine, !this.deps.core.initialScanDone)) return;
     for (const page of shown) page.rpc?.notify(BRANCHES_METHODS.evtState, state);
   }
 
@@ -347,52 +357,56 @@ export class BranchPanelProvider {
    * Each local branch's last use (POST-P14do). Reflog reads are cached until
    * HEAD or a ref moves — a checkout is what changes them.
    */
-  private async lastUsedOf(repo: RepoHandle): Promise<ReadonlyMap<string, number>> {
+  private lastUsedOf(repo: RepoHandle): Promise<ReadonlyMap<string, number>> {
     const snap = repo.model.snapshot;
     const key = `${snap.headRef ?? ''}|${snap.headSha ?? ''}|${repo.model.refsGeneration}`;
     const cached = this.usedCache.get(repo.root);
     if (cached?.key === key) return cached.used;
-    let used: ReadonlyMap<string, number> = new Map();
-    try {
-      used = new Map((await this.deps.refServiceFor(repo).getLastUsed()).map((u) => [u.name, u.time]));
-    } catch {
-      // A repository with no reflog yet has no branch used; nothing to say.
-    }
+    const used = (async (): Promise<ReadonlyMap<string, number>> => {
+      try {
+        return new Map((await this.deps.refServiceFor(repo).getLastUsed()).map((u) => [u.name, u.time]));
+      } catch {
+        // A repository with no reflog yet has no branch used; nothing to say.
+        return new Map();
+      }
+    })();
     this.usedCache.set(repo.root, { key, used });
     return used;
   }
 
   /** Which local branches have reached the main branch; re-read when refs move. */
-  private async mergedOf(
+  private mergedOf(
     repo: RepoHandle,
   ): Promise<{ main: string | undefined; names: readonly string[] }> {
     const snap = repo.model.snapshot;
     const main = mainBranchOf(snap.refs);
     const key = `${repo.model.refsGeneration}|${main ?? ''}`;
     const cached = this.mergedCache.get(repo.root);
-    if (cached?.key === key) return cached;
-    let names: readonly string[] = [];
-    if (main !== undefined) {
-      try {
-        const res = await repo.queue.enqueue({
-          label: 'merged branches',
-          kind: 'read',
-          run: (git, token) =>
-            git.exec(repo.root, mergedArgs(main), {
-              structured: true,
-              noOptionalLocks: true,
-              allowNonZeroExit: true,
-              token,
-            }),
-        });
-        if (res.exitCode === 0) names = mergedBranches(res.stdout, snap.refs, main);
-      } catch {
-        // Cancelled by a mutation: the push after it asks again.
+    if (cached?.key === key) return cached.read;
+    const read = (async (): Promise<{ main: string | undefined; names: readonly string[] }> => {
+      let names: readonly string[] = [];
+      if (main !== undefined) {
+        try {
+          const res = await repo.queue.enqueue({
+            label: 'merged branches',
+            kind: 'read',
+            run: (git, token) =>
+              git.exec(repo.root, mergedArgs(main), {
+                structured: true,
+                noOptionalLocks: true,
+                allowNonZeroExit: true,
+                token,
+              }),
+          });
+          if (res.exitCode === 0) names = mergedBranches(res.stdout, snap.refs, main);
+        } catch {
+          // Cancelled by a mutation: the push after it asks again.
+        }
       }
-    }
-    const entry = { key, main, names };
-    this.mergedCache.set(repo.root, entry);
-    return entry;
+      return { main, names };
+    })();
+    this.mergedCache.set(repo.root, { key, read });
+    return read;
   }
 
   private actionDeps(): PanelActionDeps {

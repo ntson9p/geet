@@ -31,6 +31,7 @@ import { ReposInView } from './reposInView';
 import { RepositoriesViewProvider } from './repositoriesView';
 import { INTELLIJ_KEYMAP_SETTING } from '../ui/accelerators';
 import { askRepo } from '../ui/chooseRepo';
+import { untilAllReposOpen, untilEditorRepoOpen } from '../ui/reposOpening';
 import { showInfo } from '../ui/notices';
 import { repoRootOf } from '../ui/rowContext';
 import { writeSetting } from '../ui/writeSetting';
@@ -104,6 +105,15 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     const uri = vscode.window.activeTextEditor?.document.uri;
     return (uri && core.repoForUri(uri)) ?? core.repos[0];
   };
+  /**
+   * POST-P14ed: `pickRepo`, once the editor's repository is open when nothing
+   * is named and it is still opening — it is opened next — so the editor's is
+   * still the one taken, not the first in its place.
+   */
+  const pickRepoSettled = async (repoRoot?: unknown): Promise<RepoHandle | undefined> => {
+    if (repoRoot === undefined || repoRoot === null) await untilEditorRepoOpen(core);
+    return pickRepo(repoRoot);
+  };
 
   const actions: BranchAction[] = createBranchActions({
     ops,
@@ -123,7 +133,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
   // with more than one root the popup opens at the project level and only
   // starts with that repository's row selected.
   setBranchesOpenHandler(async (repoRoot) => {
-    const repo = pickRepo(repoRoot);
+    const repo = await pickRepoSettled(repoRoot);
     if (!repo) return;
     await showBranchesPopup(core, repo, serviceFor, ops, actions, {
       extensionUri: context.extensionUri,
@@ -252,8 +262,13 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
       set: (value) => void context.workspaceState.update(REPOS_IN_VIEW_KEY, [...value]),
     },
     () => core.repos.map((r) => r.root),
+    canonicalKey,
+    () => core.pendingRoots,
   );
   context.subscriptions.push({ dispose: () => reposInView.dispose() });
+  // POST-P14ed: the repositories picked open next, while the window's others
+  // are still opening, so that what the pick shows is soon there.
+  for (const root of [...reposInView.picked].reverse()) void core.whenRepoOpen(root);
   // The Command Palette offers Show All Repositories while a pick narrows the
   // list: a repository opening or closing can widen or narrow it too.
   const syncNarrowed = (): void =>
@@ -388,7 +403,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
   };
 
   register('geet.branches.new', async (repoRoot) => {
-    const repo = pickRepo(repoRoot);
+    const repo = await pickRepoSettled(repoRoot);
     if (repo) await ops.newBranchFrom(repo, 'HEAD');
   });
   register('geet.branches.checkout', async (node) => {
@@ -468,19 +483,19 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     await action.run(ctx);
   };
   /** `(node | repoRoot, name)` — both the tree rows and the palette. */
-  const actionArgs = (
+  const actionArgs = async (
     a: unknown,
     b: unknown,
-  ): { repo: RepoHandle; name: string } | undefined => {
+  ): Promise<{ repo: RepoHandle; name: string } | undefined> => {
     const fromNode = branchArg(a);
     if (fromNode) return fromNode;
-    const repo = pickRepo(a);
+    const repo = await pickRepoSettled(a);
     if (repo && typeof b === 'string' && b.length > 0) return { repo, name: b };
     return undefined;
   };
   const registerAction = (commandId: string, actionId: string): void => {
     register(commandId, async (a, b) => {
-      const arg = actionArgs(a, b);
+      const arg = await actionArgs(a, b);
       if (arg) await runAction(actionId, arg.repo, arg.name);
     });
   };
@@ -519,7 +534,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
   };
   const registerTracked = (commandId: string, actionId: string): void => {
     register(commandId, async (a, b) => {
-      const arg = actionArgs(a, b);
+      const arg = await actionArgs(a, b);
       if (arg) await runTrackedAction(actionId, arg.repo, arg.name);
     });
   };
@@ -549,7 +564,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
    * local branch can carry the same name.
    */
   register('geet.branches.showActions', async (repoRoot, name, type) => {
-    const repo = pickRepo(repoRoot);
+    const repo = await pickRepoSettled(repoRoot);
     if (!repo || typeof name !== 'string') return;
     const ref = repo.model.snapshot.refs.find(
       (r) => r.name === name && (typeof type !== 'string' || r.type === type),
@@ -560,12 +575,14 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
   register('geet.branches.showCommonActions', async (name, kind) => {
     if (typeof name !== 'string') return;
     if (kind !== 'local' && kind !== 'remote' && kind !== 'tag') return;
+    // POST-P14ed: a branch common to every repository the window has.
+    await untilAllReposOpen(core);
     await showCommonBranchActions(core, { name, kind }, actions);
   });
 
   // The hub verbs the popup lists need real command ids of their own.
   register('geet.branch.new', async (repoRoot) => {
-    const repo = pickRepo(repoRoot);
+    const repo = await pickRepoSettled(repoRoot);
     if (repo) await ops.newBranchFrom(repo, 'HEAD');
   });
   register('geet.branches.checkoutRevision', async (repoRoot) => {
@@ -599,12 +616,16 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
         : Array.isArray(roots)
           ? roots.filter((r): r is string => typeof r === 'string')
           : [];
+    // POST-P14ed: the palette's is every repository the window has.
+    if (named.length === 0) await untilAllReposOpen(core);
     const repos = named.length > 0 ? reposOf(core, named) : core.repos;
     await pickAndCheckoutAcross(core, repos);
   });
 
   // new-way-4: the finished branches — merged, or their remote branch gone — in one pick.
   register('geet.branches.cleanup', async (root) => {
+    // POST-P14ed: without a root, every repository the window has.
+    if (typeof root !== 'string') await untilAllReposOpen(core);
     await cleanUpBranches(core, typeof root === 'string' ? [root] : undefined);
   });
 

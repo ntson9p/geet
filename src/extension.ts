@@ -12,6 +12,7 @@ import { registerPhase13Dialogs } from './scm/dialogs/register';
 import { registerDiffControls } from './diff/register';
 import { registerPhase07StashShelve } from './stash/register';
 import { DEMO_METHODS } from './shared/protocol';
+import { loadSystemDates } from './ui/systemDates';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from './ui/webviewHost';
 
 /**
@@ -35,6 +36,9 @@ export function activate(context: vscode.ExtensionContext): GeetApi {
   // P10-T4: shared with registerPhases (async, runs after the sync path) so
   // the activation telemetry event reports the real sync-path duration.
   const perf = { activationSyncMs: 0 };
+  // POST-P14ed: the system's date format (one `reg query` on Windows) is read
+  // from the start, so that the views showing dates do not wait for it.
+  void loadSystemDates();
   // -- Core bootstrap (P0-T7) ---------------------------------------------
   // Async on purpose: activation's sync path stays within budget; consumers
   // await the promise.
@@ -48,7 +52,15 @@ export function activate(context: vscode.ExtensionContext): GeetApi {
 
   perf.activationSyncMs = performance.now() - activationStart;
   return {
-    getCore: () => (process.env['GEET_TEST'] === '1' ? corePromise : undefined),
+    // POST-P14ed: Geet registers once its first repositories are open; the
+    // hook still resolves once every repository the window found is.
+    getCore: () =>
+      process.env['GEET_TEST'] === '1'
+        ? corePromise?.then(async (core) => {
+            await core?.initialScan;
+            return core;
+          })
+        : undefined,
     perf,
   };
 }

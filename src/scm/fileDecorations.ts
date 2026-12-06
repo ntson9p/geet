@@ -59,7 +59,12 @@ export class GeetFileDecorationProvider implements vscode.FileDecorationProvider
   constructor(private readonly core: Core) {
     for (const repo of core.repos) this.watch(repo.root, repo.model.onDidChange.bind(repo.model));
     this.subs.push(
-      core.onDidAddRepo((repo) => this.watch(repo.root, repo.model.onDidChange.bind(repo.model))),
+      core.onDidAddRepo((repo) => {
+        this.watch(repo.root, repo.model.onDidChange.bind(repo.model));
+        // POST-P14ed: it joins with its status already read, so no status event
+        // follows; files the Explorer drew meanwhile are asked about again.
+        this._onDidChange.fire(undefined);
+      }),
     );
   }
 

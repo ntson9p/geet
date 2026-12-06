@@ -38,12 +38,23 @@ export function parseSnapUri(uri: vscode.Uri): SnapQuery | undefined {
 }
 
 export class SnapContentProvider implements vscode.TextDocumentContentProvider {
-  constructor(private readonly storeFor: (repoRoot: string) => SnapshotStore | undefined) {}
+  /**
+   * @param whenOpen POST-P14ed: settles once the repository is open, when it
+   * is still opening — a snapshot an editor the window restores asks for.
+   */
+  constructor(
+    private readonly storeFor: (repoRoot: string) => SnapshotStore | undefined,
+    private readonly whenOpen?: (repoRoot: string) => Promise<unknown>,
+  ) {}
 
-  provideTextDocumentContent(uri: vscode.Uri): string {
+  async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
     const q = parseSnapUri(uri);
     if (!q) return '';
-    const store = this.storeFor(q.repo);
+    let store = this.storeFor(q.repo);
+    if (store === undefined && this.whenOpen !== undefined) {
+      await this.whenOpen(q.repo);
+      store = this.storeFor(q.repo);
+    }
     const bytes = store?.read(q.id, q.rel);
     return bytes ? bytes.toString('utf8') : '';
   }
