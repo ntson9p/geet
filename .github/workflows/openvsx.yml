@@ -1,0 +1,99 @@
+# Open VSX (POST-P14ee): the registry that VS Code's relatives — Cursor,
+# Windsurf, VSCodium and others — install extensions from, where Geet is
+# `ntson9p.geet` too. Its first version there, 0.2.0, was published by hand
+# with a token; this workflow publishes every release since.
+#
+# When: after a Release run (release.yml) succeeds. That run publishes only once
+# the `marketplace` environment's reviewers approve it, so what goes to Open VSX
+# is the very VSIX the Marketplace took: the run's `geet-vsix` artifact. By
+# hand (Actions › Open VSX › Run workflow, with a release tag), to catch up a
+# version or to retry one: the tag's Release run artifact, or, once that has
+# expired, its GitHub Release's VSIX. `--skip-duplicate` makes a version Open
+# VSX already has a success, so a retry never fails on it.
+#
+# The channel is the VSIX's own: `vsce package --pre-release` (an odd minor)
+# marks the package as a pre-release, and Open VSX reads that mark.
+#
+# Authentication is Trusted Publishing (`ovsx publish --trusted-publishing`):
+# GitHub's OIDC token is exchanged for an Open VSX token that lasts minutes and
+# may publish only this extension. No token is stored. The registration at
+# open-vsx.org names this repository, this file and the `open-vsx` environment,
+# whose deployment rule lets only main publish (a registration is not tied to
+# a branch): renaming any of them needs the registration made again
+# (docs/releasing.md). ovsx comes from the lockfile, signature-audited.
+name: Open VSX
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, e.g. v0.2.5
+        required: true
+
+# Least privilege; the publish job asks for what it needs.
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: publish → Open VSX
+    # After a Release run, only one that succeeded: tested, approved and on the Marketplace.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: open-vsx
+    permissions:
+      contents: read # the GitHub Release's VSIX
+      actions: read # the Release run's artifact
+      id-token: write # the OIDC token `ovsx publish --trusted-publishing` exchanges
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Lockfile provenance audit
+        run: npm audit signatures
+      # The tag and run come in through env, never into the script's text.
+      - name: Fetch the released VSIX
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_run ]; then tag="$RUN_TAG"; run="$RUN_ID"; else tag="$INPUT_TAG"; run=""; fi
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "not a release tag: $tag" >&2
+            exit 1
+          fi
+          ver="${tag#v}"
+          if [ -z "$run" ]; then
+            run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --branch "$tag" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          fi
+          mkdir vsix
+          if [ -n "$run" ] && gh run download "$run" --repo "$GITHUB_REPOSITORY" --name geet-vsix --dir vsix; then
+            echo "the VSIX of Release run $run"
+          else
+            # Artifacts expire; a stable version's GitHub Release keeps its VSIX.
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'geet-*.vsix' --dir vsix
+            echo "the VSIX of GitHub Release $tag"
+          fi
+          # Exactly the tag's VSIX, and its own manifest says so.
+          found="$(ls vsix)"
+          if [ "$found" != "geet-$ver.vsix" ]; then
+            echo "expected geet-$ver.vsix alone, found: $found" >&2
+            exit 1
+          fi
+          id="$(unzip -p "vsix/geet-$ver.vsix" extension/package.json | node -e "let s='';process.stdin.on('data',(d)=>{s+=d}).on('end',()=>{const p=JSON.parse(s);console.log(p.publisher+'.'+p.name+'@'+p.version)})")"
+          if [ "$id" != "ntson9p.geet@$ver" ]; then
+            echo "the VSIX is $id, not ntson9p.geet@$ver" >&2
+            exit 1
+          fi
+      - name: ovsx publish
+        run: npx ovsx publish --packagePath vsix/*.vsix --skip-duplicate --trusted-publishing
