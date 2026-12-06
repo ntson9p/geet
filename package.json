@@ -4824,6 +4824,7 @@
     "esbuild": "^0.25.0",
     "eslint": "^9.20.0",
     "mocha": "^10.8.2",
+    "ovsx": "^1.4.0",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.72.2",
     "vitest": "^4.1.12"

@@ -8,7 +8,8 @@ an older "Git Tree". The pipeline is
 packages and publishes. It was authored in P10-T5 and readied for its first run in POST-P14cr;
 the [one-time set-up](#one-time-set-up) below must be done before it can publish. It publishes
 with [Trusted Publishing](#release-flow-what-the-workflow-does-on-git-tag-vxyz--git-push-origin-vxyz),
-so no token is stored (POST-P14cx).
+so no token is stored (POST-P14cx). Each release then goes to [Open VSX](#open-vsx) too, for
+Cursor, Windsurf, VSCodium and the other editors that install from there (POST-P14ee).
 
 ## Versioning
 
@@ -127,6 +128,47 @@ job and environment because a policy names one environment.
 Third-party actions in release.yml are pinned to commit shas — re-verify them against the
 tags noted in the comments when bumping one.
 
+## Open VSX
+
+VS Code's relatives — Cursor, Windsurf, VSCodium and others — install extensions from
+[Open VSX](https://open-vsx.org/extension/ntson9p/geet), not from the Marketplace. Geet is
+`ntson9p.geet` there too; its first version, 0.2.0, was published by hand with a token.
+
+[.github/workflows/openvsx.yml](../.github/workflows/openvsx.yml) publishes every release since
+(POST-P14ee):
+
+- **After each Release run that succeeds**, so only once the `marketplace` environment's
+  reviewers have approved it. It publishes the very VSIX the Marketplace took (the run's
+  `geet-vsix` artifact) with `ovsx publish --trusted-publishing`, so no token is stored. A
+  VSIX packaged as a pre-release (an odd minor) is one on Open VSX too.
+- **By hand**, to catch up a version or to retry one: *Actions › Open VSX › Run workflow*, with
+  the release tag (`v0.2.5`), or `gh workflow run openvsx.yml -f tag=v0.2.5`. It takes the
+  tag's Release run artifact or, once that has expired (90 days), the VSIX of its GitHub
+  Release. A version Open VSX already has is skipped, not an error.
+
+**One-time set-up** (done once; renaming the repository, the workflow file or the environment
+needs the registration deleted and made again):
+
+1. **Namespace.** The `ntson9p` namespace must be owned (it is verified), and the publisher's
+   Eclipse account must have signed the Open VSX Publisher Agreement — both done for 0.2.0.
+2. **GitHub environment** `open-vsx`, with a deployment branch rule that allows only `main`: an
+   Open VSX registration is not tied to a branch, so the environment is what keeps other
+   branches from publishing. It needs no reviewers (the Release run's approval comes first)
+   and no secret.
+3. **Trusted publisher.** At <https://open-vsx.org/user-settings/trusted-publishers>, signed in
+   as the namespace's owner, pick the namespace `ntson9p` and the extension `geet`, choose
+   *GitHub Actions*, and enter:
+
+   | Field | Value |
+   | --- | --- |
+   | Organization or User name | `ntson9p` |
+   | Repository name | `geet` |
+   | Workflow filename | `openvsx.yml` |
+   | Environment name | `open-vsx` |
+
+   An extension has one trusted publisher at a time. `package.json#publisher` must match the
+   namespace's case exactly (`ntson9p`).
+
 ## A release
 
 1. Set `package.json#version` (and the root `version` in `package-lock.json`), and move
@@ -135,6 +177,8 @@ tags noted in the comments when bumping one.
 3. Commit, push `main`, then tag and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 4. After the first publish, read the listing on the Marketplace: the icon, the banner colour
    (`galleryBanner`), the README's screenshots and links.
+5. Once the Release run has published, the Open VSX run follows by itself; it lists the
+   version at <https://open-vsx.org/extension/ntson9p/geet> a few minutes later.
 
 **Publishing by hand** (without the workflow): `npm run package`, then
 `npx vsce publish --pre-release --packagePath geet-0.1.0.vsix` for a pre-release
