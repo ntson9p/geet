@@ -22,6 +22,18 @@ export interface ApplyPatchOptions {
   whitespaceFix?: boolean;
   /** Force content-apply even for mailbox patches (the dialog's choice). */
   contentOnly?: boolean;
+  /**
+   * POST-P14eb: try a plain `git apply` first, which writes the working tree
+   * alone and leaves the index as it is, and fall back to `--3way` (which
+   * updates the index) only when that does not apply cleanly. What the log's
+   * Cherry-Pick and Revert Selected Changes use: neither stages anything.
+   */
+  worktreeFirst?: boolean;
+  /** The queue's label for the operation, shown while it runs. */
+  label?: string;
+  /** A Local History snapshot of these absolute paths first, under this label. */
+  snapshotLabel?: string;
+  snapshotPaths?: readonly string[];
 }
 
 export interface ApplyPatchResult {
@@ -70,8 +82,15 @@ export async function applyPatchFile(
   const mailbox = isMailboxPatch(text) && opts.contentOnly !== true && opts.reverse !== true;
 
   return repo.queue.enqueue<ApplyPatchResult>({
-    label: mailbox ? 'apply patch (git am)' : 'apply patch',
+    label: opts.label ?? (mailbox ? 'apply patch (git am)' : 'apply patch'),
     kind: 'mutate',
+    ...(opts.snapshotLabel !== undefined
+      ? {
+          isDestructive: true,
+          snapshotLabel: opts.snapshotLabel,
+          ...(opts.snapshotPaths !== undefined ? { snapshotPaths: opts.snapshotPaths } : {}),
+        }
+      : {}),
     run: async (git, token) => {
       if (mailbox) {
         const am = await git.exec(repo.root, ['am', '-3', patchFsPath], {
@@ -85,6 +104,16 @@ export async function applyPatchFile(
         // Never leave a paused am session behind — restore, then degrade to a
         // content-only apply of the same file below.
         await git.exec(repo.root, ['am', '--abort'], { allowNonZeroExit: true, token });
+      }
+
+      if (opts.worktreeFirst === true) {
+        const plain = ['apply'];
+        if (opts.reverse === true) plain.push('--reverse');
+        if (opts.pDepth !== undefined) plain.push(`-p${opts.pDepth}`);
+        if (opts.whitespaceFix === true) plain.push('--whitespace=fix');
+        plain.push(patchFsPath);
+        const clean = await git.exec(repo.root, plain, { structured: true, allowNonZeroExit: true, token });
+        if (clean.exitCode === 0) return { status: 'applied', rejected: [], appliedAsCommits: false };
       }
 
       const args = ['apply'];

@@ -2026,6 +2026,54 @@
         "title": "%geet.command.log.createPatch.title%"
       },
       {
+        "command": "geet.log.file.showDiff",
+        "title": "%geet.command.log.file.showDiff.title%"
+      },
+      {
+        "command": "geet.log.file.open",
+        "title": "%geet.command.log.file.open.title%"
+      },
+      {
+        "command": "geet.log.file.showAtRevision",
+        "title": "%geet.command.log.file.showAtRevision.title%"
+      },
+      {
+        "command": "geet.log.file.compareWithLocal",
+        "title": "%geet.command.log.file.compareWithLocal.title%"
+      },
+      {
+        "command": "geet.log.file.compareBeforeWithLocal",
+        "title": "%geet.command.log.file.compareBeforeWithLocal.title%"
+      },
+      {
+        "command": "geet.log.file.copyPath",
+        "title": "%geet.command.log.file.copyPath.title%"
+      },
+      {
+        "command": "geet.log.file.copyRelativePath",
+        "title": "%geet.command.log.file.copyRelativePath.title%"
+      },
+      {
+        "command": "geet.log.file.cherryPick",
+        "title": "%geet.command.log.file.cherryPick.title%"
+      },
+      {
+        "command": "geet.log.file.revert",
+        "title": "%geet.command.log.file.revert.title%"
+      },
+      {
+        "command": "geet.log.file.get",
+        "title": "%geet.command.log.file.get.title%"
+      },
+      {
+        "command": "geet.log.file.createPatch",
+        "title": "%geet.command.log.file.createPatch.title%"
+      },
+      {
+        "command": "geet.log.file.historyUpToHere",
+        "title": "%geet.command.log.file.historyUpToHere.title%"
+      },
+      {
         "command": "geet.log.fixup",
         "title": "%geet.command.log.fixup.title%"
       },
@@ -2594,6 +2642,54 @@
         },
         {
           "command": "geet.log.createPatch",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.showDiff",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.open",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.showAtRevision",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.compareWithLocal",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.compareBeforeWithLocal",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.copyRelativePath",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.cherryPick",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.revert",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.get",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.createPatch",
+          "when": "false"
+        },
+        {
+          "command": "geet.log.file.historyUpToHere",
           "when": "false"
         },
         {
@@ -4158,6 +4254,91 @@
           "command": "geet.log.openOnRemote",
           "when": "webviewId == 'geet.log' && webviewSection == 'commit' && !geet.multiCommit",
           "group": "8_remote@1"
+        },
+        {
+          "command": "geet.log.file.showDiff",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "geet.log.file.open",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logHasAfter",
+          "group": "1_open@2"
+        },
+        {
+          "command": "geet.log.file.showAtRevision",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logHasAfter",
+          "group": "1_open@3"
+        },
+        {
+          "command": "geet.log.file.compareWithLocal",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && geet.logHasAfter",
+          "group": "2_compare@1"
+        },
+        {
+          "command": "geet.log.file.compareBeforeWithLocal",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && geet.logHasBefore",
+          "group": "2_compare@2"
+        },
+        {
+          "command": "geet.revealFileInOS.windows",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isWindows",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFileInOS.mac",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isMac",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFileInOS.linux",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isLinux",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealInExplorer",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted",
+          "group": "3_reveal@2"
+        },
+        {
+          "command": "geet.revealFolderInExplorer",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted",
+          "group": "3_reveal@2"
+        },
+        {
+          "command": "geet.log.file.copyPath",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "group": "4_copy@1"
+        },
+        {
+          "command": "geet.log.file.copyRelativePath",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "group": "4_copy@2"
+        },
+        {
+          "command": "geet.log.file.cherryPick",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "group": "5_apply@1"
+        },
+        {
+          "command": "geet.log.file.revert",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "group": "5_apply@2"
+        },
+        {
+          "command": "geet.log.file.get",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && geet.logHasAfter",
+          "group": "5_apply@3"
+        },
+        {
+          "command": "geet.log.file.createPatch",
+          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "group": "5_apply@4"
+        },
+        {
+          "command": "geet.log.file.historyUpToHere",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logOneFile",
+          "group": "6_history@1"
         },
         {
           "command": "geet.rebase.row.resetAction",

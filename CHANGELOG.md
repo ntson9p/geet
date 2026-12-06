@@ -6,6 +6,18 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Added — a menu for the Log's Changed Files
+
+- **Right-click a file in a commit's Changed Files** for its own menu, in place of the
+  webview's Cut, Copy and Paste: **Show Diff**, **Open File**, **Show File at Revision**;
+  **Compare with Local** and **Compare Before with Local**; **Reveal in File Explorer** and
+  **Reveal in Explorer View**, which shows the file in VS Code's Explorer; **Copy Path** and
+  **Copy Relative Path**; **Cherry-Pick Selected Changes**, **Revert Selected Changes**, **Get
+  from Revision…** and **Create Patch…**; and **History Up to Here**.
+- It acts on every selected file, and a folder or the repository row acts on the files under
+  it. Cherry-Pick, Revert and Get change only your working tree: nothing is committed or
+  staged, and a Local History snapshot of the files is taken first.
+
 ### Fixed — Geet shows sooner in a new window
 
 - **Geet no longer waits for every repository.** A new window showed Geet's panels empty, and
@@ -15,8 +27,8 @@ pre-release convention (odd minor = pre-release).
   repositories its panels fill in about 7 seconds sooner, half the wait. A project of one
   repository opens as before.
 - **Fewer `git` runs as a window opens** (164 instead of 224 for 20 repositories): a folder
-  whose own `.git` plainly makes it a repository is no longer checked with `git` first, reads
-  several panels made of the same repository are shared instead of repeated, and commit
+  whose own `.git` plainly makes it a repository is no longer checked with `git` first, the reads
+  several panels make of the same repository are shared instead of repeated, and commit
   templates and the large-repository check are read a few at a time instead of all at once.
 - **Nothing changes meaning while the rest open.** A command that acts on every repository, or
   asks you to pick one, waits until they are all open (*Geet: opening repositories…* in the
