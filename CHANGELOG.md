@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-12-06
+
 ### Added — a menu for the Log's Changed Files
 
 - **Right-click a file in a commit's Changed Files** for its own menu, in place of the
