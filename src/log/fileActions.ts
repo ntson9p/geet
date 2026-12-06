@@ -48,6 +48,7 @@ import {
   LOG_FILE_COMMANDS,
   paneOrder,
   relativePathText,
+  relativeWithin,
   restoreGroups,
   shortRev,
   showDiffWalk,
@@ -231,14 +232,31 @@ export function registerLogFileActions(
     if (!args || !repo) return;
     const setting = vscode.workspace.getConfiguration('explorer').get('copyRelativePathSeparator');
     const lines = args.rowPaths.map((p) =>
-      relativePathText(
-        vscode.workspace.asRelativePath(vscode.Uri.file(fullPath(repo, p)), false),
-        setting,
-        process.platform,
-      ),
+      relativePathText(relativeToWorkspace(fullPath(repo, p)), setting, process.platform),
     );
     await vscode.env.clipboard.writeText(joinCopiedPaths(lines, process.platform));
   });
+
+  /**
+   * The path below its workspace folder, as VS Code's Explorer copies it. A
+   * repository's root is its real path; a workspace folder opened through a
+   * link or a Windows 8.3 short name spells the same folder otherwise, and
+   * VS Code then gives the full path back: the folders' real paths answer.
+   */
+  function relativeToWorkspace(full: string): string {
+    const viaVsCode = vscode.workspace.asRelativePath(vscode.Uri.file(full), false);
+    if (!path.isAbsolute(viaVsCode)) return viaVsCode;
+    const real: string[] = [];
+    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+      if (folder.uri.scheme !== 'file') continue;
+      try {
+        real.push(fs.realpathSync.native(folder.uri.fsPath));
+      } catch {
+        // A folder gone from the disk holds nothing.
+      }
+    }
+    return relativeWithin(full, real, path) ?? viaVsCode;
+  }
 
   // ---- Cherry-Pick · Revert · Get · Create Patch -----------------------------
 

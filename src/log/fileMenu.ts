@@ -210,6 +210,30 @@ export function relativePathText(relative: string, setting: unknown, platform: N
   return relative.replace(/[\\/]/gu, sep);
 }
 
+/**
+ * The path of `full` below the innermost of `folders` holding it, as VS Code
+ * picks the workspace folder, or undefined when none does (nor for a folder
+ * itself). Copy Relative Path asks VS Code
+ * first; this answers when the workspace folder was opened by another
+ * spelling of the same folder than the repository's root — through a link
+ * (macOS's `/var` for `/private/var`) or a Windows 8.3 short name — once the
+ * caller has given the folders' real paths. `p`: the platform's `path`.
+ */
+export function relativeWithin(
+  full: string,
+  folders: readonly string[],
+  p: { relative(from: string, to: string): string; isAbsolute(path: string): boolean },
+): string | undefined {
+  let best: string | undefined;
+  for (const folder of folders) {
+    const rel = p.relative(folder, full);
+    const inside = rel !== '' && rel !== '..' && !rel.startsWith('../') && !rel.startsWith('..\\') && !p.isAbsolute(rel);
+    // The innermost folder leaves the shortest path below it.
+    if (inside && (best === undefined || rel.length < best.length)) best = rel;
+  }
+  return best;
+}
+
 /** Several copied paths, one a line, as VS Code joins them: `\r\n` on Windows. */
 export function joinCopiedPaths(lines: readonly string[], platform: NodeJS.Platform): string {
   return lines.join(platform === 'win32' ? '\r\n' : '\n');
