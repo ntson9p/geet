@@ -171,6 +171,8 @@ describe('assembleCommitTree groups map (P14-T2)', () => {
       kind: 'group',
       shows: 'list',
       targets: [{ repoRoot: 'D:/repos/demo', listId: 'default' }],
+      // POST-P14ef: the copies that have changes (here, the one).
+      changedTargets: [{ repoRoot: 'D:/repos/demo', listId: 'default' }],
       isDefault: true,
       checkable: true,
       repoRoot: 'D:/repos/demo',

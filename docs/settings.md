@@ -230,7 +230,7 @@ The order of the Branches panel's Tags tab, and of tags a search finds. Changed 
 
 ### `geet.smartCheckout.behavior`
 
-When a checkout is blocked by local changes: ask (IntelliJ-style dialog), auto (always smart-checkout via stash), or never (just report).
+When a checkout is blocked by local changes: ask (a dialog, as in IntelliJ IDEA), auto (always smart-checkout via stash), or never (just report).
 
 - Type: `string` · Default: `"ask"`
 - Values:
@@ -361,7 +361,7 @@ Override for conflicted files in Geet's own views. Empty follows the theme.
 
 ### `geet.commit.paradigm`
 
-How commits are assembled: IntelliJ-style changelists (index-bypassing checked-file commits) or native git staging.
+How commits are assembled: changelists, as in IntelliJ IDEA (index-bypassing checked-file commits), or native git staging.
 
 - Type: `string` · Default: `"changelists"`
 - Scope: `window`
