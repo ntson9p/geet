@@ -1,14 +1,14 @@
 /**
- * The README's screenshots, one scene each (docs/screenshots.md). `prepare`
- * sets up what every scene shares — three changelists, a commit message, the
- * Log on the `web` repository with every branch — then each scene lays the
- * window out for itself, takes its image, and puts back what it changed for
- * the scenes after it.
+ * The README's still screenshots, one scene each (docs/screenshots.md); its
+ * animated clips are in clips.mjs, which shares the helpers here. `prepare`
+ * sets up what every scene and clip shares — three changelists, a commit
+ * message, the Log on the `web` repository with every branch — then each
+ * scene lays the window out for itself, takes its image, and puts back what
+ * it changed for the scenes after it.
  *
  * A scene's `files` are the images it writes to docs/images/; the README
  * shows each of them (test/unit/scripts/screenshots.test.ts).
  */
-import { CONFLICT } from './demoHistory.mjs';
 
 /** @typedef {ReturnType<typeof import('./driver.mjs').createDriver>} Driver */
 /** @typedef {import('@playwright/test').Frame} Frame */
@@ -23,11 +23,11 @@ export const CHANGELISTS = [
 /** What Ava is about to commit. */
 export const COMMIT_MESSAGE = 'Plan a week of meals\n\nA week view with drag and drop between days, and an endpoint\nthat removes a planned meal.';
 
-/** The commit the Log shows in detail, and the one the interactive rebase starts from. */
+/** The commit the Log clip and the Push dialog show in detail, and the one the interactive rebase starts from. */
 export const LOG_COMMIT = 'Make a shopping list from the week’s meals';
 
 /**
- * The rebase scene's plan, oldest commit first: before pushing, each fix is
+ * The rebase clip's plan, oldest commit first: before pushing, each fix is
  * folded into the commit it fixes. (Only fixups: the editor's summary reads
  * "1 squashes" for one squash, a plural it always adds.)
  */
@@ -47,7 +47,7 @@ function escapeRegExp(s) {
 const exactly = (s) => new RegExp(`^${escapeRegExp(s)}$`, 'u');
 
 /** The Commit window's rows. */
-function commitWindow(/** @type {Driver} */ d, /** @type {Frame} */ f) {
+export function commitWindow(/** @type {Driver} */ d, /** @type {Frame} */ f) {
   const rows = '[data-testid="commit-tree"] [role="treeitem"]';
   return {
     frame: f,
@@ -75,7 +75,7 @@ function commitWindow(/** @type {Driver} */ d, /** @type {Frame} */ f) {
 }
 
 /** The main Log tab's parts. */
-function logTab(/** @type {Frame} */ f) {
+export function logTab(/** @type {Frame} */ f) {
   const tab = '[data-testid="log-tab-log"]';
   return {
     frame: f,
@@ -93,7 +93,7 @@ function logTab(/** @type {Frame} */ f) {
  * @param {Driver} d
  * @param {{ width: number, height: number, sidebar?: number | false, panel?: number | 'max' | false }} l
  */
-async function layout(d, l) {
+export async function layout(d, l) {
   await d.viewport({ width: l.width, height: l.height });
   const sidebarShown = await d.isShown('.part.sidebar');
   if ((l.sidebar !== false) !== sidebarShown) await d.command('View: Toggle Primary Side Bar Visibility');
@@ -187,7 +187,7 @@ export async function prepare(d) {
  * Types the commit message, the subject line in view. Geet keeps a draft per
  * repository (the active editor's), so a scene that opens an editor types it again.
  */
-async function typeMessage(/** @type {Driver} */ d, /** @type {ReturnType<typeof commitWindow>} */ cw) {
+export async function typeMessage(/** @type {Driver} */ d, /** @type {ReturnType<typeof commitWindow>} */ cw) {
   const message = cw.frame.locator('textarea[data-testid="commit-message"]');
   if ((await message.inputValue()) !== COMMIT_MESSAGE) await message.fill(COMMIT_MESSAGE);
   await message.evaluate((el) => {
@@ -211,7 +211,7 @@ async function typeMessage(/** @type {Driver} */ d, /** @type {ReturnType<typeof
  * @param {ReturnType<typeof logTab>} log
  * @param {boolean} shown
  */
-async function logBranchesPane(d, log, shown) {
+export async function logBranchesPane(d, log, shown) {
   const open = log.tab.locator('[data-testid="pane-branches"] button[aria-label="Collapse Branches"]');
   const folded = log.tab.locator('[data-testid="pane-branches-collapsed"] button[aria-label="Expand Branches"]');
   if (shown && (await folded.count()) > 0) await d.clickRaw(folded);
@@ -220,41 +220,6 @@ async function logBranchesPane(d, log, shown) {
 
 /** @type {Scene[]} */
 export const SCENES = [
-  {
-    name: 'hero',
-    title: 'the whole window: the Commit window, a diff, and the Log',
-    files: ['hero.png'],
-    async run(d) {
-      await layout(d, { width: 1440, height: 900, sidebar: 380, panel: 480 });
-      await d.command('Geet: Focus on Commit View');
-      await d.setViewExpanded('Repositories', true);
-      await d.setViewExpanded('Branches', true);
-      // Room for the three changelists: VS Code's first split gives the Commit window less.
-      await d.dragViewEdge('Repositories', 548);
-      const cw = commitWindow(d, await d.frame('[data-testid="commit-tree"]'));
-      // Geet's diff of the coupon change, from its row's own menu.
-      const totals = cw.file('web', 'src/cart/totals.ts');
-      await cw.reveal(totals);
-      await d.clickRaw(totals.locator('.gt-tree-name'), { button: 'right' });
-      await d.contextMenuItem('Open Changes');
-      await d.page.locator('.monaco-diff-editor').first().waitFor({ timeout: 15000 });
-      // The diff opens on its first change, scrolled part-way into a line: from the top instead.
-      await d.sleep(800);
-      await d.keys('Control+Home');
-      await typeMessage(d, cw);
-      await cw.reveal(cw.list('Changes'));
-      const log = logTab(await d.frame('[data-testid="log-tab-log"] [data-gt-row]'));
-      await logBranchesPane(d, log, false);
-      await d.clickRaw(log.row(LOG_COMMIT).locator('.gt-log-subject'));
-      await log.details.waitFor({ timeout: 10000 });
-      await d.sleep(1500);
-      await d.parkMouse();
-      await d.shot('hero.png');
-    },
-    async cleanUp(d) {
-      await logBranchesPane(d, logTab(await d.frame('[data-testid="log-tab-log"] [data-gt-row]')), true);
-    },
-  },
   {
     name: 'commit',
     title: 'the Commit window: changelists, and a preview that leaves one change out',
@@ -297,76 +262,6 @@ export const SCENES = [
     },
   },
   {
-    name: 'log',
-    title: 'the Log: branches, the commit graph, changed files and details',
-    files: ['log.png'],
-    async run(d) {
-      await layout(d, { width: 1280, height: 760, sidebar: false, panel: 'max' });
-      const log = logTab(await d.frame('[data-testid="log-tab-log"] [data-gt-row]'));
-      await logBranchesPane(d, log, true);
-      await d.clickRaw(log.row(LOG_COMMIT).locator('.gt-log-subject'));
-      await log.details.waitFor({ timeout: 10000 });
-      await d.sleep(1200);
-      await d.parkMouse();
-      await d.shot('log.png', await d.partBox('.part.panel'));
-    },
-    async cleanUp(d) {
-      await layout(d, { width: 1440, height: 900, sidebar: 380, panel: 480 });
-    },
-  },
-  {
-    name: 'branches',
-    title: 'the branches popup: actions first, then every repository and its branches',
-    files: ['branches.png'],
-    async run(d) {
-      // Tall, so VS Code's logo in the empty editor area stays well below the popup.
-      await layout(d, { width: 1280, height: 1400, sidebar: false, panel: false });
-      await d.command('View: Close All Editors');
-      await d.command('Geet: Checkout Branch…');
-      await d.pick('web');
-      const popup = d.page.locator('.quick-input-widget');
-      await popup.waitFor({ state: 'visible', timeout: 10000 });
-      await d.sleep(1500);
-      await d.parkMouse();
-      const box = await popup.boundingBox();
-      if (!box) throw new Error('no popup');
-      const pad = 16;
-      const y = Math.max(0, box.y - pad);
-      await d.shot('branches.png', { x: box.x - pad, y, width: box.width + 2 * pad, height: box.y + box.height + pad - y });
-    },
-    async cleanUp(d) {
-      await d.keys('Escape');
-    },
-  },
-  {
-    name: 'rebase',
-    title: 'the interactive rebase editor, tidying a branch before it is pushed',
-    files: ['rebase.png'],
-    async run(d) {
-      await layout(d, { width: 1440, height: 900, sidebar: false, panel: 480 });
-      await d.command('View: Close All Editors');
-      const log = logTab(await d.frame('[data-testid="log-tab-log"] [data-gt-row]'));
-      await d.clickRaw(log.row(REBASE_PLAN[0].subject).locator('.gt-log-subject'), { button: 'right' });
-      await d.contextMenuItem('Interactively Rebase from Here…');
-      const editor = await d.frame('[data-testid="rebase-edit"]');
-      await layout(d, { width: 1200, height: 420, sidebar: false, panel: false });
-      for (const [i, step] of REBASE_PLAN.entries()) {
-        const row = editor.locator(`[data-gt-rebase-row="${i}"]`);
-        const subject = (await row.locator('.gt-rb-subject').textContent())?.trim();
-        if (subject !== step.subject) throw new Error(`rebase row ${i} is "${subject}", not "${step.subject}"`);
-        if (step.action !== 'pick') await row.locator('select').selectOption(step.action);
-        await d.sleep(300);
-      }
-      await d.sleep(600);
-      await d.parkMouse();
-      await d.shot('rebase.png', await d.partBox('.part.editor'));
-    },
-    async cleanUp(d) {
-      const editor = await d.frame('[data-testid="rebase-edit"]', 5000).catch(() => undefined);
-      if (editor) await d.clickRaw(editor.locator('[data-testid="cancel"]'));
-    },
-  },
-  {
     name: 'push',
     title: 'the Push dialog: two repositories at once, and the commands it will run',
     files: ['push.png'],
@@ -390,37 +285,6 @@ export const SCENES = [
     async cleanUp(d) {
       const dialog = await d.frame('[data-testid="push-commits"]', 5000).catch(() => undefined);
       if (dialog) await d.clickRaw(dialog.getByRole('button', { name: 'Cancel' }));
-    },
-  },
-  {
-    name: 'merge',
-    title: 'the connected merge editor on a real conflict',
-    files: ['merge.png'],
-    async run(d) {
-      await layout(d, { width: 1600, height: 720, sidebar: false, panel: false });
-      await d.command('View: Close All Editors');
-      try {
-        d.git(CONFLICT.repo, ['merge', '--no-edit', CONFLICT.branch]);
-      } catch {
-        // It stops on the conflict, as it should.
-      }
-      // Geet notices the conflict and opens "Files Merged with Conflicts" by itself.
-      const dialog = await d.frame('[data-testid="conflicts-list"]');
-      await d.clickRaw(dialog.getByRole('button', { name: 'Merge…' }));
-      // POST-P14dn: the connected panes, the default editor: one tab, a page.
-      const merge = await d.frame('[data-testid="merge-editor"] .monaco-editor', 20000);
-      await merge.locator('[data-testid="merge-status"]').filter({ hasText: /\S/ }).waitFor({ timeout: 20000 });
-      await layout(d, { width: 1600, height: 720, sidebar: false, panel: false });
-      // The code's colours come from VS Code's grammar, asked for by the page.
-      await d.sleep(2000);
-      await d.blur();
-      await d.parkMouse();
-      await d.shot('merge.png');
-    },
-    async cleanUp(d) {
-      await d.command('Abort File Merge').catch(() => undefined);
-      await d.command('Abort Operation').catch(() => undefined);
-      await d.command('View: Close All Editors').catch(() => undefined);
     },
   },
   {

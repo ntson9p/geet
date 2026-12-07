@@ -14,6 +14,7 @@ interface Manifest {
   name: string;
   displayName: string;
   description: string;
+  keywords: string[];
   version: string;
   publisher: string;
   icon: string;
@@ -56,6 +57,30 @@ describe('the Marketplace manifest', () => {
   it('lists no feature that was not built', () => {
     // GitHub/GitLab review was skipped by decision (README, section 7).
     expect(pkg.description).not.toMatch(/review/iu);
+  });
+
+  // POST-P14eg: the store page, so that searches find Geet.
+  it('has as many keywords as the Marketplace takes (30), each once, in lower case', () => {
+    // vsce refuses a 31st.
+    expect(pkg.keywords.length).toBeLessThanOrEqual(30);
+    expect(pkg.keywords.length).toBeGreaterThanOrEqual(25);
+    expect(new Set(pkg.keywords).size).toBe(pkg.keywords.length);
+    for (const k of pkg.keywords) expect(k).toBe(k.toLowerCase());
+    // Who Geet is for, and what VS Code lacks: the searches it should come up in.
+    for (const k of ['intellij', 'jetbrains', 'changelists', 'changelist', 'shelve', 'interactive rebase', 'merge editor']) {
+      expect(pkg.keywords).toContain(k);
+    }
+    // The category says it already.
+    expect(pkg.keywords).not.toContain('scm');
+  });
+
+  it('names IntelliJ IDEA only to say who Geet is for, never glued to another word', () => {
+    // JetBrains' brand rules: no "IntelliJ-grade" or "IntelliJ-style"; naming the product is fine.
+    expect(pkg.description).toMatch(/^Git the way IntelliJ IDEA users know it: /u);
+    for (const text of [pkg.description, read('README.md'), read('package.nls.json')]) {
+      expect(text).not.toMatch(/IntelliJ-(grade|style)/iu);
+    }
+    expect(pkg.displayName).not.toMatch(/IntelliJ|JetBrains/iu);
   });
 
   it('has a PNG icon of its own (the Marketplace refuses an SVG one)', () => {
@@ -184,6 +209,16 @@ describe('the README, as the Marketplace page', () => {
   it('says Geet is not affiliated with JetBrains', () => {
     // `\s+`: the README wraps its lines, so a space can be a line break.
     expect(readme).toMatch(/not\s+affiliated\s+with\s+or\s+endorsed\s+by\s+JetBrains/u);
+  });
+
+  it('links the trademark note to JetBrains, as their brand rules ask', () => {
+    const note = readme.slice(readme.lastIndexOf('\n---\n'));
+    expect(note).toContain('(https://www.jetbrains.com/idea/)');
+    expect(note).toContain('(https://www.jetbrains.com/)');
+  });
+
+  it('opens with who Geet is for, in the same words as the description', () => {
+    expect(readme.split('\n')[2]).toMatch(/^\*\*Git the way IntelliJ IDEA users know it, in VS Code\.\*\*/u);
   });
 
   it('is titled "Geet for Git", and says Geet is not the Git project’s', () => {

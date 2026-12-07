@@ -2,9 +2,10 @@
  * POST-P14cs: the README's screenshots are taken again by `npm run
  * screenshots` (docs/screenshots.md). Held here: the demo they show is made
  * up and comes out the same on every run, the run never uses the user's own
- * git or VS Code set-up, and the README shows only images the scenes make.
+ * git or VS Code set-up, and the README shows only images the scenes (and,
+ * since POST-P14eg, the clips) make.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -18,6 +19,7 @@ import {
   PEOPLE,
   REMOTE_BASE,
 } from '../../../scripts/screenshots/demo.mjs';
+import { CLIPS } from '../../../scripts/screenshots/clips.mjs';
 import { CONFLICT, HISTORY, SHOWCASE_FILE, text, WORKING_TREE } from '../../../scripts/screenshots/demoHistory.mjs';
 import { CHANGELISTS, LOG_COMMIT, REBASE_PLAN, SCENES } from '../../../scripts/screenshots/scenes.mjs';
 import { cleanEnv, SETTINGS, VIEWPORT, VSCODE_VERSION } from '../../../scripts/screenshots/vscode.mjs';
@@ -89,13 +91,13 @@ describe('the demo history', () => {
     }
   });
 
-  it('leaves uncommitted changes in web and api, the diff scene’s file among them', () => {
+  it('leaves uncommitted changes in web and api, the showcase file among them', () => {
     expect(Object.keys(WORKING_TREE['web'] ?? {})).toContain(SHOWCASE_FILE.file);
     expect(Object.keys(WORKING_TREE['api'] ?? {}).length).toBeGreaterThan(0);
     expect(SHOWCASE_FILE.repo).toBe('web');
   });
 
-  it('has the branch the merge scene merges, and both sides change the file it conflicts in', () => {
+  it('has the branch the merge clip merges, and both sides change the file it conflicts in', () => {
     const list = HISTORY[CONFLICT.repo] ?? [];
     expect(list.some((s) => s.op === 'branch' && s.name === CONFLICT.branch)).toBe(true);
     const touching = list.filter((s) => s.op === 'commit' && CONFLICT.file in s.files);
@@ -241,13 +243,28 @@ describe('the README’s images', () => {
     ...[...readme.matchAll(/<img[^>]+src="([^"]+)"/gu)].map((m) => m[1] ?? ''),
   ];
 
-  it('are the ones the scenes make, each a PNG in docs/images', () => {
-    const made = new Set(SCENES.flatMap((s) => s.files.map((f) => `docs/images/${f}`)));
+  it('are the ones the scenes and the clips make: a scene’s PNG or a clip’s GIF, in docs/images', () => {
+    // POST-P14eg: the clips' GIFs took the place of five stills (hero, log, branches, rebase, merge).
+    const stills = new Set(SCENES.flatMap((s) => s.files.map((f) => `docs/images/${f}`)));
+    const clips = new Set(CLIPS.map((c) => `docs/images/${c.file}`));
     expect(shown.length).toBeGreaterThan(3);
     for (const src of shown) {
-      expect(made.has(src), src).toBe(true);
+      expect(stills.has(src) || clips.has(src), src).toBe(true);
       const bytes = readFileSync(path.join(root, src));
-      expect(bytes.subarray(1, 4).toString('latin1'), src).toBe('PNG');
+      if (stills.has(src)) expect(bytes.subarray(1, 4).toString('latin1'), src).toBe('PNG');
+      else expect(bytes.subarray(0, 6).toString('latin1'), src).toBe('GIF89a');
+    }
+  });
+
+  it('docs/images holds only what a scene or a clip makes, and what the published page still loads', () => {
+    // A published version's page loads the README's images from main (vsce points them at
+    // raw/HEAD), so the stills 0.2.5's README shows stay until a newer version is published.
+    // Delete them, and this list, then.
+    const keptForThePublishedPage = ['branches.png', 'hero.png', 'log.png', 'merge.png', 'rebase.png'];
+    const made = new Set([...SCENES.flatMap((s) => [...s.files]), ...CLIPS.map((c) => c.file)]);
+    for (const file of keptForThePublishedPage) expect(made.has(file), file).toBe(false);
+    for (const file of readdirSync(path.join(root, 'docs', 'images'))) {
+      expect(made.has(file) || keptForThePublishedPage.includes(file), file).toBe(true);
     }
   });
 
