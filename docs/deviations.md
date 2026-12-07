@@ -494,8 +494,10 @@ therefore treated as one list. That is the deviation.
 active changelist, where IntelliJ has one per project. Nothing renders activeness in the tree, so
 this is invisible today, but `Set Active` on a merged row sets it in every repository rather than
 expressing a single project-level fact. Shelving also stays scoped: a shelf belongs to a
-repository, so the action is offered on repository rows and on single-root group rows, never on a
-row spanning several.
+repository, so the action is offered on repository rows, on single-root group rows, and on a row
+spanning several repositories whose changes are all in one of them (since POST-P14ef: the list is
+in every repository, empty in the others, so the row means that one's). A row with changes in
+several repositories has no Shelve Changes…; the repository rows under it each shelve their own.
 
 **What it does *not* affect.** Committing. `Commit` spans every repository with something ticked —
 one message, one commit each — and `Commit this changelist` on a merged row does the same,

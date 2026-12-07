@@ -3712,7 +3712,7 @@
         },
         {
           "command": "geet.shelf.shelve",
-          "when": "webviewId == 'geet.commit' && webviewSection == 'commitGroup' && listCheckable && !listSpansRepos && !listIsUnversioned",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitGroup' && listCheckable && listChangesInOneRepo && !listIsUnversioned",
           "group": "3_shelf@1"
         },
         {

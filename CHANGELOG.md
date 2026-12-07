@@ -6,6 +6,15 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Fixed — Shelve Changes… on a changelist, with several repositories
+
+- **Right-click a changelist to shelve it, with several repositories open.** A changelist is in
+  every repository of the project, so its row stood for all of them, and its menu had no *Shelve
+  Changes…*; only the repository row under it had. When the list's changes are all in one
+  repository, the list's own menu now has *Shelve Changes…*, and it shelves them. A list with
+  changes in several repositories is shelved from each repository row under it, as before: a shelf
+  belongs to one repository.
+
 ## [0.2.5] — 2026-12-06
 
 ### Added — a menu for the Log's Changed Files
