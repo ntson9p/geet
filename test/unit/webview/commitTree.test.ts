@@ -969,6 +969,60 @@ describe('the menu a changelist or repository row opens', () => {
     expect(ctx?.['repoRoot']).toBeUndefined();
   });
 
+  it('names the repositories a spanning changelist has changes in, for Shelve Changes… (POST-P14ef)', () => {
+    // A changelist is in every repository of the project: Login fix is in both,
+    // with changes in web only.
+    const model = assembleCommitTree(
+      state({
+        groupBy: 'changelist',
+        repos: [
+          repo('D:/repos/api', 'api', [defaultList([change('src/a.ts', true)]), namedList('fix-api', 'Login fix', [])], 0),
+          repo(
+            'D:/repos/web',
+            'web',
+            [defaultList([change('app.ts', true)]), namedList('fix-web', 'Login fix', [change('src/login.ts')])],
+            1,
+          ),
+        ],
+      }),
+    );
+    const fix = groupRowContext(model, '@g:name:Login fix');
+    expect(fix).toMatchObject({
+      webviewSection: 'commitGroup',
+      targets: [
+        { repoRoot: 'D:/repos/api', listId: 'fix-api' },
+        { repoRoot: 'D:/repos/web', listId: 'fix-web' },
+      ],
+      changedTargets: [{ repoRoot: 'D:/repos/web', listId: 'fix-web' }],
+      listSpansRepos: true,
+      listChangesInOneRepo: true,
+    });
+    // Still no repository of its own: Rename, Delete and Set Active act on every copy.
+    expect(fix?.['repoRoot']).toBeUndefined();
+    expect(fix?.['listId']).toBeUndefined();
+
+    // Changes in both: each repository row under it shelves its own.
+    const changes = groupRowContext(model, '@g:@default');
+    expect(changes).toMatchObject({ listSpansRepos: true, listChangesInOneRepo: false });
+    expect(changes?.['changedTargets']).toHaveLength(2);
+    expect(groupRowContext(model, '@g:@default@r:D:/repos/api')).toMatchObject({
+      webviewSection: 'commitRepo',
+      changedTargets: [{ repoRoot: 'D:/repos/api', listId: 'default' }],
+      listChangesInOneRepo: true,
+    });
+  });
+
+  it('gives a list of one repository Shelve Changes… as before, empty or not', () => {
+    const lone = assembleCommitTree(state());
+    expect(groupRowContext(lone, '@g:@default')).toMatchObject({ listSpansRepos: false, listChangesInOneRepo: true });
+    const empty = assembleCommitTree(state({ repos: [repo('D:/repos/demo', 'demo', [defaultList([])])] }));
+    expect(groupRowContext(empty, '@g:@default')).toMatchObject({
+      repoRoot: 'D:/repos/demo',
+      changedTargets: [],
+      listChangesInOneRepo: true,
+    });
+  });
+
   it('has nothing to say about a file or folder row', () => {
     const model = assembleCommitTree(byRepository());
     expect(groupRowContext(model, '@r:D:/repos/api@g:@default/src')).toBeUndefined();

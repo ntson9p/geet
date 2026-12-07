@@ -118,6 +118,13 @@ export interface CommitGroupRef {
    */
   readonly shows: 'list' | 'repository';
   readonly targets: readonly CommitListTarget[];
+  /**
+   * POST-P14ef: the targets whose list has changes, the ones the row's files
+   * belong to. A changelist is in every repository of the project, so a
+   * `group` row's `targets` names repositories where it is empty too. Absent:
+   * the same as `targets`.
+   */
+  readonly changedTargets?: readonly CommitListTarget[];
   readonly isDefault: boolean;
   readonly checkable: boolean;
   readonly repoRoot?: string;
@@ -620,6 +627,9 @@ export function assembleCommitTree(state: CommitStateDto): CommitTreeModel {
       kind: 'group',
       shows: 'list',
       targets,
+      changedTargets: m.entries
+        .filter((e) => e.group.changes.length > 0)
+        .map((e) => ({ repoRoot: e.repo.root, listId: e.group.id })),
       isDefault: m.isDefault,
       checkable: m.checkable,
       // A single-root workspace has no repository rows, so this row *is* the
@@ -952,15 +962,22 @@ export function groupRowContext(model: CommitTreeModel, nodePath: string): Recor
       repoShownAlone: group.repoRoot !== undefined && group.repoRoot === model.onlyRepo,
     };
   }
+  const changed = group.changedTargets ?? group.targets;
   return {
     preventDefaultContextMenuItems: true,
     webviewSection: group.kind === 'repo' ? 'commitRepo' : 'commitGroup',
     ...(group.repoRoot !== undefined ? { repoRoot: group.repoRoot } : {}),
     ...(group.listId !== undefined ? { listId: group.listId } : {}),
     targets: group.targets,
+    changedTargets: changed,
     listIsDefault: group.isDefault,
     listCheckable: group.checkable,
     listSpansRepos: group.targets.length > 1,
+    // POST-P14ef: a shelf belongs to one repository, so Shelve Changes… is
+    // offered on a list whose changes are all in one: a list of one
+    // repository, or a list spanning several with changes in only one of them
+    // (the command then shelves that one's, by `changedTargets`).
+    listChangesInOneRepo: group.targets.length <= 1 || changed.length === 1,
     // POST-P14bf: Unversioned Files is no changelist. It offers Add to VCS and
     // Move to Another Changelist…, never a list's Rename, Delete or Set Active.
     listIsUnversioned: group.targets.length > 0 && group.targets.every((t) => t.listId === UNVERSIONED_GROUP_ID),

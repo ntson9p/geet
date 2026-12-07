@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderOf, repoRootOf } from '../../../src/ui/rowContext';
+import { folderOf, listTargetOf, repoRootOf } from '../../../src/ui/rowContext';
 
 describe('the folder a Commit-window folder row stands for (POST-P14bf)', () => {
   it('reads it from the row payload, repository-relative with forward slashes', () => {
@@ -25,6 +25,48 @@ describe("the repository a webview row's menu was opened on", () => {
   it('finds none in anything else a command can be called with', () => {
     for (const arg of [undefined, null, 'D:/repos/api', ['a.ts'], {}, { repoRoot: '' }, { repoRoot: 3 }]) {
       expect(repoRootOf(arg)).toBeUndefined();
+    }
+  });
+});
+
+describe("the one repository's changelist a list row stands for (POST-P14ef)", () => {
+  const api = { repoRoot: 'D:/repos/api', listId: 'coupons-api' };
+  const web = { repoRoot: 'D:/repos/web', listId: 'coupons-web' };
+
+  it('reads repoRoot and listId from a row of one repository', () => {
+    expect(listTargetOf({ webviewSection: 'commitRepo', ...web, targets: [web], changedTargets: [web] })).toEqual(web);
+  });
+
+  it('reads a list spanning repositories as the one its changes are in', () => {
+    // A changelist is in every repository; here only web's copy has changes.
+    expect(listTargetOf({ webviewSection: 'commitGroup', targets: [api, web], changedTargets: [web] })).toEqual(web);
+  });
+
+  it('finds none for a list with changes in several repositories, or in none', () => {
+    expect(listTargetOf({ webviewSection: 'commitGroup', targets: [api, web], changedTargets: [api, web] })).toBeUndefined();
+    expect(listTargetOf({ webviewSection: 'commitGroup', targets: [api, web], changedTargets: [] })).toBeUndefined();
+    expect(listTargetOf({ webviewSection: 'commitGroup', targets: [api, web] })).toBeUndefined();
+  });
+
+  it('leaves a repository row as it was: its repoRoot, and no list', () => {
+    // Shelve… there shelves the whole repository: the command reads the root on its own.
+    expect(listTargetOf({ webviewSection: 'commitRepository', repoRoot: 'D:/repos/web', changedTargets: [web] })).toBeUndefined();
+  });
+
+  it('finds none in anything else a command can be called with', () => {
+    for (const arg of [
+      undefined,
+      null,
+      'D:/repos/api',
+      [web],
+      {},
+      { repoRoot: '', listId: 'x' },
+      { repoRoot: 'D:/r', listId: 3 },
+      { changedTargets: [null] },
+      { changedTargets: [{ repoRoot: 'D:/r' }] },
+      { changedTargets: [{ repoRoot: '', listId: 'x' }] },
+    ]) {
+      expect(listTargetOf(arg)).toBeUndefined();
     }
   });
 });

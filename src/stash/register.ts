@@ -14,7 +14,7 @@ import { splitPatchFiles } from '../core/patch/patchParser';
 import { canonicalKey } from '../core/repoDiscovery';
 import { repoStoreKey } from '../localHistory/snapshotStore';
 import { confirmModal, typedConfirm } from '../ui/confirm';
-import { repoRootOf } from '../ui/rowContext';
+import { listTargetOf, repoRootOf } from '../ui/rowContext';
 import type { ConflictSource } from '../merge/conflictSession';
 import type { Phase03Registry } from '../commit/register';
 import { ShelfBridge } from '../commit/window/shelfBridge';
@@ -391,14 +391,16 @@ export function registerPhase07StashShelve(context: vscode.ExtensionContext, cor
 
   const phase03 = (): Phase03Registry | undefined =>
     core.debugRegistry.get('phase03') as Phase03Registry | undefined;
-  /** Commit-window group rows identify a changelist by {repoRoot, listId}. */
+  /**
+   * Commit-window group rows identify a changelist by {repoRoot, listId}; a
+   * list spanning repositories, by the one its changes are in (POST-P14ef).
+   */
   const listCtx = (arg: unknown): { repo: RepoHandle; listId: string } | undefined => {
-    if (typeof arg !== 'object' || arg === null) return undefined;
-    const c = arg as { repoRoot?: unknown; listId?: unknown };
-    if (typeof c.repoRoot !== 'string' || typeof c.listId !== 'string') return undefined;
-    const key = canonicalKey(c.repoRoot);
+    const target = listTargetOf(arg);
+    if (!target) return undefined;
+    const key = canonicalKey(target.repoRoot);
     const repo = core.repos.find((r) => canonicalKey(r.root) === key);
-    return repo ? { repo, listId: c.listId } : undefined;
+    return repo ? { repo, listId: target.listId } : undefined;
   };
   const listOf = (
     repo: RepoHandle,

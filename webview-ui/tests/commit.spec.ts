@@ -60,6 +60,9 @@ test.describe('P11-T2 commit window layout', () => {
     // for exactly one repository and every scoped action applies to it as-is.
     expect(group['listSpansRepos']).toBe(false);
     expect(group['targets']).toEqual([{ repoRoot: 'D:/repos/demo-git', listId: 'default' }]);
+    // POST-P14ef: its changes, all in that repository: Shelve Changes… is on it.
+    expect(group['changedTargets']).toEqual([{ repoRoot: 'D:/repos/demo-git', listId: 'default' }]);
+    expect(group['listChangesInOneRepo']).toBe(true);
 
     const unversioned = await ctxOf('Unversioned Files, 1 file');
     expect(unversioned['listId']).toBe('__unversioned__');

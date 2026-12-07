@@ -88,6 +88,19 @@ describe('the Commit window menus (POST-P14bf)', () => {
     ]);
   });
 
+  it('offers Shelve Changes… on a changelist whose changes are all in one repository (POST-P14ef)', () => {
+    const list = { ...base, webviewSection: 'commitGroup', listIsUnversioned: false, listCheckable: true, listIsDefault: false };
+    // One repository's list, or a list spanning several with changes in one of them.
+    expect(shown('commitGroup', { ...list, listSpansRepos: false, listChangesInOneRepo: true })).toContain('Shelve Changes…');
+    expect(shown('commitGroup', { ...list, listSpansRepos: true, listChangesInOneRepo: true })).toContain('Shelve Changes…');
+    // Changes in several: a shelf is one repository's, so each repository row under it has its own.
+    expect(shown('commitGroup', { ...list, listSpansRepos: true, listChangesInOneRepo: false })).not.toContain('Shelve Changes…');
+    expect(shown('commitRepo', { ...list, webviewSection: 'commitRepo' })).toContain('Shelve Changes…');
+    // Not on Unversioned Files, nor on a list that cannot be ticked.
+    expect(shown('commitGroup', { ...list, listChangesInOneRepo: true, listIsUnversioned: true })).not.toContain('Shelve Changes…');
+    expect(shown('commitGroup', { ...list, listChangesInOneRepo: true, listCheckable: false })).not.toContain('Shelve Changes…');
+  });
+
   it("gives a folder row the file row's actions, on its files", () => {
     const folder = { ...base, webviewSection: 'commitFolder' };
     expect(shown('commitFolder', { ...folder, folderHasUnversioned: true, fileUnversioned: true })).toEqual([
