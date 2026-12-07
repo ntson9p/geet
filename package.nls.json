@@ -23,7 +23,7 @@
   "geet.command.generatePlayground.title": "Generate Practice Playground Repository",
   "geet.command.reportIssue.title": "Report Issue (Sanitized)",
   "geet.walkthrough.title": "Get started with Geet",
-  "geet.walkthrough.description": "IntelliJ-grade Git in VS Code: pick a mode, choose your commit style, then practice a commit, a conflict and the log on a disposable playground repo.",
+  "geet.walkthrough.description": "Git the way IntelliJ IDEA users know it, in VS Code: pick a mode, choose your commit style, then practice a commit, a conflict and the log on a disposable playground repo.",
   "geet.walkthrough.pickParadigm.title": "Pick your commit paradigm",
   "geet.walkthrough.pickParadigm.description": "Changelists group work into IDE-managed buckets and bypass the index — IntelliJ's default. Staging mirrors native git add with hunk- and line-level staging. Switch whenever you like.\n[Switch Paradigm](command:geet.commit.switchParadigm)",
   "geet.walkthrough.commitWindow.title": "Meet the Commit tool window",

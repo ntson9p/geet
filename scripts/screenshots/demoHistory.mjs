@@ -6,7 +6,7 @@
  * The story gives every screenshot something to show:
  * - web's log has parallel branches, merges, tags and a release branch; its
  *   `main` is two commits behind origin and `feature/meal-planner` (checked
- *   out) four ahead, two of them small fixes the rebase scene folds into the
+ *   out) four ahead, two of them small fixes the rebase clip folds into the
  *   commits they fix; `feature/recipe-import` is only on origin.
  * - api is one commit ahead of origin; shared is in step with it.
  * - `web/src/cart/totals.ts` was written by three people (blame) and has an
@@ -16,7 +16,7 @@
  *   in `WeekView.tsx`, is a forgotten `console.log` the Commit scene leaves out.
  *
  * Lines are kept short (72 characters; 48 in `money.ts`, which the merge
- * scene shows three times side by side) so the side-by-side views show them
+ * clip shows three times side by side) so the side-by-side views show them
  * whole.
  *
  * File text below is real TypeScript, SQL, CSS and JSON: an editor opened on
@@ -983,7 +983,7 @@ const web = [
     'Make a shopping list from the week’s meals\n\nThe ingredients of every planned meal are added\nup per unit and scaled by the servings; what is\nalready in the pantry is left out.',
     { 'src/planner/toShoppingList.ts': toShoppingList(false) },
   ),
-  // The next commits are what Ava tidies up in the rebase scene: a fix of the
+  // The next commits are what Ava tidies up in the rebase clip: a fix of the
   // commit before (a fixup) and a follow-up of the calories (a squash).
   commit('ava', '2026-10-21 16:45', 'Ignore case when adding up ingredients', {
     'src/planner/toShoppingList.ts': toShoppingList(true),
@@ -1401,7 +1401,7 @@ const api = [
  * feature/currency-display's (`theirs`: compact amounts and CHF, then
  * `isZero`). Merging the two conflicts twice — the `Currency` line and
  * `formatMoney` — and merges the rest cleanly. Lines stay within 48
- * characters: the merge scene shows the file three times side by side.
+ * characters: the merge clip shows the file three times side by side.
  *
  * @param {{ multiply?: boolean, format?: boolean, side?: 'ours' | 'theirs', isZero?: boolean }} f
  */
@@ -1737,8 +1737,8 @@ export const WORKING_TREE = {
   },
 };
 
-/** The branch shared's merge scene merges into main, and the file it conflicts in. */
+/** The branch shared's merge clip merges into main, and the file it conflicts in. */
 export const CONFLICT = { repo: 'shared', branch: 'feature/currency-display', file: 'src/money.ts' };
 
-/** The file the diff and blame scenes open. */
+/** The file the blame scene and the shelve clip open. */
 export const SHOWCASE_FILE = { repo: 'web', file: 'src/cart/totals.ts' };

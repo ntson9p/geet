@@ -118,7 +118,7 @@ export function cleanEnv(env) {
  * Starts VS Code on `folder` and connects to it.
  *
  * @param {{ root: string, exe: string, folder: string, workDir: string, env: NodeJS.ProcessEnv,
- *   settings?: Record<string, unknown>, port?: number }} o
+ *   settings?: Record<string, unknown>, port?: number, args?: string[] }} o `args`: more of Code.exe's switches
  */
 export async function launch(o) {
   const userData = path.join(o.workDir, 'user-data');
@@ -140,6 +140,7 @@ export async function launch(o) {
       '--disable-workspace-trust',
       '--skip-welcome',
       '--skip-release-notes',
+      ...(o.args ?? []),
     ],
     { env: cleanEnv(o.env), detached: true, stdio: 'ignore' },
   );

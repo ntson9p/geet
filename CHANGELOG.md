@@ -6,6 +6,17 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — the Marketplace page
+
+- **It says who Geet is for:** Git the way IntelliJ IDEA users know it, with changelists, partial
+  commits, shelve, a log graph, interactive rebase, a 3-pane merge editor and Local History,
+  across all your repositories. The *Get started with Geet* walkthrough opens with the same words.
+- **It shows Geet at work:** short animations of a commit to two repositories, shelving a
+  changelist (a section of its own now), the Log, the branches popup, an interactive rebase and
+  a merge take the place of five still images.
+- **Searches find it:** keywords for what people coming from IntelliJ IDEA look for, such as
+  changelists, shelve, partial commit, interactive rebase and merge editor.
+
 ### Fixed — Shelve Changes… on a changelist, with several repositories
 
 - **Right-click a changelist to shelve it, with several repositories open.** A changelist is in

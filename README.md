@@ -1,11 +1,11 @@
 # Geet for Git
 
-**IntelliJ-style Git for VS Code.** Changelists and a real Commit window, a Git
+**Git the way IntelliJ IDEA users know it, in VS Code.** Changelists and a real Commit window, a Git
 log with a fast commit graph, a branches popup that is an action hub,
 interactive rebase, a three-pane merge editor, shelve and Local History, for
 one repository or many at once.
 
-![Geet in VS Code: the Commit window with three changelists, the diff of an uncommitted change, and the Log with its commit graph](docs/images/hero.png)
+![Geet in VS Code: the Commit window sorts changes into changelists, the diff preview leaves a console.log out of the commit, one click commits to two repositories, and the new commits show at the top of the Log](docs/images/hero.gif)
 
 Geet brings its own views, so it neither needs nor touches VS Code's
 built-in Git extension: leave that one on or turn it off, Geet works the
@@ -45,33 +45,45 @@ settings never go in at all.
 
 ![The Commit window: changelists across two repositories, a file with three of its four changes ticked, and the diff preview with the console.log change unticked](docs/images/commit.png)
 
+### Shelve
+
+Switch tasks without committing half-done work: shelve a changelist, and its
+changes leave the worktree and wait on the Shelf. Shelves live outside
+`.git`, so they survive deleting the repository. Unshelve all of a shelf or
+only some of its files, and import or export them as patches.
+
+![Geet’s Commit window in VS Code: a changelist shelved from its menu, its code gone from the file open beside it and waiting on the Shelf tab, then unshelved back where it was](docs/images/shelve.gif)
+
 ### The Log
 
 IntelliJ's Git tool window, in VS Code's panel: Branches, Commits, Changed
-Files and Commit Details. Right-click a commit for what you can do with it:
+Files and Commit Details. Type to filter the commits, or filter them by
+branch, user, date and path. Right-click a commit for what you can do with it:
 cherry-pick, revert, reset (Keep included), rebase interactively from it,
 fixup or squash into it, push up to it, start a branch or a tag there.
 
-![The Log: the branches pane, the commit graph with branches and tags, the files the selected commit changed, and its details](docs/images/log.png)
+![Geet’s Log in VS Code: the branches, the commit graph, a commit’s changed files and details; then the commits filtered as you type, and by author](docs/images/log.gif)
 
 ### Branches
 
-The branches popup starts with the actions (Update Project, Commit, Push, New
-Branch), then lists every repository's branches with their incoming (↓) and
-outgoing (↑) commits, and the branches your repositories have in common. Each
+The branches popup, a click away on the status bar, starts with the actions
+(Update Project, Commit, Push, New Branch), then lists every repository's
+branches with their incoming (↓) and outgoing (↑) commits, and the branches
+your repositories have in common. Type to search them all at once. Each
 branch's `›` menu has the rest: checkout, merge into the current branch,
 rebase, compare, push, rename and delete. When your changes are in the way of
 a checkout, Smart Checkout offers to stash, check out and unstash.
 
-<img src="docs/images/branches.png" width="634" alt="The branches popup: actions first, then the api, shared and web repositories with their outgoing commits, web's branch folders, and the branches the repositories share">
+![Geet’s branches popup in VS Code, opened from the status bar: every repository and its branches, one search across them all, and the actions of one branch](docs/images/branches.gif)
 
 ### Interactive rebase
 
-Tidy a branch before you push it: drag commits into a new order, and pick,
-reword, squash, fixup or drop each one. Nothing runs until you press Start
+Tidy a branch before you push it: start from a commit in the Log, drag
+commits into a new order, and pick, reword, squash, fixup or drop each one,
+with a click or a key (P, R, S, F, D). Nothing runs until you press Start
 Rebasing.
 
-![The interactive rebase editor: four commits, two of them folded into the one before as fixups](docs/images/rebase.png)
+![An interactive rebase started from Geet’s Log in VS Code: each fix folded into the commit it fixes with one key, then the rebase runs and the Log shows the new history](docs/images/rebase.gif)
 
 ### Push
 
@@ -88,7 +100,7 @@ to its place in the result. Take a change with its arrow or leave it with its
 cross, apply every change that does not conflict in one go, and type in the
 result as in any editor.
 
-![The merge editor: yours on the left, the result in the middle, theirs on the right, each change joined to its place in the result, with three changes and two conflicts left](docs/images/merge.png)
+![Geet’s merge editor in VS Code on a conflict: yours, the result and theirs side by side and connected; the simple changes taken in one click, a side picked for each conflict, then Apply](docs/images/merge.gif)
 
 For your language's diagnostics and navigation in the result, **Reopen in
 Separate Editors** carries the merge over to three of VS Code's own editors;
@@ -103,9 +115,7 @@ uncommitted lines marked, and jump from any line to its commit in the Log.
 
 ### And more
 
-- **Shelf and stash.** Shelved changes live outside `.git`, so they survive
-  deleting the repository; unshelve some files of a shelf, import and export
-  patches. Stash and unstash with git's own options.
+- **Stash.** Stash and unstash with git's own options, beside the Shelf.
 - **Local History.** A snapshot before every reset, rebase, checkout over your
   changes, stash, shelve or rollback, restored byte for byte.
 - **Worktrees.** List, add, open, lock, unlock, remove and prune them.
@@ -179,6 +189,7 @@ Build blueprint: [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) and
 
 ---
 
-Geet is an independent project, not affiliated with or endorsed by JetBrains. IntelliJ IDEA
-is a trademark of JetBrains s.r.o. Geet is also not affiliated with or endorsed by the Git
+Geet is an independent project, not affiliated with or endorsed by JetBrains.
+[IntelliJ IDEA](https://www.jetbrains.com/idea/) is a trademark of
+[JetBrains s.r.o.](https://www.jetbrains.com/) Geet is also not affiliated with or endorsed by the Git
 project; Git is a trademark of Software Freedom Conservancy.
