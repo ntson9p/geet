@@ -64,7 +64,7 @@ import {
   type BranchPanelStateDto,
   type BranchPanelTargetDto,
 } from '../../../src/shared/protocol';
-import { closedByBlur, setClosedByBlurReporter } from '../lib/closedByBlur';
+import { closedIfPageBlurs, setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu, type MenuItem } from '../lib/Menu';
 import { RpcClient } from '../lib/rpc';
 import { useBusy } from '../lib/useBusy';
@@ -1614,7 +1614,7 @@ export function App() {
             onSelect={(e) => followCaret(e.currentTarget)}
             onBlur={() => {
               // POST-P14ej: the `@` list closed by the page losing focus, as a menu is.
-              if (mentionNow.current !== undefined && !document.hasFocus()) closedByBlur();
+              if (mentionNow.current !== undefined) closedIfPageBlurs();
               closePicker();
             }}
             onKeyDown={(e) => {

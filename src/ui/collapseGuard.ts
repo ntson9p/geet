@@ -37,16 +37,20 @@ export interface CollapseGuardClock {
 /**
  * How long a hide may come after the menu closed, and still be taken for the
  * same click: the menu closes on its press, the bar folds the view on its
- * release, and a press can be held.
+ * release. A person's press lasts about 150 ms. Longer, and a deliberate fold
+ * just after a click elsewhere closed the menu would be undone: moving from
+ * the editor to a bar and clicking it took over 300 ms in VS Code 1.146.
  */
-export const SAME_CLICK_MS = 1000;
+export const SAME_CLICK_MS = 300;
 
 /**
  * How long a hide waits before it is judged. When the side bar goes, its views
- * are hidden one after another: by then all of them are. The page's word that
- * its menu closed may also come just after the hide.
+ * are hidden one after another, within 5 ms in VS Code 1.146: by then all of
+ * them are. A tap's press and release come together, and then the page's word
+ * that its menu closed comes after the hide: 3 to 10 ms after it there. The
+ * view shows folded until then, so the wait is kept short.
  */
-export const SETTLE_MS = 120;
+export const SETTLE_MS = 40;
 
 const realClock: CollapseGuardClock = {
   now: () => Date.now(),
