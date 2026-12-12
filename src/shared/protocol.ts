@@ -2147,6 +2147,14 @@ export interface BranchPanelInitialStateDto {
   readonly role: BranchPanelRole;
 }
 
+/**
+ * webview → host, from a side-bar page (the Repositories and Branches panels,
+ * the Commit window; POST-P14ej): one of its menus or pop-ups closed because
+ * the page lost focus, perhaps to a click on a view's bar, which folds that
+ * view (`collapseGuard.ts`). No params.
+ */
+export const MENU_CLOSED_BY_BLUR_METHOD = 'ui/menuClosedByBlur';
+
 export const BRANCHES_METHODS = {
   /**
    * webview → host: the first paint; answers a `BranchPanelStateDto`. POST-P14ce:
