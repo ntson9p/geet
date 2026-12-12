@@ -2753,28 +2753,31 @@ test.describe('the pick is the host’s, which the Commit window follows (POST-P
     await expect(menu.getByRole('menuitem', { name: 'Show Only This Repository' })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: 'Show All Repositories' })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    // Picked alone, where the menu used to offer Show All Repositories.
-    await row(page, `repo:${SHARED}`).click();
+    // Picked alone (POST-P14ei: the right-click picked it), where the menu used
+    // to offer Show All Repositories.
     await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
     menu = await menuOf(SHARED);
     await expect(menu.getByRole('menuitem', { name: 'Show All Repositories' })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: 'Show Only This Repository' })).toHaveCount(0);
   });
 
-  test("a repository's Show Branches picks it, and the Branches panel shows it with the keyboard in its filter (POST-P14eh)", async ({
+  test("a repository's Show Branches keeps the pick its right-click made, and the Branches panel shows it with the keyboard in its filter (POST-P14eh)", async ({
     page,
   }) => {
     const { repos, branches } = await openBoth(page);
     await row(repos, `repo:${SHARED}`).click({ button: 'right' });
+    // POST-P14ei: the right-click picked it, and told the host once.
+    await expect(row(repos, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    expect(await sentPicks(repos)).toEqual([[SHARED]]);
     await repos.getByRole('menu', { name: 'Actions for shared' }).getByRole('menuitem', { name: 'Show Branches' }).click();
     expect((await requests(repos, 'branches/run')).at(-1)).toEqual({
       run: { type: 'command', command: 'geet.repositories.showBranches', root: SHARED },
     });
-    // The host made the pick: both panels show it, and neither page asked for it.
+    // The host kept that pick: both panels show it, and the page asked for nothing more.
     await expect(row(repos, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
     await expect(row(repos, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
     await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('shared'));
-    expect(await sentPicks(repos)).toEqual([]);
+    expect(await sentPicks(repos)).toEqual([[SHARED]]);
     // The keyboard is in the Branches panel's filter.
     await expect.poll(() => filterField(branches).evaluate((el) => el === document.activeElement)).toBe(true);
   });
@@ -2792,13 +2795,89 @@ test.describe('the pick is the host’s, which the Commit window follows (POST-P
     await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
     await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'true');
     await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'false');
-    // Not picked, it is picked alone.
+    expect(await sentPicks(page)).toEqual([]);
+    // Not picked, it is picked alone: by its right-click (POST-P14ei), kept by Show Branches.
     await row(page, `repo:${SHARED}`).click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Show Branches' }).click();
     await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
     await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
     await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(page)).toEqual([[SHARED]]);
+  });
+
+  test('a right-click on one of the repositories picked keeps them picked; on another, picks it alone (POST-P14ei)', async ({
+    page,
+  }) => {
+    await openPicked(page, { role: 'repositories', kept: [WEB, API] });
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    // One of those picked: they stay picked, and the host is asked nothing.
+    await row(page, `repo:${API}`).click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Actions for api' })).toBeVisible();
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'false');
     expect(await sentPicks(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    // Another: the pick goes to it alone, at once in the panel and told to the host, and its menu opens.
+    await row(page, `repo:${SHARED}`).click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Actions for shared' })).toBeVisible();
+    await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
+    await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(page)).toEqual([[SHARED]]);
+    // Its items still act on it.
+    await page.getByRole('menuitem', { name: 'Fetch' }).click();
+    expect((await requests(page, 'branches/run')).at(-1)).toEqual({
+      run: { type: 'command', command: 'geet.fetch', root: SHARED },
+    });
+
+    // Picked alone, a second right-click keeps it so: never back to every repository.
+    await row(page, `repo:${SHARED}`).click({ button: 'right' });
+    await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    expect(await sentPicks(page)).toEqual([[SHARED]]);
+  });
+
+  test('a right-click with every repository shown picks the one right-clicked, and the Branches panel follows (POST-P14ei)', async ({
+    page,
+  }) => {
+    const { repos, branches } = await openBoth(page);
+    await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('3 repositories'));
+    await row(repos, `repo:${WEB}`).click({ button: 'right' });
+    await expect(repos.getByRole('menu', { name: 'Actions for web' })).toBeVisible();
+    await expect(row(repos, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(repos, `repo:${API}`)).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(repos)).toEqual([[WEB]]);
+    await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('web'));
+  });
+
+  test("Shift+F10 on a repository picks it as a right-click does; its ⋯ button leaves the pick alone (POST-P14ei)", async ({
+    page,
+  }) => {
+    await openPicked(page, { role: 'repositories', kept: [WEB] });
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    // The row's ⋯, like its other buttons, acts on it without picking it.
+    const api = row(page, `repo:${API}`);
+    await api.hover();
+    await api.getByRole('button', { name: 'More Actions…' }).click();
+    await expect(page.getByRole('menu', { name: 'Actions for api' })).toBeVisible();
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(api).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    // The keyboard's right-click: the context-menu key or Shift+F10 on the row.
+    const filter = page.getByLabel('Filter repositories');
+    await filter.fill('api');
+    await filter.press('ArrowDown');
+    await expect(api).toBeFocused();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu', { name: 'Actions for api' })).toBeVisible();
+    await expect(api).toHaveAttribute('aria-selected', 'true');
+    expect(await sentPicks(page)).toEqual([[API]]);
+    await page.keyboard.press('Escape');
+    await filter.fill('');
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
   });
 
   test('a double-click on a repository shows its branches, where it used to pick and unpick it (POST-P14eh)', async ({

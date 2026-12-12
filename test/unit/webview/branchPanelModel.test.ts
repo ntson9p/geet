@@ -39,6 +39,7 @@ import {
   repoHint,
   repositoryActionsPanel,
   listOrder,
+  pickForRowMenu,
   ROW,
   rowAge,
   scopeReposOf,
@@ -951,6 +952,21 @@ describe('buildPanel: several repositories', () => {
 
   it('a scope naming no open repository means every repository', () => {
     expect(scopeReposOf([api, web], ['/gone']).map((r) => r.root)).toEqual(['/api', '/web']);
+  });
+
+  it('a right-click on a repository picks it, unless it is one of those picked (POST-P14ei)', () => {
+    // One of those picked: the very same pick, so nothing is sent to the host.
+    const two = ['/api', '/web'];
+    expect(pickForRowMenu(two, '/web')).toBe(two);
+    const alone = ['/web'];
+    expect(pickForRowMenu(alone, '/web')).toBe(alone);
+    // Not picked: it alone, the others let go.
+    expect(pickForRowMenu(['/api'], '/web')).toEqual(['/web']);
+    expect(pickForRowMenu(two, '/docs')).toEqual(['/docs']);
+    // Every repository shown is no pick: the row right-clicked is picked.
+    expect(pickForRowMenu([], '/web')).toEqual(['/web']);
+    // A pick of repositories closed since holds no open row: the same.
+    expect(pickForRowMenu(['/gone'], '/web')).toEqual(['/web']);
   });
 
   it('sizes a card by what its repositories say', () => {

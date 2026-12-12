@@ -448,6 +448,12 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
     pick is kept for the workspace by Geet, not by the panel, so either one changes it.
   - **Clicking the repository shown alone again shows every repository again.** Clicking one
     of several picked shows it alone. Each row's hover says what its click will do.
+  - **A right-click picks the repository too** (POST-P14ei), as a file explorer selects the
+    row right-clicked: on one of the repositories picked, they all stay picked; on any other
+    row, that repository is picked alone, also when every repository was shown. So what is
+    highlighted, the Branches panel and the Commit window show the repository the menu is for.
+    `Shift+F10` and the context-menu key do the same; the row's `⋯` button, like its other
+    buttons, leaves the pick as it is.
   - **A picked repository's row is highlighted, every picked one alike, and only while it is
     picked** (POST-P14bw); the others dim. A row is not highlighted for having been clicked:
     the second click leaves it as the other rows are. The keyboard's place among the rows is

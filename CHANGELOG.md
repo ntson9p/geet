@@ -23,6 +23,10 @@ pre-release convention (odd minor = pre-release).
   - *Checkout Tag or Revision…*, *Stash Changes…*, *Unstash Changes…* and *Manage Remotes…*: the
     Branches panel's `⋯`, which has them whenever one repository is in view, also when it is one
     of several.
+- **A right-click picks the repository**, as a file explorer selects what you right-click. On one
+  of the repositories you picked, they all stay picked. On any other, that repository is picked
+  alone, so the Branches panel and the Commit window show the repository the menu is for.
+  Shift+F10 does the same; the row's `⋯` button leaves your pick as it is.
 
 ### Changed — the Marketplace page
 

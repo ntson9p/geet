@@ -1378,7 +1378,7 @@ narrows it. Which roots a commit reaches is decided by the changes ticked.
 
 | IntelliJ | Geet | Why |
 | --- | --- | --- |
-| Every root's changes are listed | Only the repositories picked: a click on a repository in the Repositories panel, Ctrl+click for several, *Show Only This Repository*, or a tick under the Branches panel's `@` (POST-P14co). None picked: every one | The owner's request: pick a repository, see and commit just its changes |
+| Every root's changes are listed | Only the repositories picked: a click on a repository in the Repositories panel, Ctrl+click for several, a right-click on one not picked (POST-P14ei), *Show Only This Repository*, or a tick under the Branches panel's `@` (POST-P14co). None picked: every one | The owner's request: pick a repository, see and commit just its changes |
 | — | A bar over the list names the repositories shown, counts the changes left out (as a warning when some are ticked), and has **Show all**; a name brings the Repositories panel up on its row | The pick has to be seen where commits are made, with that panel folded away too |
 | Commit commits every ticked change | Commit, Commit and Push…, Ctrl+Enter and *Commit* from the Command Palette (Ctrl+K) commit only the repositories shown. Ticks out of view are kept, and committed once shown | What you see is what you commit |
 | One commit message | The message box stays the one of the repository being edited, which may be one left out; Amend, its ▾ list, the options and Shelve act on one the list shows | A message typed before narrowing must not disappear; an Amend must amend a repository being committed |

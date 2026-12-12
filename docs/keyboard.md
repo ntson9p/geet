@@ -139,7 +139,7 @@ arrows move within):
 | `Enter` / `Space` | open or close a folder, or a branch's card (a click only selects a branch; a double-click or its chevron opens the card); on a repository, show only its branches (`Ctrl+Enter`: add it to what is shown; a double-click, or the row's **Show Branches**, also opens the Branches panel with the keyboard in its filter) |
 | `Escape` (card open) | close the branch's card, the row keeping the focus |
 | `Tab` (card open) | into the card's buttons |
-| `Shift+F10` / context-menu key | the focused row's menu |
+| `Shift+F10` / context-menu key | the focused row's menu; on a repository in the Repositories panel, it picks the repository first unless it is one of those picked, as a right-click does (POST-P14ei) |
 | `F2` / `Delete` | rename / delete the focused local branch (one repository) |
 | any letter, `Ctrl+F` | start filtering, in the panel's own filter: the repositories in the Repositories panel (POST-P14cp), the branches in the Branches panel |
 | `↓` / `Enter` / `Escape` (Branches panel's filter) | into the list / open the first match / clear the filter, then back to the row left |

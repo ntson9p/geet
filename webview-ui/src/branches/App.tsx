@@ -74,6 +74,7 @@ import { laneColor } from '../log/GraphCanvas';
 import {
   buildPanel,
   collapsedAll,
+  pickForRowMenu,
   repositoryActionsPanel,
   scopeReposOf,
   SORT_CHOICES,
@@ -971,18 +972,40 @@ export function App() {
     [openForm, runCommand, toggle, toggleCard, toggleScope],
   );
 
+  /**
+   * POST-P14ei: a right-click (or Shift+F10) on a repository's row in the
+   * Repositories panel picks it, as a file explorer selects the row
+   * right-clicked, unless it is already one of those picked, which then stay
+   * picked. So the rows highlighted, the Branches panel and the Commit window
+   * show the repository the menu is for. Its `⋯` button leaves the pick alone,
+   * as its other buttons do.
+   */
+  const pickForMenu = useCallback(
+    (root: string) => {
+      const prev = scopeNow.current;
+      const next = pickForRowMenu(prev, root);
+      if (next === prev) return;
+      pickScope(next);
+      // The open card may belong to a branch that is now out of view.
+      setOpenCard(undefined);
+    },
+    [pickScope],
+  );
+
   const openRowMenu = useCallback(
     (row: PanelRow, at: { x: number; y: number }) => {
       if (row.kind === 'branch') openBranchMenu(row.entry, at);
-      else if (row.kind === 'repo') openRepoMenu(row.repo, at);
-      else if (row.kind === 'head') openHeadMenu(row, at);
+      else if (row.kind === 'repo') {
+        if (ROLE === 'repositories') pickForMenu(row.repo.root);
+        openRepoMenu(row.repo, at);
+      } else if (row.kind === 'head') openHeadMenu(row, at);
       // POST-P14do: the tabs' own menu is their order's, as the sort button at their end opens it.
       else if (row.kind === 'tabs') openSortMenu(at);
       // POST-P14cq: the Repositories panel's "No repository matches" stands in for
       // its rows, so it has what the list's empty space has: the panel's menu.
       else if (row.kind === 'hint' && ROLE === 'repositories') openRepositoriesMenu(at);
     },
-    [openBranchMenu, openHeadMenu, openRepoMenu, openRepositoriesMenu, openSortMenu],
+    [openBranchMenu, openHeadMenu, openRepoMenu, openRepositoriesMenu, openSortMenu, pickForMenu],
   );
 
   const onRowKeyDown = useCallback(
