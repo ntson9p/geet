@@ -27,7 +27,8 @@
  *   order the page asks for is kept, as the host writes the setting.
  * POST-P14ce: `window.__mockPickElsewhere(roots)` is a pick made in the Commit
  * window (Show all, Show Only This Repository); `window.__mockReveal(root)` a
- * name on its filter bar.
+ * name on its filter bar. POST-P14eh: a repository's Show Branches picks it
+ * (unless picked already) and puts the keyboard in the Branches panel's filter.
  * Every message the page posts is in `window.__postedMessages`.
  */
 export const mockBranchesHostScript = `
@@ -142,6 +143,8 @@ export const mockBranchesHostScript = `
         window.__mockPickElsewhere(m.roots);
       } else if (m.type === 'newBranch' && role === 'branches') {
         post({ v: 1, id: 'evtnew', kind: 'evt', method: 'branches/newBranch', params: { from: m.from, roots: m.roots } });
+      } else if (m.type === 'focusFilter' && role === 'branches') {
+        post({ v: 1, id: 'evtfocus', kind: 'evt', method: 'branches/focusFilter', params: {} });
       } else if (m.type === 'setting') {
         state[m.key === 'showIncomingOutgoing' ? 'showInOut' : m.key] = m.value;
         pushState();
@@ -174,21 +177,24 @@ export const mockBranchesHostScript = `
     { kind: 'separator' },
     { kind: 'submenu', label: 'More', items: [{ kind: 'item', label: 'Rename…', run: { type: 'action', target, action: 'rename' } }] },
   ];
-  // As the host's: one of several repositories updates under its own name, the
-  // only one under the project's (POST-P14bx).
+  // As the host's (repositoryMenu.ts): one of several repositories updates
+  // under its own name, the only one under the project's (POST-P14bx).
+  // POST-P14eh: seven entries; Show Branches only in the Repositories panel.
   const repoMenu = (root) => {
     const several = state.repos.length > 1;
     return [
+      ...(role === 'repositories'
+        ? [{ kind: 'item', label: 'Show Branches', run: { type: 'command', command: 'geet.repositories.showBranches', root } }]
+        : []),
       { kind: 'item', label: 'Show in New Log Tab', run: { type: 'command', command: 'geet.repositories.showInLog', root } },
       { kind: 'separator' },
       several
         ? { kind: 'item', label: 'Update Repository…', run: { type: 'command', command: 'geet.update.repository', root } }
         : { kind: 'item', label: 'Update Project…', run: { type: 'command', command: 'geet.update.dialog', root } },
-      several
-        ? { kind: 'item', label: 'Update Repository Without Fetching…', run: { type: 'command', command: 'geet.update.repositoryWithoutFetch', root } }
-        : { kind: 'item', label: 'Update Project Without Fetching…', run: { type: 'command', command: 'geet.update.withoutFetch', root } },
+      { kind: 'item', label: 'Push', run: { type: 'command', command: 'geet.push.now', root } },
       { kind: 'item', label: 'Fetch', run: { type: 'command', command: 'geet.fetch', root } },
       { kind: 'separator' },
+      { kind: 'item', label: 'Commit', run: { type: 'command', command: 'geet.commit', root } },
       { kind: 'item', label: 'New Branch…', run: { type: 'newBranch', from: 'HEAD', roots: [root] } },
     ];
   };
@@ -225,6 +231,15 @@ export const mockBranchesHostScript = `
           const run = p.run || {};
           // POST-P14co: New Branch… asked in the Repositories panel opens the Branches panel's form.
           if (run.type === 'newBranch') tell({ type: 'newBranch', from: run.from, roots: run.roots });
+          // POST-P14eh: Show Branches, as branchPanel.ts does it: the repository
+          // picked unless the pick holds it already; made by the host, so both
+          // pages hear of it; then the Branches panel's filter takes the keyboard.
+          if (run.type === 'command' && run.command === 'geet.repositories.showBranches' && run.root) {
+            window.__mockPickElsewhere(state.scope.includes(run.root) ? state.scope.slice() : [run.root]);
+            tell({ type: 'scope', roots: state.scope.slice() });
+            tell({ type: 'focusFilter' });
+            if (role === 'branches') post({ v: 1, id: 'evtfocus', kind: 'evt', method: 'branches/focusFilter', params: {} });
+          }
           if (run.type === 'command' && run.command === 'geet.fetch' && run.root) {
             const r = repoOf(run.root);
             r.fetching = true;

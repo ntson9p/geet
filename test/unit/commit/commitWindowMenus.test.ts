@@ -142,18 +142,15 @@ describe('the Commit window menus (POST-P14bf)', () => {
       // POST-P14dq: its folder in VS Code's Explorer (the OS file manager's item
       // is not offered where the files are not on this computer, as here).
       'Reveal in Explorer View',
-      // POST-P14cb: then the Repositories panel's own menu for a repository.
+      // POST-P14cb: then the Repositories panel's own menu for a repository;
+      // POST-P14eh: as short as the owner made it there, with Show Branches first.
+      'Show Branches',
       'Show in New Log Tab',
       'Update Repository…',
-      'Update Repository Without Fetching…',
       // POST-P14dj: one repository's push goes straight away.
       'Push',
       'Fetch',
       'New Branch…',
-      'Checkout Tag or Revision…',
-      'Stash Changes…',
-      'Unstash Changes…',
-      'Manage Remotes…',
     ]);
     expect(shown('commitRepository', { ...repository, repoHasUnversioned: false })).not.toContain('Add to VCS');
     // With `geet.push.dialog` `always`, the dialog follows: Push…, in Push's place.

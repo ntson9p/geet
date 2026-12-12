@@ -47,6 +47,7 @@ import {
 } from 'react';
 import {
   BRANCHES_METHODS,
+  REPOSITORY_BRANCHES_COMMAND,
   REPOSITORY_LOG_TAB_COMMAND,
   type BranchPanelButtonDto,
   type BranchPanelCreateDto,
@@ -118,7 +119,10 @@ import {
 /**
  * POST-P14dy: the repository's actions that its row above the tabs offered and
  * nothing else in the panel did — the commands its menu runs. With one
- * repository they are the toolbar's `⋯`'s, under Repository.
+ * repository they are the toolbar's `⋯`'s, under Repository. POST-P14eh: with
+ * one of several in view too, since a repository's menu no longer has Stash,
+ * Unstash or Manage Remotes; Show Branches (or a click in the Repositories
+ * panel) puts it in view.
  */
 const REPOSITORY_ONLY_ACTIONS: ReadonlyArray<{ id: string; label: string; icon: string; command: string }> = [
   { id: 'repoLog', label: 'Show in New Log Tab', icon: 'git-commit', command: REPOSITORY_LOG_TAB_COMMAND },
@@ -585,14 +589,7 @@ export function App() {
 
   // ---- menus ------------------------------------------------------------------
   const showMenu = useCallback(
-    (
-      dto: readonly BranchPanelMenuItemDto[],
-      at: { x: number; y: number },
-      label: string,
-      lead: ReadonlyArray<{ label: string; icon?: string; run: () => void }> = [],
-      /** The lead items belong to the host's first group: no rule between them. */
-      joinLead = false,
-    ) => {
+    (dto: readonly BranchPanelMenuItemDto[], at: { x: number; y: number }, label: string) => {
       const runs = new Map<string, () => void>();
       let n = 0;
       const convert = (list: readonly BranchPanelMenuItemDto[]): MenuItem[] =>
@@ -623,20 +620,7 @@ export function App() {
             }
           }
         });
-      const items: MenuItem[] = [];
-      for (const extra of lead) {
-        const id = `x${n++}`;
-        runs.set(id, extra.run);
-        items.push({
-          kind: 'item',
-          id,
-          label: extra.label,
-          ...(extra.icon !== undefined ? { icon: extra.icon } : {}),
-        });
-      }
-      const rest = convert(dto);
-      if (items.length > 0 && rest.length > 0 && !joinLead) items.push({ kind: 'separator', id: `s${n++}` });
-      items.push(...rest);
+      const items = convert(dto);
       if (items.length > 0) setMenu({ items, at, label, runs });
     },
     [run],
@@ -680,25 +664,19 @@ export function App() {
     [pickScope, state],
   );
 
+  /**
+   * A repository's menu, as the host makes it (`repositoryMenu.ts`). POST-P14eh:
+   * it opens with Show Branches; Show Only This Repository and Show All
+   * Repositories, which it had before, are a click on the row.
+   */
   const openRepoMenu = useCallback(
     (repo: BranchPanelRepoDto, at: { x: number; y: number }) => {
-      const narrowedToIt = scope.length === 1 && scope[0] === repo.root;
-      const lead =
-        repoCount > 1
-          ? [
-              narrowedToIt
-                ? { label: 'Show All Repositories', icon: 'list-flat', run: () => pickScope([]) }
-                : { label: 'Show Only This Repository', icon: 'filter', run: () => pickScope([repo.root]) },
-            ]
-          : [];
       void rpc.request<BranchPanelMenuItemDto[]>(BRANCHES_METHODS.menu, { root: repo.root }).then(
-        // The host's menu starts with the ways of looking at the repository
-        // (Show in New Log Tab); Show Only This Repository is one too.
-        (items) => showMenu(items ?? [], at, `Actions for ${repo.label}`, lead, true),
+        (items) => showMenu(items ?? [], at, `Actions for ${repo.label}`),
         () => undefined,
       );
     },
-    [pickScope, repoCount, scope, showMenu],
+    [showMenu],
   );
 
   /**
@@ -773,8 +751,9 @@ export function App() {
         ...verbs,
         item('new', 'New Branch…', () => openForm({ from: 'HEAD' }), { icon: 'add' }),
         // One repository's checkout: offered here only while one is in view. With
-        // several, this menu could not say which it would act on; each
-        // repository's own menu has it, and acts on that one.
+        // several, this menu could not say which it would act on. Since POST-P14eh
+        // a repository's own menu no longer has it: a click on the repository in
+        // the Repositories panel, or its Show Branches, puts it in view alone.
         ...(single !== undefined
           ? [item('revision', 'Checkout Tag or Revision…', () => runCommand('geet.branches.checkoutRevision', single))]
           : []),
@@ -795,9 +774,9 @@ export function App() {
           icon: 'trash',
         }),
         // POST-P14dy: the one repository's own actions that only its row above the
-        // tabs had — the row is gone. With several, each repository's `⋯` in the
-        // Repositories panel has them.
-        ...(repositoryActionsPanel(state.repos.length) === 'branches' && single !== undefined
+        // tabs had — the row is gone. POST-P14eh: with one of several in view as
+        // well, since its menu in the Repositories panel no longer has them.
+        ...(single !== undefined
           ? [
               { kind: 'separator', id: 's-repo' } as const,
               { kind: 'header', id: 'h-repo', label: 'Repository' } as const,
@@ -957,6 +936,14 @@ export function App() {
           toggle(row.id);
           return;
         case 'repo':
+          // POST-P14eh: a double-click shows its branches. Its first click
+          // picked it (or, picked alone, showed every repository); the second
+          // no longer takes that back, but asks for Show Branches, which picks
+          // it again if need be and brings the Branches panel into view.
+          if (e?.detail !== undefined && e.detail >= 2) {
+            runCommand(REPOSITORY_BRANCHES_COMMAND, row.repo.root);
+            return;
+          }
           toggleScope(row.repo.root, e?.ctrlKey === true || e?.metaKey === true);
           return;
         case 'head':
@@ -981,7 +968,7 @@ export function App() {
           return;
       }
     },
-    [openForm, toggle, toggleCard, toggleScope],
+    [openForm, runCommand, toggle, toggleCard, toggleScope],
   );
 
   const openRowMenu = useCallback(

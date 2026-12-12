@@ -279,31 +279,29 @@ describe('the Repositories row context menu', () => {
     everyEntry.filter((m) => pushDialogClause(String(m.when), mode).holds);
   const repoEntries = entriesAt('exceptOneRepository');
 
-  it('covers the same ground as VS Code’s own repository ⋯ menu, in Geet’s words', () => {
+  it('keeps the everyday verbs of VS Code’s own repository ⋯ menu, in Geet’s words', () => {
     // VS Code's `scm/repository` is Pull · Push · Clone · Checkout to… · Fetch,
     // then Commit/Changes/Pull-Push/Branch/Remote/Stash/Tags submenus, then
-    // Show Git Output. This is the same ground named the way the rest of
-    // Geet names it: an update rather than Pull. Update Repository, not
+    // Show Git Output. This keeps its everyday verbs, named the way the rest
+    // of Geet names them: an update rather than Pull. Update Repository, not
     // Update Project (POST-P14bx): it updates this repository, and Update
     // Project is every repository everywhere else. Push, not Push…: one
-    // repository's goes straight away (POST-P14dj).
+    // repository's goes straight away (POST-P14dj). Since POST-P14eh the rest
+    // (Without Fetching, Checkout Tag or Revision, Stash, Unstash, Manage
+    // Remotes) are in the panels' `⋯` menus for the repository in view.
     expect(
       repoEntries
         .sort((a, b) => String(a.group).localeCompare(String(b.group)))
         .map((e) => titles.get(e.command!)),
     ).toEqual([
+      'Show Branches',
       'Show in New Log Tab',
       'Update Repository…',
-      'Update Repository Without Fetching…',
       'Push',
       'Fetch',
       'Commit',
       'Checkout Branch…',
       'New Branch…',
-      'Checkout Tag or Revision…',
-      'Stash Changes…',
-      'Unstash Changes…',
-      'Manage Remotes…',
     ]);
   });
 
@@ -312,19 +310,15 @@ describe('the Repositories row context menu', () => {
     // the repository the row stands for. A command that ignored its first
     // argument would silently act on whichever repository the editor is in.
     const repoScoped = new Set([
+      'geet.repositories.showBranches',
       'geet.repositories.showInLog',
       'geet.update.repository',
-      'geet.update.repositoryWithoutFetch',
       'geet.push.dialog',
       'geet.push.now',
       'geet.fetch',
       'geet.commit',
       'geet.branches.open',
       'geet.branch.new',
-      'geet.branches.checkoutRevision',
-      'geet.stash.dialog',
-      'geet.unstash.dialog',
-      'geet.remotes.manage',
     ]);
     for (const e of everyEntry) expect(repoScoped.has(e.command!)).toBe(true);
   });

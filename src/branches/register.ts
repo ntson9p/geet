@@ -30,6 +30,7 @@ import { RepoScope } from './repoScope';
 import { ReposInView } from './reposInView';
 import { RepositoriesViewProvider } from './repositoriesView';
 import { INTELLIJ_KEYMAP_SETTING } from '../ui/accelerators';
+import { REPOSITORY_BRANCHES_COMMAND } from '../shared/protocol';
 import { askRepo } from '../ui/chooseRepo';
 import { untilAllReposOpen, untilEditorRepoOpen } from '../ui/reposOpening';
 import { showInfo } from '../ui/notices';
@@ -327,6 +328,14 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     // POST-P14ce: every repository in view again, in every panel: a repository
     // row's menu when it is the one shown, and the Command Palette.
     vscode.commands.registerCommand('geet.branches.showAllRepositories', () => reposInView.clear('elsewhere')),
+    // POST-P14eh: a repository's Show Branches: the Repositories panel's row (its
+    // menu, a double-click), a Commit-window repository row, the Repositories
+    // (Tree) view. Its branches in the Branches panel, brought into view.
+    vscode.commands.registerCommand(REPOSITORY_BRANCHES_COMMAND, async (arg?: unknown) => {
+      const named = typeof arg === 'string' ? arg : repoRootOf(arg);
+      const repo = named !== undefined ? core.getRepo(named) : undefined;
+      if (repo) await panel.showBranches(repo.root);
+    }),
     // POST-P14ce: a name on the Commit window's filter bar: the Repositories
     // panel in view, the keyboard on that repository's row, the pick as it is.
     vscode.commands.registerCommand('geet.branches.revealRepository', async (arg?: unknown) => {

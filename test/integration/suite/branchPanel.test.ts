@@ -37,7 +37,9 @@ suite('new-way-4 Branches panel', () => {
     buildState(): Promise<BranchPanelStateDto>;
     details(target: BranchPanelTargetDto, scope?: readonly string[]): Promise<BranchPanelDetailsDto>;
     menu(
-      of: { target: BranchPanelTargetDto; scope?: readonly string[] } | { root: string },
+      of:
+        | { target: BranchPanelTargetDto; scope?: readonly string[] }
+        | { root: string; shownIn?: 'repositories' | 'branches' },
     ): Promise<BranchPanelMenuItemDto[]>;
     create(request: BranchPanelCreateDto): Promise<BranchPanelCreateResultDto>;
     run(run: BranchPanelRunDto): Promise<void>;
@@ -833,15 +835,50 @@ suite('new-way-4 Branches panel', () => {
     assert.strictEqual(log.logTabs.active, inFront);
   });
 
-  test("T26 a repository's menu leads with Show in New Log Tab, in a group of its own", async () => {
+  test("T26 a repository's menu leads with Show Branches and Show in New Log Tab, a group of their own (POST-P14eh)", async () => {
     const menu = await panel.menu({ root: repoD.root });
+    const [first, second] = menu;
+    assert.ok(first?.kind === 'item' && second?.kind === 'item', labelsIn(menu).join(' | '));
+    assert.strictEqual(first.label, 'Show Branches');
+    assert.deepStrictEqual(first.run, { type: 'command', command: 'geet.repositories.showBranches', root: repoD.root });
+    assert.strictEqual(second.label, 'Show in New Log Tab');
+    assert.deepStrictEqual(second.run, { type: 'command', command: 'geet.repositories.showInLog', root: repoD.root });
+    assert.strictEqual(menu[2]?.kind, 'separator');
+    // The panel runs them: commands a panel row may run.
+    assert.ok(PANEL_COMMANDS.has('geet.repositories.showBranches'));
+    assert.ok(PANEL_COMMANDS.has('geet.repositories.showInLog'));
+  });
+
+  test("T26b a repository's menu holds what is done to one repository often, nothing more (POST-P14eh)", async () => {
+    const labels = labelsIn(await panel.menu({ root: repoD.root }));
+    for (const kept of ['Update Repository…', 'Fetch', 'Commit', 'New Branch…']) {
+      assert.ok(labels.includes(kept), `${kept} in ${labels.join(' | ')}`);
+    }
+    assert.ok(labels.some((l) => l === 'Push' || l === 'Push…'), labels.join(' | '));
+    for (const gone of [
+      'Update Repository Without Fetching…',
+      'Checkout Tag or Revision…',
+      'Stash Changes…',
+      'Unstash Changes…',
+      'Manage Remotes…',
+      'Show Only This Repository',
+      'Show All Repositories',
+    ]) {
+      assert.ok(!labels.includes(gone), `${gone} not in ${labels.join(' | ')}`);
+    }
+    // The Branches panel's ⋯ runs those three on the one repository in view.
+    for (const command of ['geet.stash.dialog', 'geet.unstash.dialog', 'geet.remotes.manage']) {
+      assert.ok(PANEL_COMMANDS.has(command), command);
+    }
+  });
+
+  test("T26c in the Branches panel (a detached HEAD's row) the menu leaves out Show Branches, the panel it is in (POST-P14eh)", async () => {
+    const menu = await panel.menu({ root: repoD.root, shownIn: 'branches' });
     const first = menu[0];
     assert.ok(first?.kind === 'item', labelsIn(menu).join(' | '));
     assert.strictEqual(first.label, 'Show in New Log Tab');
-    assert.deepStrictEqual(first.run, { type: 'command', command: 'geet.repositories.showInLog', root: repoD.root });
+    assert.ok(!labelsIn(menu).includes('Show Branches'));
     assert.strictEqual(menu[1]?.kind, 'separator');
-    // The panel runs it: the command is one a panel row may run.
-    assert.ok(PANEL_COMMANDS.has('geet.repositories.showInLog'));
   });
 
   test('T27 Show in New Log Tab opens the repository at HEAD in a new Log tab, once', async function () {
