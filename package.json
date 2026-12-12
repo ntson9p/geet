@@ -1635,6 +1635,12 @@
         "icon": "$(git-commit)"
       },
       {
+        "command": "geet.repositories.showBranches",
+        "title": "%geet.command.repositories.showBranches.title%",
+        "category": "Geet",
+        "icon": "$(git-branch)"
+      },
+      {
         "command": "geet.branches.selectRepository",
         "title": "%geet.command.branches.selectRepository.title%",
         "category": "Geet"
@@ -2658,6 +2664,10 @@
           "when": "false"
         },
         {
+          "command": "geet.repositories.showBranches",
+          "when": "false"
+        },
+        {
           "command": "geet.log.createPatch",
           "when": "false"
         },
@@ -3596,9 +3606,14 @@
           "group": "1_resolve@3"
         },
         {
-          "command": "geet.repositories.showInLog",
+          "command": "geet.repositories.showBranches",
           "when": "view == geet.repositories && viewItem == repository",
           "group": "0_view@1"
+        },
+        {
+          "command": "geet.repositories.showInLog",
+          "when": "view == geet.repositories && viewItem == repository",
+          "group": "0_view@2"
         },
         {
           "command": "geet.update.repository",
@@ -3606,59 +3621,34 @@
           "group": "1_update@1"
         },
         {
-          "command": "geet.update.repositoryWithoutFetch",
-          "when": "view == geet.repositories && viewItem == repository",
-          "group": "1_update@2"
-        },
-        {
           "command": "geet.push.dialog",
           "when": "view == geet.repositories && viewItem == repository && config.geet.push.dialog == 'always'",
-          "group": "1_update@3"
+          "group": "1_update@2"
         },
         {
           "command": "geet.push.now",
           "when": "view == geet.repositories && viewItem == repository && config.geet.push.dialog != 'always'",
-          "group": "1_update@3"
+          "group": "1_update@2"
         },
         {
           "command": "geet.fetch",
           "when": "view == geet.repositories && viewItem == repository",
-          "group": "1_update@4"
+          "group": "1_update@3"
         },
         {
           "command": "geet.commit",
           "when": "view == geet.repositories && viewItem == repository",
-          "group": "2_commit@1"
+          "group": "2_work@1"
         },
         {
           "command": "geet.branches.open",
           "when": "view == geet.repositories && viewItem == repository",
-          "group": "3_branch@1"
+          "group": "2_work@2"
         },
         {
           "command": "geet.branch.new",
           "when": "view == geet.repositories && viewItem == repository",
-          "group": "3_branch@2"
-        },
-        {
-          "command": "geet.branches.checkoutRevision",
-          "when": "view == geet.repositories && viewItem == repository",
-          "group": "3_branch@3"
-        },
-        {
-          "command": "geet.stash.dialog",
-          "when": "view == geet.repositories && viewItem == repository",
-          "group": "4_stash@1"
-        },
-        {
-          "command": "geet.unstash.dialog",
-          "when": "view == geet.repositories && viewItem == repository",
-          "group": "4_stash@2"
-        },
-        {
-          "command": "geet.remotes.manage",
-          "when": "view == geet.repositories && viewItem == repository",
-          "group": "5_manage@1"
+          "group": "2_work@3"
         }
       ],
       "webview/context": [
@@ -3838,9 +3828,14 @@
           "group": "3_reveal@2"
         },
         {
-          "command": "geet.repositories.showInLog",
+          "command": "geet.repositories.showBranches",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
           "group": "4_view@1"
+        },
+        {
+          "command": "geet.repositories.showInLog",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
+          "group": "4_view@2"
         },
         {
           "command": "geet.update.repository",
@@ -3848,49 +3843,24 @@
           "group": "5_update@1"
         },
         {
-          "command": "geet.update.repositoryWithoutFetch",
-          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
-          "group": "5_update@2"
-        },
-        {
           "command": "geet.push.dialog",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository' && config.geet.push.dialog == 'always'",
-          "group": "5_update@3"
+          "group": "5_update@2"
         },
         {
           "command": "geet.push.now",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository' && config.geet.push.dialog != 'always'",
-          "group": "5_update@3"
+          "group": "5_update@2"
         },
         {
           "command": "geet.fetch",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
-          "group": "5_update@4"
+          "group": "5_update@3"
         },
         {
           "command": "geet.branch.new",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
           "group": "6_branch@1"
-        },
-        {
-          "command": "geet.branches.checkoutRevision",
-          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
-          "group": "6_branch@2"
-        },
-        {
-          "command": "geet.stash.dialog",
-          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
-          "group": "7_stash@1"
-        },
-        {
-          "command": "geet.unstash.dialog",
-          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
-          "group": "7_stash@2"
-        },
-        {
-          "command": "geet.remotes.manage",
-          "when": "webviewId == 'geet.commit' && webviewSection == 'commitRepository'",
-          "group": "8_manage@1"
         },
         {
           "command": "geet.changelist.new",

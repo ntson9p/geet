@@ -105,6 +105,20 @@ export function normalizePick(
   return open.length > 0 && every.every((root) => keys.has(keyOf(root))) ? [] : picks;
 }
 
+/**
+ * POST-P14eh: the pick a repository's Show Branches leaves. That repository
+ * alone, as a click on its row picks it; but when it is picked already, the
+ * pick as it is: the menu was opened on one of a selection, and acts on it.
+ */
+export function pickForShowBranches(
+  picked: readonly string[],
+  root: string,
+  keyOf: KeyOf = canonicalKey,
+): string[] {
+  const key = keyOf(root);
+  return picked.some((r) => keyOf(r) === key) ? [...picked] : [root];
+}
+
 export class ReposInView implements ReposInViewReader {
   private readonly _onDidChange = new Emitter<ReposInViewSource>();
   readonly onDidChange: Event<ReposInViewSource> = this._onDidChange.event;

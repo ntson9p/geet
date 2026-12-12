@@ -2125,6 +2125,15 @@ export interface BranchPanelCreateResultDto {
  */
 export const REPOSITORY_LOG_TAB_COMMAND = 'geet.repositories.showInLog';
 
+/**
+ * POST-P14eh: a repository's `Show Branches` (its menu; a double-click on its
+ * row in the Repositories panel): its branches in the Branches panel, which
+ * comes into view, expanded if it was collapsed, with the keyboard in its
+ * filter. The pick becomes that repository, unless it already holds it among
+ * others.
+ */
+export const REPOSITORY_BRANCHES_COMMAND = 'geet.repositories.showBranches';
+
 /** Panel switches the webview can turn on or off; each is a `geet.branches.*` setting. */
 export type BranchPanelSettingKey = 'showTags' | 'showIncomingOutgoing' | 'groupByFolder' | 'showRepositoryDots';
 

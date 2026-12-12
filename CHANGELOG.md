@@ -6,6 +6,24 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Changed — a shorter repository menu, with Show Branches
+
+- **Right-click a repository in the Repositories panel** for seven items instead of 13: **Show
+  Branches** and **Show in New Log Tab**; **Update Repository…**, **Push** and **Fetch**;
+  **Commit** and **New Branch…**. The Repositories (Tree) view has the same items, and a
+  repository row in the Commit window has them after its own, without Commit.
+- **Show Branches** shows that repository's branches, or keeps the repositories you picked when
+  it is one of them, and opens the Branches panel with the keyboard in its filter, even when the
+  panel was collapsed. **Double-click a repository** to do the same.
+- The other items are where the repositories in view already had them:
+  - *Show Only This Repository* and *Show All Repositories*: a click on the repository does both.
+    A repository row in the Commit window still has them;
+  - *Update Repository Without Fetching…*: the Repositories panel's `⋯`, for the repositories
+    picked;
+  - *Checkout Tag or Revision…*, *Stash Changes…*, *Unstash Changes…* and *Manage Remotes…*: the
+    Branches panel's `⋯`, which has them whenever one repository is in view, also when it is one
+    of several.
+
 ### Changed — the Marketplace page
 
 - **It says who Geet is for:** Git the way IntelliJ IDEA users know it, with changelists, partial

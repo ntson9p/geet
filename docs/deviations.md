@@ -822,7 +822,11 @@ Control view" turns out to describe two different VS Code views:
   and Update Project is every repository everywhere else. It is now **Update Repository…**
   and **Update Repository Without Fetching…**, commands of their own
   (`geet.update.repository`, `…repositoryWithoutFetch`), so the menu, which shows each
-  command's own title, can say so.
+  command's own title, can say so. Since POST-P14eh the menu is seven verbs (Show Branches,
+  Show in New Log Tab · Update Repository…, Push, Fetch · Commit, New Branch…), the same as
+  the Repositories panel's, plus Checkout Branch… (beside the panel, the Branches panel lists
+  the branches instead). The update without fetching, the checkout of a tag or revision,
+  Stash, Unstash and Manage Remotes are in the panels' `⋯` menus for the repository in view.
 
 **What it costs.** One more surface over the branch-action registry, which is the POST-P14d
 failure mode and is mitigated the same structural way: the Branches view emits the **same**
@@ -1354,7 +1358,7 @@ view lists them (`geet.commit.groupBy: none`):
 | Unversioned Files is a node of its own | Untracked files are among the others, in path order. They wear the colour and icon of the added file they become; their names are in italics and their letter is `U` | The owner's request: an untracked file looks like a tracked one and differs in one thing |
 | A file's status is its colour | Its colour, and VS Code's letter at the end of its row (`M`, `A`, `D`, `R`, `U`, `!`); a deleted file's name is struck through | VS Code's own look; a letter reads without colour |
 | Folder rows | None by default (`geet.commit.groupByDirectory`): one list, each file naming its folder. Group By › **Directory** adds them, in every grouping | VS Code's Source Control view starts as a list |
-| A repository row's menu: New Changelist…, Shelve Changes…, Rollback… | **Show Only This Repository** first (once *Select in Repositories Panel*; D45); then those, Reveal in File Explorer, and the Repositories panel's own menu for the repository, without its Commit | The owner's request; one repository, one menu |
+| A repository row's menu: New Changelist…, Shelve Changes…, Rollback… | **Show Only This Repository** first (once *Select in Repositories Panel*; D45); then those, Reveal in File Explorer, and the Repositories panel's own menu for the repository, without its Commit: Show Branches, Show in New Log Tab · Update Repository…, Push, Fetch · New Branch… (POST-P14eh) | The owner's request; one repository, one menu |
 
 Changelists still exist underneath: new changes go to the active list, and Move to Another
 Changelist… is still on a file's menu. With staging, a repository's Staged, Unstaged and Unversioned

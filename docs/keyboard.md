@@ -86,9 +86,10 @@ since POST-P14ao — IntelliJ has no Push without its dialog — and
 result (restore the question with **Geet: Update Project Strategy…**).
 **Geet: Update Project Without Fetching…** (`geet.update.withoutFetch`) has no
 default key; bind one if you use it often. A repository's own update, **Update
-Repository…** (`geet.update.repository`) and **Update Repository Without Fetching…**
-(`geet.update.repositoryWithoutFetch`), is on its menu and not in the palette. A key
-bound to one asks which repository, the open file's first.
+Repository…** (`geet.update.repository`), is on its menu and not in the palette;
+**Update Repository Without Fetching…** (`geet.update.repositoryWithoutFetch`) is in no
+menu since POST-P14eh (the Repositories panel's `⋯` has it for the repository picked), but
+can still be bound. A key bound to either asks which repository, the open file's first.
 
 ## Webview-internal keys
 
@@ -135,7 +136,7 @@ arrows move within):
 | `↑` (at the top of either panel's list) | back to its filter |
 | `←` / `→` (on the tabs) | switch between Recent, Local, Remote and Tags, round the ends |
 | `→` / `←` | open / close a remote or a folder; on a branch, open / close its card |
-| `Enter` / `Space` | open or close a folder, or a branch's card (a click only selects a branch; a double-click or its chevron opens the card); on a repository, show only its branches (`Ctrl+Enter`: add it to what is shown) |
+| `Enter` / `Space` | open or close a folder, or a branch's card (a click only selects a branch; a double-click or its chevron opens the card); on a repository, show only its branches (`Ctrl+Enter`: add it to what is shown; a double-click, or the row's **Show Branches**, also opens the Branches panel with the keyboard in its filter) |
 | `Escape` (card open) | close the branch's card, the row keeping the focus |
 | `Tab` (card open) | into the card's buttons |
 | `Shift+F10` / context-menu key | the focused row's menu |

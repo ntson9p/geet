@@ -19,6 +19,7 @@ import type {
   BranchPanelInViewVerb,
   BranchPanelMenuItemDto,
   BranchPanelRefKind,
+  BranchPanelRole,
   BranchPanelRunDto,
   BranchPanelTargetDto,
 } from '../shared/protocol';
@@ -38,7 +39,7 @@ import {
 import { checkoutAcross, pickAndCheckoutAcross, refStateOf } from './checkoutAcross';
 import { acrossOffer, branchOfRemote, type CheckoutTarget } from './checkoutAcrossModel';
 import { oneRepositoryItems } from './oneRepository';
-import { REPOSITORY_MENU, repositoryMenuFor } from './repositoryMenu';
+import { LEFT_OUT_OF_BRANCHES_PANEL, REPOSITORY_MENU, repositoryMenuFor } from './repositoryMenu';
 import { showInfo } from '../ui/notices';
 import { pushOneOpensDialog } from '../scm/dialogs/pushDialogMode';
 
@@ -345,15 +346,23 @@ export function branchMenu(
 }
 
 /**
- * A repository's menu: the Repositories section's entries, each run with that
- * repository's root. `New Branch…` opens the panel's form instead of the input
- * box, since the form is right there. With one repository in the workspace
- * (`repoCount`), its update is the project's, and says so (POST-P14bx).
+ * A repository's menu: the Repositories (Tree) view's entries, each run with
+ * that repository's root. `New Branch…` opens the panel's form instead of the
+ * input box, since the form is right there. With one repository in the
+ * workspace (`repoCount`), its update is the project's, and says so
+ * (POST-P14bx). `shownIn`: the panel that asked (POST-P14eh). The Branches
+ * panel's (a detached HEAD's row) leaves out Show Branches, which would show
+ * that very panel.
  */
-export function repositoryMenu(root: string, repoCount: number): BranchPanelMenuItemDto[] {
+export function repositoryMenu(
+  root: string,
+  repoCount: number,
+  shownIn: BranchPanelRole = 'repositories',
+): BranchPanelMenuItemDto[] {
   const items: BranchPanelMenuItemDto[] = [];
   let lastGroup: string | undefined;
   for (const entry of repositoryMenuFor(repoCount, pushOneOpensDialog())) {
+    if (shownIn === 'branches' && LEFT_OUT_OF_BRANCHES_PANEL.includes(entry.command)) continue;
     if (lastGroup !== undefined && entry.group !== lastGroup) items.push({ kind: 'separator' });
     lastGroup = entry.group;
     const run: BranchPanelRunDto =
@@ -534,6 +543,11 @@ export const PANEL_COMMANDS: ReadonlySet<string> = new Set([
   'geet.push.dialog',
   'geet.commit',
   'geet.branches.checkoutRevision',
+  // POST-P14eh: out of a repository's menu; the Branches panel's `⋯` runs them
+  // on the one repository in view.
+  'geet.stash.dialog',
+  'geet.unstash.dialog',
+  'geet.remotes.manage',
   'geet.branches.showInLog',
   'geet.branches.cleanup',
   'geet.rebase.continue',
