@@ -608,6 +608,68 @@ suite('Multi-root commit', () => {
   });
 
   /**
+   * POST-P14eh: a repository's Show Branches (the Repositories panel's row menu
+   * and double-click, a Commit-window repository row, the Repositories (Tree)
+   * view). Its branches in the Branches panel, which comes into view, expanded
+   * if it was collapsed.
+   */
+  suite("a repository's Show Branches (POST-P14eh)", () => {
+    interface PanelShape {
+      isShown(role: 'repositories' | 'branches'): boolean;
+    }
+    const inView = (): ReposInView => (core.debugRegistry.get('phase02') as { reposInView: ReposInView }).reposInView;
+    const panel = (): PanelShape => (core.debugRegistry.get('phase02') as { panel: PanelShape }).panel;
+    const picked = (): string[] => inView().picked.map((root) => canonicalKey(root));
+
+    teardown(() => {
+      inView().clear('elsewhere');
+    });
+
+    test('it picks the repository and brings the Branches panel into view, from each place that offers it', async function () {
+      this.timeout(60_000);
+      // Out of view: the Branches panel collapsed, the Explorer in front.
+      await vscode.commands.executeCommand('workbench.view.explorer');
+      inView().clear('elsewhere');
+
+      // The Repositories panel's row: a root.
+      await vscode.commands.executeCommand('geet.repositories.showBranches', repoE.root);
+      assert.deepStrictEqual(picked(), [canonicalKey(repoE.root)]);
+      await waitFor(() => panel().isShown('branches'), 30_000);
+
+      // A Commit-window repository row: its context.
+      await vscode.commands.executeCommand('geet.repositories.showBranches', { repoRoot: repoD.root });
+      assert.deepStrictEqual(picked(), [canonicalKey(repoD.root)]);
+    });
+
+    test('a repository picked already stays picked: nothing changes, nothing is said', async function () {
+      this.timeout(30_000);
+      inView().set([repoD.root], 'elsewhere');
+      let heard = 0;
+      const sub = inView().onDidChange(() => {
+        heard += 1;
+      });
+      try {
+        await vscode.commands.executeCommand('geet.repositories.showBranches', repoD.root);
+      } finally {
+        sub.dispose();
+      }
+      assert.deepStrictEqual(picked(), [canonicalKey(repoD.root)]);
+      assert.strictEqual(heard, 0);
+    });
+
+    test('a root of no open repository does nothing', async function () {
+      this.timeout(30_000);
+      inView().set([repoD.root], 'elsewhere');
+      await vscode.commands.executeCommand(
+        'geet.repositories.showBranches',
+        path.join(path.dirname(repoD.root), 'no-such-repo'),
+      );
+      await vscode.commands.executeCommand('geet.repositories.showBranches');
+      assert.deepStrictEqual(picked(), [canonicalKey(repoD.root)]);
+    });
+  });
+
+  /**
    * POST-P14cf: the tick-all box on the Commit window's counter, and its list
    * menu's Tick All / Untick All Changes: every change of the repositories the
    * list shows, new files too, with one push.

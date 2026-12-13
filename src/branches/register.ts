@@ -30,11 +30,13 @@ import { RepoScope } from './repoScope';
 import { ReposInView } from './reposInView';
 import { RepositoriesViewProvider } from './repositoriesView';
 import { INTELLIJ_KEYMAP_SETTING } from '../ui/accelerators';
+import { REPOSITORY_BRANCHES_COMMAND } from '../shared/protocol';
 import { askRepo } from '../ui/chooseRepo';
 import { untilAllReposOpen, untilEditorRepoOpen } from '../ui/reposOpening';
 import { showInfo } from '../ui/notices';
 import { repoRootOf } from '../ui/rowContext';
 import { writeSetting } from '../ui/writeSetting';
+import { CollapseGuard } from '../ui/collapseGuard';
 
 const SCOPE_MEMENTO_KEY = 'geet.sidebar.focusedRepo';
 /** POST-P14ce: the repositories picked in the Repositories panel, for the workspace. */
@@ -55,6 +57,11 @@ export interface Phase02Registry {
   panel: BranchPanelProvider;
   /** POST-P14ce: the repositories picked in that panel, which the Commit window lists and commits. */
   reposInView: ReposInView;
+  /**
+   * POST-P14ej: undoes the collapse of a side-bar view by a click that only
+   * closed one of Geet's menus. The Commit window's view joins it (phase 03).
+   */
+  collapseGuard: CollapseGuard;
   /**
    * P13-T5: the single branch-action registry the popup, the branches tree and
    * the log's Branches pane all consume, so the three cannot drift.
@@ -290,6 +297,8 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
    * New Branch form, the `@` picker — is more than a tree row can hold. The
    * trees draw the plain tree, one setting away.
    */
+  // POST-P14ej: one for the side bar's Geet views, the Commit window's included.
+  const collapseGuard = new CollapseGuard();
   const panel = new BranchPanelProvider({
     core,
     context,
@@ -298,6 +307,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     // The branch trees' own drop prompt, so the gesture has one implementation.
     onDrop: (repo, source, target) => viewProvider.showDropActions(repo, source, target),
     reposInView,
+    collapseGuard,
   });
   context.subscriptions.push({ dispose: () => panel.dispose() });
   context.subscriptions.push(
@@ -327,6 +337,14 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     // POST-P14ce: every repository in view again, in every panel: a repository
     // row's menu when it is the one shown, and the Command Palette.
     vscode.commands.registerCommand('geet.branches.showAllRepositories', () => reposInView.clear('elsewhere')),
+    // POST-P14eh: a repository's Show Branches: the Repositories panel's row (its
+    // menu, a double-click), a Commit-window repository row, the Repositories
+    // (Tree) view. Its branches in the Branches panel, brought into view.
+    vscode.commands.registerCommand(REPOSITORY_BRANCHES_COMMAND, async (arg?: unknown) => {
+      const named = typeof arg === 'string' ? arg : repoRootOf(arg);
+      const repo = named !== undefined ? core.getRepo(named) : undefined;
+      if (repo) await panel.showBranches(repo.root);
+    }),
     // POST-P14ce: a name on the Commit window's filter bar: the Repositories
     // panel in view, the keyboard on that repository's row, the pick as it is.
     vscode.commands.registerCommand('geet.branches.revealRepository', async (arg?: unknown) => {
@@ -640,6 +658,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     hub,
     panel,
     reposInView,
+    collapseGuard,
     actions,
     runCommonAction: (repos, common, actionId) => runCommonAction(repos, common, actions, actionId),
     lastLocalChangesQuestion,

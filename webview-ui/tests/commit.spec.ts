@@ -2935,3 +2935,39 @@ test.describe('POST-P14cl the Amend row in a narrow sidebar', () => {
     expect(g.counterCut).toBe(true);
   });
 });
+
+test.describe('POST-P14ej a menu closed by the window losing focus is told to the host', () => {
+  // The host undoes the fold of a view whose bar was clicked to close a menu.
+  // Such a click reaches the page only as its window's blur.
+  const reports = async (page: Page): Promise<number> =>
+    (await posted(page)).filter((m) => m.kind === 'req' && m.method === 'ui/menuClosedByBlur').length;
+  const pageBlurs = (page: Page): Promise<void> =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+
+  test('the ▾ menu and the options pop-up say so; a menu closed with Escape says nothing', async ({ page }) => {
+    await openCommit(page);
+    await page.getByTestId('commit-message').fill('ship it');
+    const menu = page.getByRole('menu', { name: 'More Commit Actions' });
+    await page.getByTestId('commit-more-button').click();
+    await expect(menu).toBeVisible();
+    await pageBlurs(page);
+    await expect(menu).toHaveCount(0);
+    await expect.poll(() => reports(page)).toBe(1);
+
+    const popup = page.getByTestId('commit-options-popup');
+    await page.getByRole('button', { name: 'Commit options' }).click();
+    await expect(popup).toBeVisible();
+    await pageBlurs(page);
+    await expect(popup).toHaveCount(0);
+    await expect.poll(() => reports(page)).toBe(2);
+
+    await page.getByTestId('commit-more-button').click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await page.waitForTimeout(100);
+    expect(await reports(page)).toBe(2);
+  });
+});

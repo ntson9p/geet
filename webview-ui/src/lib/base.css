@@ -817,6 +817,20 @@ button {
   text-overflow: ellipsis;
 }
 
+/* POST-P14el: a submenu shown in its menu's place leads back from its top
+   row, which stays on top while the rest scroll under it. It also covers the
+   menu's own 4px of top padding, where Chromium would stick it and rows would
+   show above it. flow-root keeps the separator's gap inside, over the rows. */
+.gt-menu-top {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  display: flow-root;
+  margin-top: -4px;
+  padding-top: 4px;
+  background: var(--vscode-menu-background, var(--vscode-editorWidget-background));
+}
+
 /* ---- Dialog (D2: focus-trapped panel, not an OS-modal window) ---- */
 .gt-dialog {
   display: flex;

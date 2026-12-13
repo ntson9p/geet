@@ -291,6 +291,15 @@ three questions, top to bottom.
   sizes. They were two panes of one panel with a divider of their own (new-way-6).
   - **A line marks the divider between them**: a 2px line along the Repositories panel's foot,
     in `geet.sectionBorder`, as under the Commit window (POST-P14bu).
+  - **A click on a panel's bar while a Geet menu is open only closes the menu** (POST-P14ej),
+    as with VS Code's own menus: the panel it folded comes back at once, and the keyboard goes
+    back to the menu's panel. It holds for every menu and pop-up Geet draws in the side bar:
+    the Repositories and Branches panels' menus, the `@` list, and the Commit window's toolbar
+    menus and options. The Commit window's bar counts too. The panel flickers first, for a
+    frame or two (about 0.05 s): VS Code lets no extension stop the fold, so it is undone. A
+    click on a bar with no menu open, a click elsewhere then on a bar, and a switch to another
+    side-bar view behave as before. The last panel still open stays folded: that click cannot
+    be told from the side bar being hidden.
 * **The Repositories panel's filter** (POST-P14cp), at its top, lists only the repositories
   whose names match what is typed: every word, anywhere in the name the panel shows, in either
   case, matched letters marked. A banner (a rebase, a merge) goes with its repository; with
@@ -332,10 +341,10 @@ three questions, top to bottom.
 * Every repository row has **Update Repository…**, **Push** (straight away, spinning while it
   runs; POST-P14dj), **Fetch** (that repository alone; it spins while it runs) and **`⋯`** on
   hover, before the `↓ ↑` and changes columns, so the numbers never move (POST-P14ea). Right-click or `⋯` gives the
-  repository's menu, whose update is **Update Repository…** and **Update Repository Without
-  Fetching…** too (POST-P14bx; it said *Update Project…*, which everywhere else updates every
-  repository). With one repository there is no repository row: its update is the project's,
-  **Update Project…**, first in the Branches panel's toolbar `⋯`.
+  repository's menu, whose update is **Update Repository…** (POST-P14bx; it said *Update
+  Project…*, which everywhere else updates every repository). With one repository there is no
+  repository row: its update is the project's, **Update Project…**, first in the Branches
+  panel's toolbar `⋯`.
 * **A narrow sidebar keeps the names.** Below about 250px a repository row's hover buttons fold
   into `⋯`, whose menu has the rest (a Fetch still turning stays); below about 190px its
   changed-file count goes.
@@ -416,13 +425,28 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
   button (shown pressed while they are on), by `⋯` › *Show* › **Repository Dots**, and by
   **Geet: Toggle Repository Dots**. Either way a branch's card lists the repositories,
   grouped by what they say about it.
-* **A repository's menu** (right-click, or its `⋯`) opens with the ways of looking at it:
-  **Show Only This Repository** and **Show in New Log Tab**, its history at HEAD in a Log tab of
-  its own (titled with the repository's name wherever another tab would read the same). It is a
-  new tab even when the first Log tab shows exactly that; an extra tab already showing it comes
-  forward instead of a second. The Repositories (Tree) view, one setting away, has it too, first
-  in its menu. With one repository it is in the Branches panel's toolbar `⋯`, under
-  *Repository* (POST-P14dy).
+* **A repository's menu** (right-click, or its `⋯`) holds seven things, in three groups
+  (POST-P14eh):
+  - the ways of looking at it: **Show Branches** and **Show in New Log Tab**;
+  - **Update Repository…**, **Push** (**Push…** with `geet.push.dialog` *Always*) and **Fetch**;
+  - **Commit** and **New Branch…**.
+
+  **Show Branches** picks the repository, or keeps the pick when the repository is already in
+  it, then opens the Branches panel, even a collapsed one, with the keyboard in its filter. A
+  **double-click** on a repository row does the same. **Show in New Log Tab** shows its
+  history at HEAD in a Log tab of its own (titled with the repository's name wherever another
+  tab would read the same). It is a new tab even when the first Log tab shows exactly that; an
+  extra tab already showing it comes forward instead of a second. The Repositories (Tree) view,
+  one setting away, has the same menu, with Show Branches and Show in New Log Tab first. With
+  one repository Show in New Log Tab is in the Branches panel's toolbar `⋯`, under *Repository*
+  (POST-P14dy).
+
+  The menu used to have 13 items. These moved to where they already were for the repositories
+  in view:
+  - *Show Only This Repository* and *Show All Repositories*: a click on the row does both;
+  - *Update Repository Without Fetching…*: the Repositories panel's `⋯`;
+  - *Checkout Tag or Revision…*, *Stash Changes…*, *Unstash Changes…* and *Manage Remotes…*:
+    the Branches panel's `⋯`, once the repository is in view alone.
 * **Scope.** Clicking a repository in the Repositories panel shows only its branches in the
   Branches panel; Ctrl+click adds or removes one. An `@` in the Branches panel's filter picks
   them too (below). A pill in that filter (`web ×`) names the scope and widens it again. The
@@ -433,6 +457,12 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
     pick is kept for the workspace by Geet, not by the panel, so either one changes it.
   - **Clicking the repository shown alone again shows every repository again.** Clicking one
     of several picked shows it alone. Each row's hover says what its click will do.
+  - **A right-click picks the repository too** (POST-P14ei), as a file explorer selects the
+    row right-clicked: on one of the repositories picked, they all stay picked; on any other
+    row, that repository is picked alone, also when every repository was shown. So what is
+    highlighted, the Branches panel and the Commit window show the repository the menu is for.
+    `Shift+F10` and the context-menu key do the same; the row's `⋯` button, like its other
+    buttons, leaves the pick as it is.
   - **A picked repository's row is highlighted, every picked one alike, and only while it is
     picked** (POST-P14bw); the others dim. A row is not highlighted for having been clicked:
     the second click leaves it as the other rows are. The keyboard's place among the rows is
@@ -497,6 +527,14 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
     its width the labels end in `…`. A row the pointer has not moved onto, because the menu
     opened beneath it or scrolled under it, does not take the keyboard's place. This holds for
     every Geet menu: the log's, the Commit window's and the dialogs' too.
+  - **a submenu never covers its menu.** Where there is room beside the menu, it flies out
+    there, as VS Code's do. It opens once the pointer has rested on its row for a quarter of a
+    second. Once the pointer moves to another row, it stays for three quarters of a second, so the
+    pointer can cross rows on the way to it. Where there is no room, as in a side bar the menu
+    fills, a click on its `›` row, `→` or `Enter` opens it **in the menu's place**. A row on top,
+    `‹ Tracked Branch 'origin/x'`, leads back, as do `←` and `Escape`. Resting the pointer on such
+    a row only highlights it, so every row under it stays in reach. This holds for every Geet
+    menu. **Deviation (D55).**
   - **Checkout reaches every repository in view that has the branch, on a remote too.**
     `release/2.0` may be a local branch in one repository and only `origin/release/2.0` in
     three more: its row offers **Checkout in 4 of 5 repositories**, the local branch where
@@ -521,15 +559,17 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
     Repositories panel to hold them. With several they are the Repositories panel's `⋯`'s
     (above, POST-P14cq), a repository picked or not;
   - New Branch…, Checkout Tag or Revision… (only with one repository in view: with several,
-    the `⋯` could not say which it would act on, and each repository's own menu has it),
+    the `⋯` could not say which it would act on; a click on a repository, or its Show
+    Branches, puts it in view alone),
     **Checkout Branch in All Repositories…** (with
     several repositories in view: every branch any of them has, local or remote, most widely
     held first, *4 of 5 repositories · local in api · from origin in web, docs and tools · not
     in infra*), **Clean Up Branches…**;
-  - with one repository only, *Repository*: **Show in New Log Tab**, **Stash Changes…**,
+  - with one repository in view, *Repository*: **Show in New Log Tab**, **Stash Changes…**,
     **Unstash Changes…** and **Manage Remotes…** (POST-P14dy), the repository's own actions
-    that its row above the tabs offered before that row went. With several, each repository's
-    menu in the Repositories panel has them;
+    that its row above the tabs offered before that row went. Since POST-P14eh this is also
+    the place for one of several repositories, picked alone; its menu in the Repositories
+    panel no longer has the last three;
   - *Sort Local By* (or *Remote*, *Tags*: the tab on show): its orders, the one set ticked;
   - *Show*: Tags, Incoming / Outgoing Counts (the Repositories panel's `⋯` has it too: one
     setting), Repository Dots (with several repositories in view), Group by Folder (*Name
@@ -1552,8 +1592,8 @@ IntelliJ drives its Git operations through **option-bearing dialogs**; before P1
   update without the fetch: each repository is merged or rebased onto its remote branch as it
   was **last fetched** — instant, and it works offline. It sits right under every update: the
   Repositories panel's `⋯`, or with one repository the Branches panel's (following what is in
-  view, as its update does), each repository's
-  menu (panel and sidebar, as **Update Repository Without Fetching…**), the Branches popup,
+  view, as its update does; with one repository picked it reads **Update Repository Without
+  Fetching…**), the Branches popup,
   the VCS Operations popup and the Command Palette; it has no key, but one can be bound to
   `geet.update.withoutFetch`. The question, when it is asked, is titled *Update Project
   Without Fetching* (*Update api Without Fetching* for one repository's own) and says how old

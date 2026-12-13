@@ -6,6 +6,30 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.6] — 2026-12-13
+
+### Changed — a shorter repository menu, with Show Branches
+
+- **Right-click a repository in the Repositories panel** for seven items instead of 13: **Show
+  Branches** and **Show in New Log Tab**; **Update Repository…**, **Push** and **Fetch**;
+  **Commit** and **New Branch…**. The Repositories (Tree) view has the same items, and a
+  repository row in the Commit window has them after its own, without Commit.
+- **Show Branches** shows that repository's branches, or keeps the repositories you picked when
+  it is one of them, and opens the Branches panel with the keyboard in its filter, even when the
+  panel was collapsed. **Double-click a repository** to do the same.
+- The other items are where the repositories in view already had them:
+  - *Show Only This Repository* and *Show All Repositories*: a click on the repository does both.
+    A repository row in the Commit window still has them;
+  - *Update Repository Without Fetching…*: the Repositories panel's `⋯`, for the repositories
+    picked;
+  - *Checkout Tag or Revision…*, *Stash Changes…*, *Unstash Changes…* and *Manage Remotes…*: the
+    Branches panel's `⋯`, which has them whenever one repository is in view, also when it is one
+    of several.
+- **A right-click picks the repository**, as a file explorer selects what you right-click. On one
+  of the repositories you picked, they all stay picked. On any other, that repository is picked
+  alone, so the Branches panel and the Commit window show the repository the menu is for.
+  Shift+F10 does the same; the row's `⋯` button leaves your pick as it is.
+
 ### Changed — the Marketplace page
 
 - **It says who Geet is for:** Git the way IntelliJ IDEA users know it, with changelists, partial
@@ -16,6 +40,25 @@ pre-release convention (odd minor = pre-release).
   a merge take the place of five still images.
 - **Searches find it:** keywords for what people coming from IntelliJ IDEA look for, such as
   changelists, shelve, partial commit, interactive rebase and merge editor.
+
+### Changed — a click on a panel's bar while a menu is open
+
+- **It only closes the menu.** With one of Geet's menus open in the side bar (the Repositories or
+  Branches panel's, the `@` list, the Commit window's), a click on a panel's bar folded that panel
+  as well. Now the panel comes back at once, as when you click outside one of VS Code's own menus,
+  and the keyboard goes back where it was. A click on a bar with no menu open folds the panel as
+  before.
+
+### Fixed — a submenu no longer hides the rows of its menu
+
+- **In the side bar, a submenu opens in its menu's place.** A branch's menu fills the side bar,
+  so a submenu such as *Tracked Branch 'origin/x' ›* had no room beside it. It covered the menu's
+  rows under it, out of the pointer's reach. Now there, a click on its row, `→` or `Enter` shows
+  the submenu where the menu was, with a row on top that leads back; `←` and `Escape` go back
+  too. Resting the pointer on the row only highlights it, so every row under it stays in reach.
+- **Where there is room, a submenu still opens beside its menu, at VS Code's pace.** It opens
+  once the pointer rests on its row for a moment. Once the pointer moves to another row, it stays
+  a moment longer, so the pointer can cross the rows between on the way to it.
 
 ### Fixed — Shelve Changes… on a changelist, with several repositories
 

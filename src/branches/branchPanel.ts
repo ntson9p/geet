@@ -36,8 +36,10 @@ import { canonicalKey } from '../core/repoDiscovery';
 import { Builds } from '../core/util/builds';
 import { repoLabels, sortRootsByLabel } from '../core/util/repoLabels';
 import { rootColorIndices } from '../log/graphLayout/colors';
+import type { CollapseGuard } from '../ui/collapseGuard';
 import {
   BRANCHES_METHODS,
+  MENU_CLOSED_BY_BLUR_METHOD,
   LOCAL_SORT_ORDERS,
   REMOTE_SORT_ORDERS,
   TAG_SORT_ORDERS,
@@ -70,7 +72,7 @@ import {
 } from './panelActions';
 import { buildRepoDto, mainBranchOf, mergedArgs, mergedBranches, settingWrite, sortOrderOf } from './panelState';
 import type { RefService } from './refService';
-import type { ReposInView } from './reposInView';
+import { pickForShowBranches, type ReposInView } from './reposInView';
 import { showTagsSetting } from './showTags';
 import { INTELLIJ_KEYMAP_SETTING } from '../ui/accelerators';
 
@@ -83,6 +85,11 @@ export interface BranchPanelDeps {
   readonly onDrop: (repo: RepoHandle, source: string, target: string) => Promise<void>;
   /** POST-P14ce: the repositories picked, which the Commit window follows too. */
   readonly reposInView: ReposInView;
+  /**
+   * POST-P14ej: undoes a view's collapse by the click that closed one of
+   * Geet's menus, shared with the Commit window.
+   */
+  readonly collapseGuard?: CollapseGuard;
 }
 
 /** Bursts of model events (a checkout fires several) become one push. */
@@ -254,14 +261,24 @@ export class BranchPanelProvider {
     const rpc = new WebviewRpcHost(view.webview, (l) => this.deps.core.output.appendLine(`[${role}] ${l}`));
     page.rpc = rpc;
     this.wire(rpc, page);
+    // POST-P14ej: a click on a view's bar that only meant to close this page's menu.
+    const guard = this.deps.collapseGuard;
+    const forget = guard?.add(view);
+    rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
+      guard?.menuClosedByBlur(view);
+    });
     view.onDidDispose(() => {
+      forget?.();
       rpc.dispose();
       page.rpc = undefined;
       page.view = undefined;
       page.ready = false;
     });
     view.onDidChangeVisibility(() => {
-      if (!view.visible) return;
+      if (!view.visible) {
+        guard?.hidden(view);
+        return;
+      }
       rpc.rehydrate();
       this.schedulePush();
     });
@@ -528,7 +545,8 @@ export class BranchPanelProvider {
     rpc.on(BRANCHES_METHODS.menu, async (params) => {
       const p = params as { target?: unknown; root?: unknown; scope?: unknown } | undefined;
       if (isTarget(p?.target)) return this.menu({ target: p.target, scope: scopeOf(p.scope) });
-      if (typeof p?.root === 'string') return this.menu({ root: p.root });
+      // POST-P14eh: which panel asks decides whether Show Branches is offered.
+      if (typeof p?.root === 'string') return this.menu({ root: p.root, shownIn: page.role });
       return [];
     });
 
@@ -605,13 +623,18 @@ export class BranchPanelProvider {
     return createBranches(this.deps.core, request, (root) => labels.get(root) ?? root);
   }
 
-  /** A branch's menu, or a repository's: what right-click and `⋯` show. Public for the tests. */
+  /**
+   * A branch's menu, or a repository's: what right-click and `⋯` show. Public
+   * for the tests. A repository's, by default as the Repositories panel shows it.
+   */
   async menu(
-    of: { target: BranchPanelTargetDto; scope?: readonly string[] } | { root: string },
+    of: { target: BranchPanelTargetDto; scope?: readonly string[] } | { root: string; shownIn?: BranchPanelRole },
   ): Promise<BranchPanelMenuItemDto[]> {
     if (this.last === undefined) await this.buildState();
     if ('target' in of) return branchMenu(this.actionDeps(), of.target, of.scope);
-    return this.deps.core.getRepo(of.root) ? repositoryMenu(of.root, this.deps.core.repos.length) : [];
+    return this.deps.core.getRepo(of.root)
+      ? repositoryMenu(of.root, this.deps.core.repos.length, of.shownIn ?? 'repositories')
+      : [];
   }
 
   /** Runs what a menu entry, a card button or a row button asked for. */
@@ -709,6 +732,24 @@ export class BranchPanelProvider {
   /** Puts the cursor in the Branches panel's filter field: the Filter Branches command. */
   async focusFilter(): Promise<void> {
     await this.notifyWhenListening('branches', BRANCHES_METHODS.evtFocusFilter, {});
+  }
+
+  /**
+   * POST-P14eh: a repository's Show Branches (its menu; a double-click on its
+   * row in the Repositories panel). The repository is picked, unless it is
+   * picked already, perhaps among others (`pickForShowBranches`); the Branches
+   * panel comes into view, expanded if it was collapsed, with the keyboard in
+   * its filter. The pick is made here, so both panels and the Commit window
+   * hear of it.
+   */
+  async showBranches(root: string): Promise<void> {
+    this.deps.reposInView.set(pickForShowBranches(this.deps.reposInView.picked, root), 'elsewhere');
+    await this.focusFilter();
+  }
+
+  /** Whether a panel is on screen: open in the side bar and expanded. Public for the tests. */
+  isShown(role: BranchPanelRole): boolean {
+    return this.pages[role].view?.visible === true;
   }
 
   /**

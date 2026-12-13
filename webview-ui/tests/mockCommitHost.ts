@@ -363,6 +363,8 @@ export const mockCommitHostScript = `
   const handlers = {
     'commit/init': () => build(),
     'commit/refresh': () => { setTimeout(push, 5); },
+    // POST-P14ej: a menu closed by the page losing focus; the host's guard keeps it.
+    'ui/menuClosedByBlur': () => null,
     // The host saves it to the workspace setting, whose change pushes the state.
     'commit/setGroupBy': (p) => {
       let changed = false;

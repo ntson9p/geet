@@ -676,6 +676,18 @@ export function scopeReposOf(
   return kept.length > 0 ? kept : [...repos];
 }
 
+/**
+ * The pick once a repository's row in the Repositories panel is right-clicked
+ * (POST-P14ei), as a file explorer selects the row right-clicked: the same
+ * `scope` when it holds `root`, so the repositories picked stay picked; else
+ * `root` alone. Every repository shown is no pick, so it holds none: the row
+ * right-clicked is picked. The same rule as the menu's Show Branches
+ * (`pickForShowBranches`, reposInView.ts).
+ */
+export function pickForRowMenu(scope: readonly string[], root: string): readonly string[] {
+  return scope.includes(root) ? scope : [root];
+}
+
 // ---------------------------------------------------------------------------
 // A branch's card: what it says, line by line
 // ---------------------------------------------------------------------------

@@ -68,6 +68,8 @@ surface, which made genuine gaps invisible. Rules:
 | [D51](#d51--nothing-starts-ticked-in-the-commit-window) | Nothing starts ticked in the Commit window, tracked changes neither; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and all changes | Deliberate (owner's request) |
 | [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; Reopen in Separate Editors; `geet.merge.editor: separate` |
 | [D53](#d53--the-logs-changed-files-menu-has-vs-codes-file-items) | The log's Changed Files menu has VS Code's Reveal and Copy Path items beside IntelliJ's; Get is *Get from Revision…*, Edit Source is *Open File*; it acts on the working tree only, and IntelliJ's Drop and Extract Selected Changes are not there yet | Deliberate (owner's request) |
+| [D54](#d54--a-click-on-a-panels-bar-while-a-menu-is-open-folds-it-for-a-moment) | A click on a side-bar panel's bar while one of Geet's menus is open closes the menu and folds the panel, which Geet then opens again: it flickers for a frame or two (about 0.05 s). The last panel still open stays folded | Platform |
+| [D55](#d55--a-submenu-without-room-beside-its-menu-opens-in-its-place) | A submenu without room beside its menu, as in a side bar a menu fills, opens in the menu's place, under a row that leads back, on a click, `→` or `Enter`; the pointer resting on its row only highlights it | Platform |
 
 ---
 
@@ -822,7 +824,11 @@ Control view" turns out to describe two different VS Code views:
   and Update Project is every repository everywhere else. It is now **Update Repository…**
   and **Update Repository Without Fetching…**, commands of their own
   (`geet.update.repository`, `…repositoryWithoutFetch`), so the menu, which shows each
-  command's own title, can say so.
+  command's own title, can say so. Since POST-P14eh the menu is seven verbs (Show Branches,
+  Show in New Log Tab · Update Repository…, Push, Fetch · Commit, New Branch…), the same as
+  the Repositories panel's, plus Checkout Branch… (beside the panel, the Branches panel lists
+  the branches instead). The update without fetching, the checkout of a tag or revision,
+  Stash, Unstash and Manage Remotes are in the panels' `⋯` menus for the repository in view.
 
 **What it costs.** One more surface over the branch-action registry, which is the POST-P14d
 failure mode and is mitigated the same structural way: the Branches view emits the **same**
@@ -1354,7 +1360,7 @@ view lists them (`geet.commit.groupBy: none`):
 | Unversioned Files is a node of its own | Untracked files are among the others, in path order. They wear the colour and icon of the added file they become; their names are in italics and their letter is `U` | The owner's request: an untracked file looks like a tracked one and differs in one thing |
 | A file's status is its colour | Its colour, and VS Code's letter at the end of its row (`M`, `A`, `D`, `R`, `U`, `!`); a deleted file's name is struck through | VS Code's own look; a letter reads without colour |
 | Folder rows | None by default (`geet.commit.groupByDirectory`): one list, each file naming its folder. Group By › **Directory** adds them, in every grouping | VS Code's Source Control view starts as a list |
-| A repository row's menu: New Changelist…, Shelve Changes…, Rollback… | **Show Only This Repository** first (once *Select in Repositories Panel*; D45); then those, Reveal in File Explorer, and the Repositories panel's own menu for the repository, without its Commit | The owner's request; one repository, one menu |
+| A repository row's menu: New Changelist…, Shelve Changes…, Rollback… | **Show Only This Repository** first (once *Select in Repositories Panel*; D45); then those, Reveal in File Explorer, and the Repositories panel's own menu for the repository, without its Commit: Show Branches, Show in New Log Tab · Update Repository…, Push, Fetch · New Branch… (POST-P14eh) | The owner's request; one repository, one menu |
 
 Changelists still exist underneath: new changes go to the active list, and Move to Another
 Changelist… is still on a file's menu. With staging, a repository's Staged, Unstaged and Unversioned
@@ -1374,7 +1380,7 @@ narrows it. Which roots a commit reaches is decided by the changes ticked.
 
 | IntelliJ | Geet | Why |
 | --- | --- | --- |
-| Every root's changes are listed | Only the repositories picked: a click on a repository in the Repositories panel, Ctrl+click for several, *Show Only This Repository*, or a tick under the Branches panel's `@` (POST-P14co). None picked: every one | The owner's request: pick a repository, see and commit just its changes |
+| Every root's changes are listed | Only the repositories picked: a click on a repository in the Repositories panel, Ctrl+click for several, a right-click on one not picked (POST-P14ei), *Show Only This Repository*, or a tick under the Branches panel's `@` (POST-P14co). None picked: every one | The owner's request: pick a repository, see and commit just its changes |
 | — | A bar over the list names the repositories shown, counts the changes left out (as a warning when some are ticked), and has **Show all**; a name brings the Repositories panel up on its row | The pick has to be seen where commits are made, with that panel folded away too |
 | Commit commits every ticked change | Commit, Commit and Push…, Ctrl+Enter and *Commit* from the Command Palette (Ctrl+K) commit only the repositories shown. Ticks out of view are kept, and committed once shown | What you see is what you commit |
 | One commit message | The message box stays the one of the repository being edited, which may be one left out; Amend, its ▾ list, the options and Shelve act on one the list shows | A message typed before narrowing must not disappear; an Amend must amend a repository being committed |
@@ -1705,3 +1711,49 @@ Folder rows and the repository row have the menu too, acting on the files under 
 IntelliJ's selection of a folder does; their Reveal and Copy Path act on the folder itself.
 
 **Revisitable:** yes — the menu is package.json entries over `src/log/fileActions.ts`.
+
+## D54 · A click on a panel's bar while a menu is open folds it for a moment
+
+**Expected (as with VS Code's own menus):** a click outside an open menu closes it and does
+nothing else. VS Code's menus lay a cover over the window while open (`.context-view-block`),
+so the closing click reaches nothing under it.
+**Geet:** its side-bar menus and pop-ups are drawn inside the panels' webviews. A click on a
+panel's bar goes to VS Code, which folds that panel; the webview only hears that it lost focus,
+and closes the menu. No API lets an extension stop the fold or cover the window, so Geet undoes
+it (POST-P14ej, `src/ui/collapseGuard.ts`): a panel folded just after a menu closed that way
+is opened again, and the keyboard goes back to the menu's panel. Measured in VS Code 1.146,
+the panel flickers for a frame or two first, about 0.05 s: one frame folded, then one open
+while VS Code shows its page again (POST-P14ek; about 0.13 s before).
+
+It is not undone when:
+
+- **Every Geet panel went at once.** The side bar was hidden, or another view (Explorer,
+  Search) was shown. So the last panel still open stays folded: its fold cannot be told from
+  the side bar being hidden.
+- **The fold came well after the menu closed** (over 0.3 s): a click elsewhere closed the
+  menu, then the panel was folded on purpose.
+
+**Revisitable:** if VS Code lets an extension keep a view open, or draw a menu over the
+window (a native context menu for webview views, `webview/context`, is already used where
+its fixed items suffice).
+
+## D55 · A submenu without room beside its menu opens in its place
+
+**Expected (as with VS Code's and IntelliJ's own menus):** a submenu opens beside its menu, out
+of the window if need be, once the pointer rests on its row.
+**Geet:** its menus are drawn inside a webview and cannot leave it. In the side bar a menu is
+about as wide as the panel, so its submenu had no room on either side and was pushed back over
+it, hiding the rows under the one that opened it: the pointer could not reach them (POST-P14el).
+Now a submenu opens beside its menu only where it fits there (`submenuHasRoom` in
+`webview-ui/src/lib/menuPlace.ts`). Where it does not fit, a click on its `›` row, `→` or
+`Enter` opens it **in the menu's place**, at least as wide as the menu. A row on top
+(`‹ Tracked Branch 'origin/x'`) leads back, as do `←` and `Escape`. Resting the pointer on such
+a row only highlights it. The second click of a double-click on the row picks nothing in the
+submenu that opened under the pointer.
+
+Where a submenu does fly out, it keeps VS Code's timing: it opens once the pointer has rested
+on its row for 250 ms, and stays for 750 ms after the pointer moves to another row, so the
+pointer can cross the rows between on the way to it. Before, it opened and closed at once.
+
+**Revisitable:** if VS Code lets a webview draw a menu outside its rectangle, or gives webview
+views native context menus with dynamic items (`webview/context` items are fixed).

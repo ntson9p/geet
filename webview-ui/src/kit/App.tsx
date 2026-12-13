@@ -50,6 +50,16 @@ const BRANCH_MENU: MenuItem[] = [
     items: [
       { kind: 'item', id: 'compare-with', label: "Compare with 'master'" },
       { kind: 'item', id: 'diff-working', label: 'Show Diff with Working Tree' },
+      // A submenu in a submenu: without room, each opens in the place of the one before.
+      {
+        kind: 'submenu',
+        id: 'compare-branch',
+        label: 'With Branch',
+        items: [
+          { kind: 'item', id: 'compare-main', label: "'main'" },
+          { kind: 'item', id: 'compare-develop', label: "'develop'" },
+        ],
+      },
     ],
   },
   { kind: 'separator', id: 's2' },

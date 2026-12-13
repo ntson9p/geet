@@ -134,6 +134,7 @@
   "geet.command.branches.newBranchInPanel.title": "New Branch (Branches Panel)",
   "geet.command.branches.filterPanel.title": "Filter Branches",
   "geet.command.repositories.showInLog.title": "Show in New Log Tab",
+  "geet.command.repositories.showBranches.title": "Show Branches",
   "geet.command.branches.selectRepository.title": "Show Only This Repository",
   "geet.command.branches.showAllRepositories.title": "Show All Repositories",
   "geet.command.branches.revealRepository.title": "Show in Repositories Panel",

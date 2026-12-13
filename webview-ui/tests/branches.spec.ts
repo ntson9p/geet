@@ -292,20 +292,30 @@ test.describe('several repositories', () => {
     expect({ sync: await x('.gtp-sync'), dots: await x('.gtp-markers'), age: await x('.gtp-age') }).toEqual(at);
   });
 
-  test("a repository's menu opens with the ways of looking at it, Show in New Log Tab among them", async ({
+  test("a repository's menu opens with the ways of looking at it: Show Branches and Show in New Log Tab (POST-P14eh)", async ({
     page,
   }) => {
     await openPanel(page, { role: 'repositories' });
     await row(page, `repo:${WEB}`).click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Actions for web' });
     await expect(menu).toBeVisible();
-    // The first two rows together, with no rule between them; the rule comes after.
-    const firstRows = await menu.evaluate((el) =>
-      [...el.querySelectorAll('[role="menuitem"], [role="separator"]')]
-        .slice(0, 4)
-        .map((e) => (e.getAttribute('role') === 'separator' ? '—' : (e.textContent ?? '').trim())),
+    // The host's menu as it is: the first two rows together, the rule after them.
+    const rows = await menu.evaluate((el) =>
+      [...el.querySelectorAll('[role="menuitem"], [role="separator"]')].map((e) =>
+        e.getAttribute('role') === 'separator' ? '—' : (e.textContent ?? '').trim(),
+      ),
     );
-    expect(firstRows).toEqual(['Show Only This Repository', 'Show in New Log Tab', '—', 'Update Repository…']);
+    expect(rows).toEqual([
+      'Show Branches',
+      'Show in New Log Tab',
+      '—',
+      'Update Repository…',
+      'Push',
+      'Fetch',
+      '—',
+      'Commit',
+      'New Branch…',
+    ]);
 
     await menu.getByRole('menuitem', { name: 'Show in New Log Tab' }).click();
     expect((await requests(page, 'branches/run')).at(-1)).toEqual({
@@ -317,16 +327,13 @@ test.describe('several repositories', () => {
     page,
   }) => {
     await openPanel(page, { role: 'repositories' });
-    // Its menu: Update Repository… and Without Fetching, each run for that repository.
+    // Its menu: Update Repository…, run for that repository. POST-P14eh: Without
+    // Fetching is the panel's ⋯'s, for the repository picked.
     await row(page, `repo:${WEB}`).click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Actions for web' });
     await expect(menu.getByRole('menuitem', { name: 'Update Project…' })).toHaveCount(0);
-    await menu.getByRole('menuitem', { name: 'Update Repository Without Fetching…' }).click();
-    expect((await requests(page, 'branches/run')).at(-1)).toEqual({
-      run: { type: 'command', command: 'geet.update.repositoryWithoutFetch', root: WEB },
-    });
-    await row(page, `repo:${WEB}`).click({ button: 'right' });
-    await page.getByRole('menu', { name: 'Actions for web' }).getByRole('menuitem', { name: 'Update Repository…' }).click();
+    await expect(menu.getByRole('menuitem', { name: 'Update Repository Without Fetching…' })).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Update Repository…' }).click();
     expect((await requests(page, 'branches/run')).at(-1)).toEqual({
       run: { type: 'command', command: 'geet.update.repository', root: WEB },
     });
@@ -1379,7 +1386,7 @@ test.describe('one repository', () => {
     }
   });
 
-  test("with several repositories the Branches panel's ⋯ has no Repository group: each repository's ⋯ has them", async ({
+  test("with several repositories in view the Branches panel's ⋯ has no Repository group: it could not say which", async ({
     page,
   }) => {
     await openPanel(page);
@@ -1389,6 +1396,30 @@ test.describe('one repository', () => {
     await expect(menu.getByRole('menuitem', { name: 'Stash Changes…' })).toHaveCount(0);
     await expect(menu.getByRole('menuitem', { name: 'Manage Remotes…' })).toHaveCount(0);
     await expect(menu.locator('.gt-menu-header', { hasText: /^Repository$/u })).toHaveCount(0);
+  });
+
+  test("with one of several in view, the Branches panel's ⋯ has the Repository group, for that one (POST-P14eh)", async ({
+    page,
+  }) => {
+    // A repository's menu no longer has Stash, Unstash or Manage Remotes: here they are.
+    await openPanel(page, { scope: [API] });
+    const more = page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' });
+    await more.click();
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    await expect(menu.locator('.gt-menu-header', { hasText: /^Repository$/u })).toHaveCount(1);
+    const commands: Array<[string, string]> = [
+      ['Show in New Log Tab', 'geet.repositories.showInLog'],
+      ['Stash Changes…', 'geet.stash.dialog'],
+      ['Unstash Changes…', 'geet.unstash.dialog'],
+      ['Manage Remotes…', 'geet.remotes.manage'],
+      // And Checkout Tag or Revision, as before with one in view.
+      ['Checkout Tag or Revision…', 'geet.branches.checkoutRevision'],
+    ];
+    for (const [i, [name, command]] of commands.entries()) {
+      if (i > 0) await more.click();
+      await menu.getByRole('menuitem', { name, exact: true }).click();
+      expect((await requests(page, 'branches/run')).at(-1)).toEqual({ run: { type: 'command', command, root: API } });
+    }
   });
 
   test('starts with the tabs, the branch checked out first, whose card says where it stands', async ({ page }) => {
@@ -2708,15 +2739,166 @@ test.describe('the pick is the host’s, which the Commit window follows (POST-P
     expect(await sentPicks(page)).toEqual([[]]);
   });
 
-  test("a repository's menu tells it too: Show Only This Repository, then Show All Repositories", async ({ page }) => {
+  test("a repository's menu has no Show Only This Repository or Show All Repositories: a click is that (POST-P14eh)", async ({
+    page,
+  }) => {
     await openPicked(page, { role: 'repositories' });
-    await row(page, `repo:${SHARED}`).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Show Only This Repository' }).click();
+    const menuOf = async (root: string): Promise<Locator> => {
+      await row(page, `repo:${root}`).click({ button: 'right' });
+      const menu = page.getByRole('menu', { name: /^Actions for /u });
+      await expect(menu).toBeVisible();
+      return menu;
+    };
+    let menu = await menuOf(SHARED);
+    await expect(menu.getByRole('menuitem', { name: 'Show Only This Repository' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Show All Repositories' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // Picked alone (POST-P14ei: the right-click picked it), where the menu used
+    // to offer Show All Repositories.
     await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
-    await row(page, `repo:${SHARED}`).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Show All Repositories' }).click();
+    menu = await menuOf(SHARED);
+    await expect(menu.getByRole('menuitem', { name: 'Show All Repositories' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: 'Show Only This Repository' })).toHaveCount(0);
+  });
+
+  test("a repository's Show Branches keeps the pick its right-click made, and the Branches panel shows it with the keyboard in its filter (POST-P14eh)", async ({
+    page,
+  }) => {
+    const { repos, branches } = await openBoth(page);
+    await row(repos, `repo:${SHARED}`).click({ button: 'right' });
+    // POST-P14ei: the right-click picked it, and told the host once.
+    await expect(row(repos, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    expect(await sentPicks(repos)).toEqual([[SHARED]]);
+    await repos.getByRole('menu', { name: 'Actions for shared' }).getByRole('menuitem', { name: 'Show Branches' }).click();
+    expect((await requests(repos, 'branches/run')).at(-1)).toEqual({
+      run: { type: 'command', command: 'geet.repositories.showBranches', root: SHARED },
+    });
+    // The host kept that pick: both panels show it, and the page asked for nothing more.
+    await expect(row(repos, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(repos, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
+    await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('shared'));
+    expect(await sentPicks(repos)).toEqual([[SHARED]]);
+    // The keyboard is in the Branches panel's filter.
+    await expect.poll(() => filterField(branches).evaluate((el) => el === document.activeElement)).toBe(true);
+  });
+
+  test("Show Branches on one of several picked keeps them all picked: the menu was on one of a selection (POST-P14eh)", async ({
+    page,
+  }) => {
+    await openPicked(page, { role: 'repositories', kept: [WEB, API] });
+    await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'true');
+    await row(page, `repo:${API}`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show Branches' }).click();
+    expect((await requests(page, 'branches/run')).at(-1)).toEqual({
+      run: { type: 'command', command: 'geet.repositories.showBranches', root: API },
+    });
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'true');
     await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'false');
-    expect(await sentPicks(page)).toEqual([[SHARED], []]);
+    expect(await sentPicks(page)).toEqual([]);
+    // Not picked, it is picked alone: by its right-click (POST-P14ei), kept by Show Branches.
+    await row(page, `repo:${SHARED}`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Show Branches' }).click();
+    await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
+    await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(page)).toEqual([[SHARED]]);
+  });
+
+  test('a right-click on one of the repositories picked keeps them picked; on another, picks it alone (POST-P14ei)', async ({
+    page,
+  }) => {
+    await openPicked(page, { role: 'repositories', kept: [WEB, API] });
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    // One of those picked: they stay picked, and the host is asked nothing.
+    await row(page, `repo:${API}`).click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Actions for api' })).toBeVisible();
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    // Another: the pick goes to it alone, at once in the panel and told to the host, and its menu opens.
+    await row(page, `repo:${SHARED}`).click({ button: 'right' });
+    await expect(page.getByRole('menu', { name: 'Actions for shared' })).toBeVisible();
+    await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
+    await expect(row(page, `repo:${API}`)).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(page)).toEqual([[SHARED]]);
+    // Its items still act on it.
+    await page.getByRole('menuitem', { name: 'Fetch' }).click();
+    expect((await requests(page, 'branches/run')).at(-1)).toEqual({
+      run: { type: 'command', command: 'geet.fetch', root: SHARED },
+    });
+
+    // Picked alone, a second right-click keeps it so: never back to every repository.
+    await row(page, `repo:${SHARED}`).click({ button: 'right' });
+    await expect(row(page, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    expect(await sentPicks(page)).toEqual([[SHARED]]);
+  });
+
+  test('a right-click with every repository shown picks the one right-clicked, and the Branches panel follows (POST-P14ei)', async ({
+    page,
+  }) => {
+    const { repos, branches } = await openBoth(page);
+    await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('3 repositories'));
+    await row(repos, `repo:${WEB}`).click({ button: 'right' });
+    await expect(repos.getByRole('menu', { name: 'Actions for web' })).toBeVisible();
+    await expect(row(repos, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(repos, `repo:${API}`)).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(repos)).toEqual([[WEB]]);
+    await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('web'));
+  });
+
+  test("Shift+F10 on a repository picks it as a right-click does; its ⋯ button leaves the pick alone (POST-P14ei)", async ({
+    page,
+  }) => {
+    await openPicked(page, { role: 'repositories', kept: [WEB] });
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    // The row's ⋯, like its other buttons, acts on it without picking it.
+    const api = row(page, `repo:${API}`);
+    await api.hover();
+    await api.getByRole('button', { name: 'More Actions…' }).click();
+    await expect(page.getByRole('menu', { name: 'Actions for api' })).toBeVisible();
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(api).toHaveAttribute('aria-selected', 'false');
+    expect(await sentPicks(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    // The keyboard's right-click: the context-menu key or Shift+F10 on the row.
+    const filter = page.getByLabel('Filter repositories');
+    await filter.fill('api');
+    await filter.press('ArrowDown');
+    await expect(api).toBeFocused();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu', { name: 'Actions for api' })).toBeVisible();
+    await expect(api).toHaveAttribute('aria-selected', 'true');
+    expect(await sentPicks(page)).toEqual([[API]]);
+    await page.keyboard.press('Escape');
+    await filter.fill('');
+    await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'false');
+  });
+
+  test('a double-click on a repository shows its branches, where it used to pick and unpick it (POST-P14eh)', async ({
+    page,
+  }) => {
+    const { repos, branches } = await openBoth(page);
+    await row(repos, `repo:${SHARED}`).dblclick();
+    // Its first click picked it; the second asked for Show Branches rather than undo that.
+    expect(await sentPicks(repos)).toEqual([[SHARED]]);
+    expect((await requests(repos, 'branches/run')).at(-1)).toEqual({
+      run: { type: 'command', command: 'geet.repositories.showBranches', root: SHARED },
+    });
+    await expect(row(repos, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('shared'));
+    await expect.poll(() => filterField(branches).evaluate((el) => el === document.activeElement)).toBe(true);
+
+    // Picked alone already: its first click shows every repository, and Show Branches picks it again.
+    await row(repos, `repo:${SHARED}`).dblclick();
+    expect(await sentPicks(repos)).toEqual([[SHARED], []]);
+    await expect(row(repos, `repo:${SHARED}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(filterField(branches)).toHaveAttribute('placeholder', filterIn('shared'));
   });
 
   test('each panel opens on the pick the host kept', async ({ page }) => {
@@ -2765,5 +2947,79 @@ test.describe('the pick is the host’s, which the Commit window follows (POST-P
     await expect(row(page, `repo:${WEB}`)).toBeFocused();
     await expect(row(page, `repo:${WEB}`)).toHaveAttribute('aria-selected', 'true');
     expect(await sentPicks(page)).toEqual([]);
+  });
+});
+
+test.describe('a menu closed by the panel losing focus is told to the host (POST-P14ej)', () => {
+  /**
+   * The host undoes the fold of a view whose bar was clicked to close a menu:
+   * it hears of the menu from here. A click outside the page, as on a view's
+   * bar, reaches the page only as its window's blur.
+   */
+  const reports = async (page: Page): Promise<number> => (await requests(page, 'ui/menuClosedByBlur')).length;
+  const pageBlurs = (page: Page): Promise<void> =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+
+  test("a repository's menu closed by the page losing focus says so; closed in the page, it says nothing", async ({
+    page,
+  }) => {
+    await openPanel(page, { role: 'repositories' });
+    await row(page, `repo:${WEB}`).click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Actions for web' });
+    await expect(menu).toBeVisible();
+    await pageBlurs(page);
+    await expect(menu).toHaveCount(0);
+    await expect.poll(() => reports(page)).toBe(1);
+
+    // Closed with Escape: the page keeps its focus, and no view was folded.
+    await row(page, `repo:${WEB}`).click({ button: 'right' });
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    // A request after it, to know the page has said everything before.
+    await row(page, `repo:${WEB}`).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Show in New Log Tab' }).click();
+    await expect.poll(async () => (await requests(page, 'branches/run')).length).toBe(1);
+    expect(await reports(page)).toBe(1);
+  });
+
+  test("the Branches panel's ⋯ menu closed by the page losing focus says so", async ({ page }) => {
+    await openPanel(page);
+    await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    await expect(menu).toBeVisible();
+    await pageBlurs(page);
+    await expect(menu).toHaveCount(0);
+    await expect.poll(() => reports(page)).toBe(1);
+  });
+
+  test("the @ list says so when the page loses focus just after its field, as on a click outside; not when only the field does", async ({
+    page,
+  }) => {
+    await openPanel(page);
+    const filter = page.getByLabel('Filter branches');
+    const picker = page.getByTestId('repo-picker');
+    await filter.focus();
+    await page.keyboard.type('@');
+    await expect(picker).toBeVisible();
+    // VS Code blurs the field first, while the page still has focus, then the page.
+    await filter.evaluate((el) => (el as HTMLInputElement).blur());
+    await expect(picker).toHaveCount(0);
+    await pageBlurs(page);
+    await expect.poll(() => reports(page)).toBe(1);
+
+    // The field alone loses focus: a click elsewhere in the page. A blur of the
+    // page long after has nothing to do with the list.
+    await filter.focus();
+    await page.keyboard.type('@');
+    await expect(picker).toBeVisible();
+    await filter.evaluate((el) => (el as HTMLInputElement).blur());
+    await expect(picker).toHaveCount(0);
+    await page.waitForTimeout(250);
+    await pageBlurs(page);
+    await page.waitForTimeout(100);
+    expect(await reports(page)).toBe(1);
   });
 });

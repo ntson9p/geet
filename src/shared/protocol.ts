@@ -2125,6 +2125,15 @@ export interface BranchPanelCreateResultDto {
  */
 export const REPOSITORY_LOG_TAB_COMMAND = 'geet.repositories.showInLog';
 
+/**
+ * POST-P14eh: a repository's `Show Branches` (its menu; a double-click on its
+ * row in the Repositories panel): its branches in the Branches panel, which
+ * comes into view, expanded if it was collapsed, with the keyboard in its
+ * filter. The pick becomes that repository, unless it already holds it among
+ * others.
+ */
+export const REPOSITORY_BRANCHES_COMMAND = 'geet.repositories.showBranches';
+
 /** Panel switches the webview can turn on or off; each is a `geet.branches.*` setting. */
 export type BranchPanelSettingKey = 'showTags' | 'showIncomingOutgoing' | 'groupByFolder' | 'showRepositoryDots';
 
@@ -2146,6 +2155,14 @@ export type BranchPanelRole = 'repositories' | 'branches';
 export interface BranchPanelInitialStateDto {
   readonly role: BranchPanelRole;
 }
+
+/**
+ * webview → host, from a side-bar page (the Repositories and Branches panels,
+ * the Commit window; POST-P14ej): one of its menus or pop-ups closed because
+ * the page lost focus, perhaps to a click on a view's bar, which folds that
+ * view (`collapseGuard.ts`). No params.
+ */
+export const MENU_CLOSED_BY_BLUR_METHOD = 'ui/menuClosedByBlur';
 
 export const BRANCHES_METHODS = {
   /**

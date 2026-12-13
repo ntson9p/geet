@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   everyRepoInView,
   normalizePick,
+  pickForShowBranches,
   picksOf,
   ReposInView,
   resolveInView,
@@ -84,6 +85,43 @@ describe('normalizePick', () => {
     expect(normalizePick([A], [A, C], keyOf, [B, C])).toEqual([A, C]);
     // Every one, open or opening: showing them all.
     expect(normalizePick([A, B], [A, B, C], keyOf, [C])).toEqual([]);
+  });
+});
+
+describe('pickForShowBranches (POST-P14eh)', () => {
+  it('picks the repository alone, as a click on its row does', () => {
+    // Nothing picked: every repository in view.
+    expect(pickForShowBranches([], A, keyOf)).toEqual([A]);
+    // Another picked.
+    expect(pickForShowBranches([B], A, keyOf)).toEqual([A]);
+    expect(pickForShowBranches([B, C], A, keyOf)).toEqual([A]);
+  });
+
+  it('keeps the pick as it is when it holds the repository: the menu was on one of a selection', () => {
+    expect(pickForShowBranches([A], A, keyOf)).toEqual([A]);
+    expect(pickForShowBranches([B, A], A, keyOf)).toEqual([B, A]);
+    // Spelt another way, the same repository.
+    expect(pickForShowBranches([B, 'd:\\w\\API'], A, keyOf)).toEqual([B, 'd:\\w\\API']);
+  });
+
+  it('hands back a pick of its own, never the one it was given', () => {
+    const picked = [A, B];
+    const next = pickForShowBranches(picked, A, keyOf);
+    expect(next).toEqual(picked);
+    expect(next).not.toBe(picked);
+  });
+
+  it('kept by ReposInView, picks the repository, or changes nothing', () => {
+    const { kept, view } = store([A, B, C], [B, C]);
+    const heard = vi.fn();
+    view.onDidChange(heard);
+    view.set(pickForShowBranches(view.picked, C, keyOf), 'elsewhere');
+    expect(view.picked).toEqual([B, C]);
+    expect(heard).not.toHaveBeenCalled();
+    view.set(pickForShowBranches(view.picked, A, keyOf), 'elsewhere');
+    expect(view.picked).toEqual([A]);
+    expect(kept.value).toEqual([A]);
+    expect(heard).toHaveBeenCalledWith('elsewhere');
   });
 });
 
