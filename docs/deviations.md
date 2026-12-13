@@ -68,6 +68,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D51](#d51--nothing-starts-ticked-in-the-commit-window) | Nothing starts ticked in the Commit window, tracked changes neither; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and all changes | Deliberate (owner's request) |
 | [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; Reopen in Separate Editors; `geet.merge.editor: separate` |
 | [D53](#d53--the-logs-changed-files-menu-has-vs-codes-file-items) | The log's Changed Files menu has VS Code's Reveal and Copy Path items beside IntelliJ's; Get is *Get from Revision…*, Edit Source is *Open File*; it acts on the working tree only, and IntelliJ's Drop and Extract Selected Changes are not there yet | Deliberate (owner's request) |
+| [D54](#d54--a-click-on-a-panels-bar-while-a-menu-is-open-folds-it-for-a-moment) | A click on a side-bar panel's bar while one of Geet's menus is open closes the menu and folds the panel, which Geet then opens again: it shows folded for about 0.1 s. The last panel still open stays folded | Platform |
 
 ---
 
@@ -1709,3 +1710,27 @@ Folder rows and the repository row have the menu too, acting on the files under 
 IntelliJ's selection of a folder does; their Reveal and Copy Path act on the folder itself.
 
 **Revisitable:** yes — the menu is package.json entries over `src/log/fileActions.ts`.
+
+## D54 · A click on a panel's bar while a menu is open folds it for a moment
+
+**Expected (as with VS Code's own menus):** a click outside an open menu closes it and does
+nothing else. VS Code's menus lay a cover over the window while open (`.context-view-block`),
+so the closing click reaches nothing under it.
+**Geet:** its side-bar menus and pop-ups are drawn inside the panels' webviews. A click on a
+panel's bar goes to VS Code, which folds that panel; the webview only hears that it lost focus,
+and closes the menu. No API lets an extension stop the fold or cover the window, so Geet undoes
+it (POST-P14ej, `src/ui/collapseGuard.ts`): a panel folded just after a menu closed that way
+is opened again, and the keyboard goes back to the menu's panel. Measured in VS Code 1.146,
+the panel shows folded for about 0.1 s (3 frames) first.
+
+It is not undone when:
+
+- **Every Geet panel went at once.** The side bar was hidden, or another view (Explorer,
+  Search) was shown. So the last panel still open stays folded: its fold cannot be told from
+  the side bar being hidden.
+- **The fold came well after the menu closed** (over 0.3 s): a click elsewhere closed the
+  menu, then the panel was folded on purpose.
+
+**Revisitable:** if VS Code lets an extension keep a view open, or draw a menu over the
+window (a native context menu for webview views, `webview/context`, is already used where
+its fixed items suffice).

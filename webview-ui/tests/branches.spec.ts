@@ -2949,3 +2949,77 @@ test.describe('the pick is the host’s, which the Commit window follows (POST-P
     expect(await sentPicks(page)).toEqual([]);
   });
 });
+
+test.describe('a menu closed by the panel losing focus is told to the host (POST-P14ej)', () => {
+  /**
+   * The host undoes the fold of a view whose bar was clicked to close a menu:
+   * it hears of the menu from here. A click outside the page, as on a view's
+   * bar, reaches the page only as its window's blur.
+   */
+  const reports = async (page: Page): Promise<number> => (await requests(page, 'ui/menuClosedByBlur')).length;
+  const pageBlurs = (page: Page): Promise<void> =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+
+  test("a repository's menu closed by the page losing focus says so; closed in the page, it says nothing", async ({
+    page,
+  }) => {
+    await openPanel(page, { role: 'repositories' });
+    await row(page, `repo:${WEB}`).click({ button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Actions for web' });
+    await expect(menu).toBeVisible();
+    await pageBlurs(page);
+    await expect(menu).toHaveCount(0);
+    await expect.poll(() => reports(page)).toBe(1);
+
+    // Closed with Escape: the page keeps its focus, and no view was folded.
+    await row(page, `repo:${WEB}`).click({ button: 'right' });
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    // A request after it, to know the page has said everything before.
+    await row(page, `repo:${WEB}`).click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Show in New Log Tab' }).click();
+    await expect.poll(async () => (await requests(page, 'branches/run')).length).toBe(1);
+    expect(await reports(page)).toBe(1);
+  });
+
+  test("the Branches panel's ⋯ menu closed by the page losing focus says so", async ({ page }) => {
+    await openPanel(page);
+    await page.locator('.gtp-toolbar').getByRole('button', { name: 'More Actions' }).click();
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    await expect(menu).toBeVisible();
+    await pageBlurs(page);
+    await expect(menu).toHaveCount(0);
+    await expect.poll(() => reports(page)).toBe(1);
+  });
+
+  test("the @ list says so when the page loses focus just after its field, as on a click outside; not when only the field does", async ({
+    page,
+  }) => {
+    await openPanel(page);
+    const filter = page.getByLabel('Filter branches');
+    const picker = page.getByTestId('repo-picker');
+    await filter.focus();
+    await page.keyboard.type('@');
+    await expect(picker).toBeVisible();
+    // VS Code blurs the field first, while the page still has focus, then the page.
+    await filter.evaluate((el) => (el as HTMLInputElement).blur());
+    await expect(picker).toHaveCount(0);
+    await pageBlurs(page);
+    await expect.poll(() => reports(page)).toBe(1);
+
+    // The field alone loses focus: a click elsewhere in the page. A blur of the
+    // page long after has nothing to do with the list.
+    await filter.focus();
+    await page.keyboard.type('@');
+    await expect(picker).toBeVisible();
+    await filter.evaluate((el) => (el as HTMLInputElement).blur());
+    await expect(picker).toHaveCount(0);
+    await page.waitForTimeout(250);
+    await pageBlurs(page);
+    await page.waitForTimeout(100);
+    expect(await reports(page)).toBe(1);
+  });
+});

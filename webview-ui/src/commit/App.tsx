@@ -27,6 +27,7 @@ import {
 import {
   commitGroupByOf,
   COMMIT_METHODS,
+  MENU_CLOSED_BY_BLUR_METHOD,
   type CommitDiffFileDto,
   type CommitDiffOnScreenDto,
   type CommitFileDiffDto,
@@ -58,6 +59,7 @@ import {
   type FileTreeViewState,
 } from '../lib/FileTree';
 import { InlineDiff } from '../lib/InlineDiff';
+import { setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu, type MenuItem } from '../lib/Menu';
 import { NO_MENU } from '../lib/menuContext';
 import { OverflowToolbar, type OverflowAction } from '../lib/OverflowToolbar';
@@ -219,6 +221,16 @@ export function App() {
   // default, so the strip is `Commit | Shelf | Stash`; on, the Stash tab folds
   // into the Shelf tab and the third tab disappears.
   const [combined, setCombined] = useState(false);
+
+  // POST-P14ej: a toolbar menu or the options popup closed by the page losing
+  // focus, perhaps to a click on a view's bar, which folds that view: the host
+  // undoes the fold.
+  useEffect(() => {
+    setClosedByBlurReporter(() => {
+      void rpc.request(MENU_CLOSED_BY_BLUR_METHOD).catch(() => undefined);
+    });
+    return () => setClosedByBlurReporter(undefined);
+  }, [rpc]);
 
   useEffect(() => {
     const off = rpc.onEvent(COMMIT_METHODS.evtStash, (payload) => {

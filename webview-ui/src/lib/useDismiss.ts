@@ -17,6 +17,7 @@
  * popup that holds them.
  */
 import { useEffect, useRef, type RefObject } from 'react';
+import { closedByBlur } from './closedByBlur';
 
 /**
  * Closes a popup on a mousedown outside every element in `inside` (the popup,
@@ -44,13 +45,20 @@ export function useDismiss(
       if (target instanceof Node && within.current.some((ref) => ref.current?.contains(target) === true)) return;
       close();
     };
+    // POST-P14ej: said to the host, which undoes a view's fold by the same click.
+    // Not for a popup that opens with the focus already gone: that click came
+    // before it, and whatever it did was meant.
+    const onBlur = (): void => {
+      closedByBlur();
+      close();
+    };
     // `capture`, so a click on a row underneath cannot act before the popup goes.
     document.addEventListener('mousedown', onDown, true);
-    window.addEventListener('blur', close);
+    window.addEventListener('blur', onBlur);
     if (!document.hasFocus()) close();
     return () => {
       document.removeEventListener('mousedown', onDown, true);
-      window.removeEventListener('blur', close);
+      window.removeEventListener('blur', onBlur);
     };
   }, [enabled]);
 }

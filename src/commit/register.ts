@@ -132,9 +132,11 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
   // POST-P14ce: the repositories picked in the Repositories panel (phase 02,
   // registered first). The Commit window lists only theirs, and a bare commit
   // commits only them.
+  const phase02 = core.debugRegistry.get('phase02') as
+    | Pick<Phase02Registry, 'reposInView' | 'collapseGuard'>
+    | undefined;
   const reposInView: ReposInViewReader =
-    (core.debugRegistry.get('phase02') as Pick<Phase02Registry, 'reposInView'> | undefined)?.reposInView ??
-    everyRepoInView(() => core.repos.map((r) => r.root));
+    phase02?.reposInView ?? everyRepoInView(() => core.repos.map((r) => r.root));
   /** What widens the list again, offered when what is ticked lies outside it. */
   const showAll = (): void => reposInView.clear('elsewhere');
 
@@ -151,6 +153,8 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
     inclusion,
     options: optionsStore,
     reposInView,
+    // POST-P14ej: the side bar's one guard, with the Repositories and Branches panels.
+    ...(phase02?.collapseGuard !== undefined ? { collapseGuard: phase02.collapseGuard } : {}),
     generateMessage: (request, token) => messageGenerator.generate(request, token),
     runCommit: (repo, options) =>
       runCommitAcross(flowDeps, repo, options.roots !== undefined ? { ...options, showAll } : options),

@@ -47,6 +47,7 @@ import {
 } from 'react';
 import {
   BRANCHES_METHODS,
+  MENU_CLOSED_BY_BLUR_METHOD,
   REPOSITORY_BRANCHES_COMMAND,
   REPOSITORY_LOG_TAB_COMMAND,
   type BranchPanelButtonDto,
@@ -64,6 +65,7 @@ import {
   type BranchPanelStateDto,
   type BranchPanelTargetDto,
 } from '../../../src/shared/protocol';
+import { closedIfPageBlurs, setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu, type MenuItem } from '../lib/Menu';
 import { RpcClient } from '../lib/rpc';
 import { useBusy } from '../lib/useBusy';
@@ -133,6 +135,12 @@ const REPOSITORY_ONLY_ACTIONS: ReadonlyArray<{ id: string; label: string; icon: 
 ];
 
 const rpc = new RpcClient();
+
+// POST-P14ej: a menu or the `@` list closed by the page losing focus, perhaps to
+// a click on a view's bar, which folds that view: the host undoes the fold.
+setClosedByBlurReporter(() => {
+  void rpc.request(MENU_CLOSED_BY_BLUR_METHOD).catch(() => undefined);
+});
 
 /**
  * Which panel this page is (POST-P14co), as the host's page says: the
@@ -1614,7 +1622,11 @@ export function App() {
               : {})}
             onChange={(e) => readFilter(e.currentTarget)}
             onSelect={(e) => followCaret(e.currentTarget)}
-            onBlur={closePicker}
+            onBlur={() => {
+              // POST-P14ej: the `@` list closed by the page losing focus, as a menu is.
+              if (mentionNow.current !== undefined) closedIfPageBlurs();
+              closePicker();
+            }}
             onKeyDown={(e) => {
               if (picker !== undefined) {
                 // The picker's keys while it is open; anything else is typed on into its query.

@@ -39,6 +39,14 @@ pre-release convention (odd minor = pre-release).
 - **Searches find it:** keywords for what people coming from IntelliJ IDEA look for, such as
   changelists, shelve, partial commit, interactive rebase and merge editor.
 
+### Changed — a click on a panel's bar while a menu is open
+
+- **It only closes the menu.** With one of Geet's menus open in the side bar (the Repositories or
+  Branches panel's, the `@` list, the Commit window's), a click on a panel's bar folded that panel
+  as well. Now the panel comes back at once, as when you click outside one of VS Code's own menus,
+  and the keyboard goes back where it was. A click on a bar with no menu open folds the panel as
+  before.
+
 ### Fixed — Shelve Changes… on a changelist, with several repositories
 
 - **Right-click a changelist to shelve it, with several repositories open.** A changelist is in

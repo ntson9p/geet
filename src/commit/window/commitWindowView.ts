@@ -30,6 +30,7 @@ import { settleWorktreeSide } from '../../diff/worktreeSide';
 import {
   COMMIT_METHODS,
   CONFLICTS_GROUP_ID,
+  MENU_CLOSED_BY_BLUR_METHOD,
   type CommitChangeDto,
   type CommitDiffFileDto,
   type CommitDiffOnScreenDto,
@@ -84,6 +85,7 @@ import type {
   CommitStashActionParamsDto,
 } from '../../shared/protocol';
 import type { InViewSnapshot, ReposInViewReader } from '../../branches/reposInView';
+import type { CollapseGuard } from '../../ui/collapseGuard';
 
 export interface CommitWindowDeps {
   context: vscode.ExtensionContext;
@@ -101,6 +103,11 @@ export interface CommitWindowDeps {
    * shows only theirs, and its Commit commits only them.
    */
   reposInView: ReposInViewReader;
+  /**
+   * POST-P14ej: undoes a view's collapse by the click that closed one of
+   * Geet's menus; the Repositories and Branches panels' (phase 02).
+   */
+  collapseGuard?: CollapseGuard;
   /**
    * POST-P14cj: Generate Commit Message. A language model writes the message
    * for what a Commit would commit; never throws, and tells the user itself
@@ -927,8 +934,16 @@ export class CommitWindowViewProvider implements vscode.WebviewViewProvider, vsc
     );
     this.rpc = rpc;
     this.wire(rpc);
+    // POST-P14ej: a click on a view's bar that only meant to close this page's
+    // menu (its toolbar's, its options') leaves the views as they were.
+    const guard = this.deps.collapseGuard;
+    const forget = guard?.add(view);
+    rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
+      guard?.menuClosedByBlur(view);
+    });
 
     view.onDidDispose(() => {
+      forget?.();
       rpc.dispose();
       this.rpc = undefined;
       this.view = undefined;
@@ -946,6 +961,7 @@ export class CommitWindowViewProvider implements vscode.WebviewViewProvider, vsc
         // view, Ctrl+Enter in an editor least of all.
         setTreeFocus(false);
         setMessageFocus(false);
+        guard?.hidden(view);
       }
     });
   }

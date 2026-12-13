@@ -291,6 +291,15 @@ three questions, top to bottom.
   sizes. They were two panes of one panel with a divider of their own (new-way-6).
   - **A line marks the divider between them**: a 2px line along the Repositories panel's foot,
     in `geet.sectionBorder`, as under the Commit window (POST-P14bu).
+  - **A click on a panel's bar while a Geet menu is open only closes the menu** (POST-P14ej),
+    as with VS Code's own menus: the panel it folded comes back at once, and the keyboard goes
+    back to the menu's panel. It holds for every menu and pop-up Geet draws in the side bar:
+    the Repositories and Branches panels' menus, the `@` list, and the Commit window's toolbar
+    menus and options. The Commit window's bar counts too. The panel shows folded for a moment
+    (about 0.1 s) first: VS Code lets no extension stop the fold, so it is undone. A click on
+    a bar with no menu open, a click elsewhere then on a bar, and a switch to another side-bar
+    view behave as before. The last panel still open stays folded: that click cannot be told
+    from the side bar being hidden.
 * **The Repositories panel's filter** (POST-P14cp), at its top, lists only the repositories
   whose names match what is typed: every word, anywhere in the name the panel shows, in either
   case, matched letters marked. A banner (a rebase, a merge) goes with its repository; with

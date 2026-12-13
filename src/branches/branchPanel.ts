@@ -36,8 +36,10 @@ import { canonicalKey } from '../core/repoDiscovery';
 import { Builds } from '../core/util/builds';
 import { repoLabels, sortRootsByLabel } from '../core/util/repoLabels';
 import { rootColorIndices } from '../log/graphLayout/colors';
+import type { CollapseGuard } from '../ui/collapseGuard';
 import {
   BRANCHES_METHODS,
+  MENU_CLOSED_BY_BLUR_METHOD,
   LOCAL_SORT_ORDERS,
   REMOTE_SORT_ORDERS,
   TAG_SORT_ORDERS,
@@ -83,6 +85,11 @@ export interface BranchPanelDeps {
   readonly onDrop: (repo: RepoHandle, source: string, target: string) => Promise<void>;
   /** POST-P14ce: the repositories picked, which the Commit window follows too. */
   readonly reposInView: ReposInView;
+  /**
+   * POST-P14ej: undoes a view's collapse by the click that closed one of
+   * Geet's menus, shared with the Commit window.
+   */
+  readonly collapseGuard?: CollapseGuard;
 }
 
 /** Bursts of model events (a checkout fires several) become one push. */
@@ -254,14 +261,24 @@ export class BranchPanelProvider {
     const rpc = new WebviewRpcHost(view.webview, (l) => this.deps.core.output.appendLine(`[${role}] ${l}`));
     page.rpc = rpc;
     this.wire(rpc, page);
+    // POST-P14ej: a click on a view's bar that only meant to close this page's menu.
+    const guard = this.deps.collapseGuard;
+    const forget = guard?.add(view);
+    rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
+      guard?.menuClosedByBlur(view);
+    });
     view.onDidDispose(() => {
+      forget?.();
       rpc.dispose();
       page.rpc = undefined;
       page.view = undefined;
       page.ready = false;
     });
     view.onDidChangeVisibility(() => {
-      if (!view.visible) return;
+      if (!view.visible) {
+        guard?.hidden(view);
+        return;
+      }
       rpc.rehydrate();
       this.schedulePush();
     });
