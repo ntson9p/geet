@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CollapseGuard,
+  LATE_WORD_MS,
   SAME_CLICK_MS,
   SETTLE_MS,
   type CollapseGuardClock,
@@ -85,19 +86,32 @@ describe('CollapseGuard (POST-P14ej)', () => {
     expect(repositories.shows).toEqual([false]);
   });
 
-  it("takes the page's word when it comes just after the hide, as after a tap", () => {
+  it("takes the page's word when it comes after the hide was first judged, as after a tap", () => {
     const { clock, guard, repositories, branches } = setup();
     branches.hide(guard);
-    clock.advance(10);
+    clock.advance(SETTLE_MS + 5);
+    expect(branches.shows).toEqual([]);
     guard.menuClosedByBlur(repositories);
-    clock.advance(SETTLE_MS);
+    clock.advance(0);
+    expect(branches.shows).toEqual([true]);
+    expect(repositories.shows).toEqual([false]);
+  });
+
+  it('judges a hide no sooner than its margin, even when the word comes at once', () => {
+    const { clock, guard, repositories, branches } = setup();
+    branches.hide(guard);
+    clock.advance(1);
+    guard.menuClosedByBlur(repositories);
+    clock.advance(SETTLE_MS - 2);
+    expect(branches.shows).toEqual([]);
+    clock.advance(1);
     expect(branches.shows).toEqual([true]);
   });
 
-  it('leaves the fold alone when the word comes after the hide was judged', () => {
+  it('leaves the fold alone when the word comes too long after the hide', () => {
     const { clock, guard, repositories, branches } = setup();
     branches.hide(guard);
-    clock.advance(SETTLE_MS + 1);
+    clock.advance(LATE_WORD_MS + 1);
     guard.menuClosedByBlur(repositories);
     clock.advance(1000);
     expect(branches.visible).toBe(false);
@@ -146,6 +160,17 @@ describe('CollapseGuard (POST-P14ej)', () => {
       expect(v.visible).toBe(false);
       expect(v.shows).toEqual([]);
     }
+  });
+
+  it('leaves every view hidden when the word comes after they all went', () => {
+    const { clock, guard, repositories, branches, commit } = setup();
+    repositories.hide(guard);
+    branches.hide(guard);
+    commit.hide(guard);
+    clock.advance(20);
+    guard.menuClosedByBlur(repositories);
+    clock.advance(LATE_WORD_MS);
+    for (const v of [repositories, branches, commit]) expect(v.shows).toEqual([]);
   });
 
   it('leaves the last view shown folded: that cannot be told from the side bar going', () => {
@@ -212,6 +237,16 @@ describe('CollapseGuard (POST-P14ej)', () => {
     forget.get(branches)?.();
     branches.hide(guard);
     clock.advance(SETTLE_MS);
+    expect(branches.shows).toEqual([]);
+  });
+
+  it('forgets the hides of a disposed view, which a late word then leaves alone', () => {
+    const { clock, guard, repositories, branches, forget } = setup();
+    branches.hide(guard);
+    forget.get(branches)?.();
+    clock.advance(SETTLE_MS + 5);
+    guard.menuClosedByBlur(repositories);
+    clock.advance(LATE_WORD_MS);
     expect(branches.shows).toEqual([]);
   });
 });

@@ -3628,3 +3628,18 @@ Measured in a real VS Code 1.146 (Playwright over CDP, three scratch repositorie
 Gates: typecheck clean (source and tests, webview); lint of the touched files clean.
 
 Testing (written, not run): **Unit** `test/unit/ui/collapseGuard.test.ts` (new: another view's bar brought back, the keyboard to the menu's view; its own bar; the word just after the hide; too late after the judging; a fold made on purpose past `SAME_CLICK_MS`; a hide as late as `SAME_CLICK_MS`; no menu closed; every view gone; the last view shown; a view shown again before the judging; one undo per menu; the menu's view gone; a page not watched; a view forgotten). **Playwright** branches.spec (a repository's menu closed by the window's blur posts `ui/menuClosedByBlur`, by Escape nothing; the Branches panel's `⋯`; the `@` list: the field's blur then the window's posts it, the field's alone and a window blur 250 ms later nothing), commit.spec (the ▾ menu and the options pop-up post it, Escape nothing); the Commit mock host answers the request.
+
+POST-P14ek ✅ 2026-12-13 (branch `repository-menu`, on the POST-P14ej merge 936c454; not pushed): **The bar-click flash, shorter.** The owner rebuilt POST-P14ej and found the fold-and-return very plain to see, and asked for it shorter. What the user sees is VS Code's: the click folds the panel at once and hides its page; Geet's part is how long it waits before showing it again. That wait (`SETTLE_MS`, 40 ms) covered two things: the side bar going (another container shown hides every Geet view; judging the first hide too soon would pull the side bar back) and a tap's word that its menu closed, which comes 3–10 ms after the hide.
+
+- **`SETTLE_MS` 40 → 5 ms.** The side bar's views are hidden together: in POST-P14ej's run with a 0 ms wait, every one was hidden before the first was judged (F, F2, F3). 5 ms is a margin.
+- **A late word judges the hide again** (`LATE_WORD_MS`, 50 ms): the guard keeps the hides of the last 50 ms; a word that comes after one has each judged then, no sooner than its own 5 ms. A person's click says it closed the menu ~150 ms before the release folds the panel, so it waits on nothing; a tap is undone when its word comes, not after a fixed wait. A word up to 50 ms after the hide undoes it (was 40 ms, the old wait).
+- **Tried first at 15 ms** (the wait alone): every case right, but the panel still showed folded for 2 frames (3–4 at 40 ms).
+
+Measured in a real VS Code 1.146, on the branch (its menu, its right-click pick), every POST-P14ej case: the panel folded for **1 frame** (was 3–4) and moving for 1–2 (was 6–10); in the screencast of a person's click, one frame folded and one open while VS Code paints the page again, about 0.05 s in all (was ~0.13 s). Explorer or Search shown: not pulled back (F, F2, F3). A click in the editor: nothing folds. A fold 0.3 s or 0.7 s after a menu closed in the editor: stays folded. The `@` list, the Branches `⋯`, the Commit `⋯`: each undone.
+
+- **docs:** FEATURES and docs/deviations.md D54 (the flicker's length).
+
+Gates: typecheck clean (source and tests); lint of the touched files clean.
+
+Testing (written, not run): **Unit** `collapseGuard.test.ts`: a word after the hide was first judged (a tap) undoes it; a word at once still waits for the hide's margin; a word past `LATE_WORD_MS` does not; a late word after every view went undoes nothing; a disposed view's hides are forgotten. The rest unchanged, now at the 5 ms margin.
+

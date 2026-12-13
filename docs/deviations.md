@@ -68,7 +68,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D51](#d51--nothing-starts-ticked-in-the-commit-window) | Nothing starts ticked in the Commit window, tracked changes neither; `geet.commit.autoTick` offers IntelliJ's rule (tracked files only) and all changes | Deliberate (owner's request) |
 | [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; Reopen in Separate Editors; `geet.merge.editor: separate` |
 | [D53](#d53--the-logs-changed-files-menu-has-vs-codes-file-items) | The log's Changed Files menu has VS Code's Reveal and Copy Path items beside IntelliJ's; Get is *Get from Revision…*, Edit Source is *Open File*; it acts on the working tree only, and IntelliJ's Drop and Extract Selected Changes are not there yet | Deliberate (owner's request) |
-| [D54](#d54--a-click-on-a-panels-bar-while-a-menu-is-open-folds-it-for-a-moment) | A click on a side-bar panel's bar while one of Geet's menus is open closes the menu and folds the panel, which Geet then opens again: it shows folded for about 0.1 s. The last panel still open stays folded | Platform |
+| [D54](#d54--a-click-on-a-panels-bar-while-a-menu-is-open-folds-it-for-a-moment) | A click on a side-bar panel's bar while one of Geet's menus is open closes the menu and folds the panel, which Geet then opens again: it flickers for a frame or two (about 0.05 s). The last panel still open stays folded | Platform |
 
 ---
 
@@ -1721,7 +1721,8 @@ panel's bar goes to VS Code, which folds that panel; the webview only hears that
 and closes the menu. No API lets an extension stop the fold or cover the window, so Geet undoes
 it (POST-P14ej, `src/ui/collapseGuard.ts`): a panel folded just after a menu closed that way
 is opened again, and the keyboard goes back to the menu's panel. Measured in VS Code 1.146,
-the panel shows folded for about 0.1 s (3 frames) first.
+the panel flickers for a frame or two first, about 0.05 s: one frame folded, then one open
+while VS Code shows its page again (POST-P14ek; about 0.13 s before).
 
 It is not undone when:
 
