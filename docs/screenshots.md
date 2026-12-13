@@ -167,6 +167,6 @@ is last, since its autostash takes every change out of the worktree and back.
   So the published version's page loads its images from `main` too: delete
   an image its README shows only once a newer version is published. The five
   stills the clips replaced (`hero.png`, `log.png`, `branches.png`,
-  `rebase.png`, `merge.png`) stay until then, though no scene takes them.
+  `rebase.png`, `merge.png`) went once 0.2.6 was published.
 - Moving to a newer VS Code changes every image a little: bump
   `VSCODE_VERSION` on purpose, and look at all of them.
