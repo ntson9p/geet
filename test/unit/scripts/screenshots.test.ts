@@ -256,16 +256,12 @@ describe('the README’s images', () => {
     }
   });
 
-  it('docs/images holds only what a scene or a clip makes, and what the published page still loads', () => {
+  it('docs/images holds only what a scene or a clip makes', () => {
     // A published version's page loads the README's images from main (vsce points them at
-    // raw/HEAD), so the stills 0.2.5's README shows stay until a newer version is published.
-    // Delete them, and this list, then.
-    const keptForThePublishedPage = ['branches.png', 'hero.png', 'log.png', 'merge.png', 'rebase.png'];
+    // raw/HEAD): an image the published README shows stays until a newer version is out. The
+    // five stills 0.2.5's README showed went once 0.2.6, with the clips' GIFs, was published.
     const made = new Set([...SCENES.flatMap((s) => [...s.files]), ...CLIPS.map((c) => c.file)]);
-    for (const file of keptForThePublishedPage) expect(made.has(file), file).toBe(false);
-    for (const file of readdirSync(path.join(root, 'docs', 'images'))) {
-      expect(made.has(file) || keptForThePublishedPage.includes(file), file).toBe(true);
-    }
+    for (const file of readdirSync(path.join(root, 'docs', 'images'))) expect(made.has(file), file).toBe(true);
   });
 
   it('every image a scene makes is on disk, and the README shows it', () => {
