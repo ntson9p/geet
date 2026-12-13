@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.6] — 2026-12-13
+
 ### Changed — a shorter repository menu, with Show Branches
 
 - **Right-click a repository in the Repositories panel** for seven items instead of 13: **Show
