@@ -258,7 +258,8 @@ test.describe('a menu bigger than its webview', () => {
   });
 
   test('a submenu whose row scrolls away closes', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 160 });
+    // Wide enough for it to fly out beside its menu (POST-P14el).
+    await page.setViewportSize({ width: 700, height: 160 });
     await openKit(page, 'Menu');
     await page.getByTestId('open-menu').click();
     const menu = page.getByRole('menu', { name: 'Branch actions' });
@@ -285,6 +286,258 @@ test.describe('a menu bigger than its webview', () => {
     // The accelerator at the row's end is still on show.
     const rename = (await menu.getByRole('menuitem', { name: /^Rename/u }).locator('.gt-menu-accel').boundingBox())!;
     expect(rename.x + rename.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  });
+});
+
+/** VS Code's own submenu timings, as `Menu.tsx` has them (SUBMENU_OPEN_MS, SUBMENU_CLOSE_MS). */
+const OPEN_MS = 250;
+const CLOSE_MS = 750;
+
+/**
+ * The kit on a clock that stands still once it is open, moved on by hand
+ * (`page.clock.runFor`): whether a submenu waits is a matter of time.
+ */
+async function openKitOnClock(page: Page, width?: number): Promise<void> {
+  await page.clock.install({ time: new Date('2026-12-13T09:00:00') });
+  await openKit(page, 'Menu');
+  // The kit's own tabs need the room; the page is made narrow once it is open.
+  if (width !== undefined) await page.setViewportSize({ width, height: 400 });
+  await page.clock.pauseAt(new Date('2026-12-13T09:05:00'));
+}
+
+/**
+ * POST-P14el: pushed back over its menu, a submenu hid the rows under the one
+ * that opened it. In the sidebar, where a menu is as wide as the view, it hid
+ * them all, and the pointer could never reach them. Where it has room, a
+ * submenu flies out beside its menu, at VS Code's pace; where it has not, it
+ * opens in its menu's place, under a row that leads back.
+ */
+test.describe('a submenu beside its menu (POST-P14el)', () => {
+  test('flies out once the pointer has rested on its row, beside the menu', async ({ page }) => {
+    await openKitOnClock(page);
+    await page.getByTestId('open-menu').click();
+    const menu = page.getByRole('menu', { name: 'Branch actions' });
+    const sub = page.getByRole('menu', { name: 'Compare' });
+    await menu.getByRole('menuitem', { name: 'Compare' }).hover();
+    await page.clock.runFor(OPEN_MS - 50);
+    await expect(sub).toHaveCount(0);
+    await page.clock.runFor(100);
+    await expect(sub).toBeVisible();
+    // Beside it, never over it.
+    const [box, subBox] = [(await menu.boundingBox())!, (await sub.boundingBox())!];
+    expect(subBox.x).toBeGreaterThanOrEqual(box.x + box.width - 4);
+  });
+
+  test('a pointer passing over its row on the way down opens nothing', async ({ page }) => {
+    await openKitOnClock(page);
+    await page.getByTestId('open-menu').click();
+    const menu = page.getByRole('menu', { name: 'Branch actions' });
+    await menu.getByRole('menuitem', { name: 'Compare' }).hover();
+    await page.clock.runFor(OPEN_MS - 100);
+    await menu.getByRole('menuitem', { name: /^Merge/u }).hover();
+    await page.clock.runFor(2 * CLOSE_MS);
+    await expect(page.getByRole('menu', { name: 'Compare' })).toHaveCount(0);
+    await expect(menu.getByRole('menuitem', { name: /^Merge/u })).toHaveClass(/gt-active/u);
+  });
+
+  test('stays while the pointer crosses the rows under its row on the way to it', async ({ page }) => {
+    await openKitOnClock(page);
+    await page.getByTestId('open-menu').click();
+    const menu = page.getByRole('menu', { name: 'Branch actions' });
+    const sub = page.getByRole('menu', { name: 'Compare' });
+    await menu.getByRole('menuitem', { name: 'Compare' }).hover();
+    await page.clock.runFor(OPEN_MS + 50);
+    await expect(sub).toBeVisible();
+    // Down across Merge, then into the fly-out, quicker than it waits.
+    await menu.getByRole('menuitem', { name: /^Merge/u }).hover();
+    await page.clock.runFor(CLOSE_MS - 200);
+    await sub.getByRole('menuitem', { name: 'Show Diff with Working Tree' }).hover();
+    await page.clock.runFor(2 * CLOSE_MS);
+    await expect(sub).toBeVisible();
+    // Its row lit again, the one it belongs to.
+    await expect(menu.getByRole('menuitem', { name: 'Compare' })).toHaveClass(/gt-active/u);
+    await sub.getByRole('menuitem', { name: 'Show Diff with Working Tree' }).click();
+    await expect(page.getByTestId('menu-picked')).toHaveText('diff-working');
+  });
+
+  test('goes a while after the pointer settles on another row, and the keyboard is the menu’s again', async ({
+    page,
+  }) => {
+    await openKitOnClock(page);
+    await page.getByTestId('open-menu').click();
+    const menu = page.getByRole('menu', { name: 'Branch actions' });
+    const sub = page.getByRole('menu', { name: 'Compare' });
+    await menu.getByRole('menuitem', { name: 'Compare' }).hover();
+    await page.clock.runFor(OPEN_MS + 50);
+    await expect(sub).toBeVisible();
+    await menu.getByRole('menuitem', { name: /^Merge/u }).hover();
+    await page.clock.runFor(CLOSE_MS - 100);
+    await expect(sub).toBeVisible();
+    await page.clock.runFor(200);
+    await expect(sub).toHaveCount(0);
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('menu-picked')).toHaveText('merge');
+  });
+
+  test('a click opens it at once', async ({ page }) => {
+    await openKitOnClock(page);
+    await page.getByTestId('open-menu').click();
+    await page.getByRole('menu', { name: 'Branch actions' }).getByRole('menuitem', { name: 'Compare' }).click();
+    await expect(page.getByRole('menu', { name: 'Compare' })).toBeVisible();
+  });
+});
+
+test.describe('a submenu without room beside its menu (POST-P14el)', () => {
+  /** A sidebar's width: the kit's menu is most of it, with no room beside it for its submenu. */
+  const NARROW = 300;
+
+  test('the pointer resting on its row only lights it, and the rows under it stay in reach', async ({ page }) => {
+    await openKitOnClock(page, NARROW);
+    await page.getByTestId('open-menu').click();
+    const menu = page.getByRole('menu', { name: 'Branch actions' });
+    const compare = menu.getByRole('menuitem', { name: 'Compare' });
+    await compare.hover();
+    await page.clock.runFor(4 * OPEN_MS);
+    await expect(compare).toHaveClass(/gt-active/u);
+    await expect(compare).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('menu', { name: 'Compare' })).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: /^Merge/u }).click();
+    await expect(page.getByTestId('menu-picked')).toHaveText('merge');
+  });
+
+  test('a click opens it in the menu’s place, under a row back, the keyboard on its first item', async ({ page }) => {
+    await openKitOnClock(page, NARROW);
+    await page.getByTestId('open-menu').click();
+    const menu = page.getByRole('menu', { name: 'Branch actions' });
+    const box = (await menu.boundingBox())!;
+    await menu.getByRole('menuitem', { name: 'Compare' }).click();
+    const sub = page.getByRole('menu', { name: 'Compare' });
+    await expect(sub).toBeVisible();
+    // The menu is hidden under it, and nothing of it is left to cover.
+    await expect(menu).toHaveCount(0);
+    const subBox = (await sub.boundingBox())!;
+    expect(Math.abs(subBox.x - box.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(subBox.y - box.y)).toBeLessThanOrEqual(0.5);
+    expect(subBox.width).toBeGreaterThanOrEqual(box.width - 0.5);
+    expect(subBox.x + subBox.width).toBeLessThanOrEqual(NARROW - 4 + 0.5);
+    // On top, the way back, named for where it leads, showing where it is.
+    const back = sub.getByRole('menuitem').first();
+    await expect(back).toHaveAccessibleName('Back to Branch actions');
+    await expect(back).toHaveText('Compare');
+    await expect(sub).toBeFocused();
+    await expect(sub.getByRole('menuitem', { name: "Compare with 'master'" })).toHaveClass(/gt-active/u);
+    await sub.getByRole('menuitem', { name: 'Show Diff with Working Tree' }).click();
+    await expect(page.getByTestId('menu-picked')).toHaveText('diff-working');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test('Right and Enter open it in place too, without a fly-out first', async ({ page }) => {
+    await openKitOnClock(page, NARROW);
+    await page.getByTestId('open-menu').click();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    const sub = page.getByRole('menu', { name: 'Compare' });
+    await expect(sub).toBeFocused();
+    await expect(page.getByRole('menu', { name: 'Branch actions' })).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await expect(sub).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('menu-picked')).toHaveText('compare-with');
+  });
+
+  test('its row back, Left and Escape each go back a level; Escape once more closes the menu', async ({ page }) => {
+    await openKitOnClock(page, NARROW);
+    await page.getByTestId('open-menu').click();
+    const menu = page.getByRole('menu', { name: 'Branch actions' });
+    const compare = menu.getByRole('menuitem', { name: 'Compare' });
+    const sub = page.getByRole('menu', { name: 'Compare' });
+
+    await compare.click();
+    await sub.getByRole('menuitem', { name: 'Back to Branch actions' }).click();
+    await expect(sub).toHaveCount(0);
+    await expect(menu).toBeFocused();
+    await expect(compare).toHaveClass(/gt-active/u);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(sub).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(menu).toBeFocused();
+    await expect(compare).toHaveClass(/gt-active/u);
+
+    await page.keyboard.press('Enter');
+    await expect(sub).toBeFocused();
+    // Up from its first item, round to the way back.
+    await page.keyboard.press('ArrowUp');
+    await expect(sub.getByRole('menuitem', { name: 'Back to Branch actions' })).toHaveClass(/gt-active/u);
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(sub).toHaveCount(0);
+    await expect(menu).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByTestId('menu-picked')).toHaveText('');
+  });
+
+  test('a submenu in it opens in its place in turn, and leads back to it', async ({ page }) => {
+    await openKitOnClock(page, NARROW);
+    await page.getByTestId('open-menu').click();
+    await page.getByRole('menu', { name: 'Branch actions' }).getByRole('menuitem', { name: 'Compare' }).click();
+    const compare = page.getByRole('menu', { name: 'Compare' });
+    await compare.getByRole('menuitem', { name: 'With Branch' }).click();
+    const branch = page.getByRole('menu', { name: 'With Branch' });
+    await expect(branch).toBeFocused();
+    await expect(compare).toHaveCount(0);
+    await expect(page.getByRole('menu', { name: 'Branch actions' })).toHaveCount(0);
+    await branch.getByRole('menuitem', { name: 'Back to Compare' }).click();
+    await expect(compare).toBeFocused();
+    await expect(compare.getByRole('menuitem', { name: 'With Branch' })).toHaveClass(/gt-active/u);
+    await page.keyboard.press('Enter');
+    await branch.getByRole('menuitem', { name: "'develop'" }).click();
+    await expect(page.getByTestId('menu-picked')).toHaveText('compare-develop');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test('the second click of a double-click on its row picks nothing of what opened under the pointer', async ({
+    page,
+  }) => {
+    await openKitOnClock(page, NARROW);
+    await page.getByTestId('open-menu').click();
+    await page.getByRole('menu', { name: 'Branch actions' }).getByRole('menuitem', { name: 'Compare' }).dblclick();
+    await expect(page.getByRole('menu', { name: 'Compare' })).toBeVisible();
+    await expect(page.getByTestId('menu-picked')).toHaveText('');
+  });
+
+  test('a long one keeps its row back on top while the rest scroll under it', async ({ page }) => {
+    await openKitOnClock(page, NARROW);
+    // Room for about three of its rows.
+    await page.setViewportSize({ width: NARROW, height: 100 });
+    await page.getByTestId('open-menu').click();
+    await page.getByRole('menu', { name: 'Branch actions' }).getByRole('menuitem', { name: 'Compare' }).click();
+    const sub = page.getByRole('menu', { name: 'Compare' });
+    await expect(sub).toBeFocused();
+    expect(await sub.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.keyboard.press('End');
+    await expect.poll(() => sub.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const [shown, back, last] = [
+      (await sub.boundingBox())!,
+      (await sub.locator('.gt-menu-top').boundingBox())!,
+      (await sub.getByRole('menuitem', { name: 'With Branch' }).boundingBox())!,
+    ];
+    // At the top of the menu, inside its border: no row shows above it.
+    expect(back.y).toBeLessThanOrEqual(shown.y + 1 + 0.5);
+    // The row the keyboard reached is in view, under it.
+    expect(last.y).toBeGreaterThanOrEqual(back.y + back.height - 0.5);
+    expect(last.y + last.height).toBeLessThanOrEqual(shown.y + shown.height + 0.5);
+    // Home: back to the top, on its first item.
+    await page.keyboard.press('Home');
+    await expect.poll(() => sub.evaluate((el) => el.scrollTop)).toBe(0);
+    await expect(sub.getByRole('menuitem', { name: "Compare with 'master'" })).toHaveClass(/gt-active/u);
   });
 });
 

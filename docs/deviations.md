@@ -69,6 +69,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D52](#d52--the-connected-merge-editors-panes-are-editors-in-a-page) | The connected merge editor is one webview: its panes are editors in a page. Completions and hovers are carried into the Result from VS Code's language extensions; diagnostics, navigation, semantic colouring and the user's keybindings are not | Platform; Reopen in Separate Editors; `geet.merge.editor: separate` |
 | [D53](#d53--the-logs-changed-files-menu-has-vs-codes-file-items) | The log's Changed Files menu has VS Code's Reveal and Copy Path items beside IntelliJ's; Get is *Get from Revision…*, Edit Source is *Open File*; it acts on the working tree only, and IntelliJ's Drop and Extract Selected Changes are not there yet | Deliberate (owner's request) |
 | [D54](#d54--a-click-on-a-panels-bar-while-a-menu-is-open-folds-it-for-a-moment) | A click on a side-bar panel's bar while one of Geet's menus is open closes the menu and folds the panel, which Geet then opens again: it flickers for a frame or two (about 0.05 s). The last panel still open stays folded | Platform |
+| [D55](#d55--a-submenu-without-room-beside-its-menu-opens-in-its-place) | A submenu without room beside its menu, as in a side bar a menu fills, opens in the menu's place, under a row that leads back, on a click, `→` or `Enter`; the pointer resting on its row only highlights it | Platform |
 
 ---
 
@@ -1735,3 +1736,24 @@ It is not undone when:
 **Revisitable:** if VS Code lets an extension keep a view open, or draw a menu over the
 window (a native context menu for webview views, `webview/context`, is already used where
 its fixed items suffice).
+
+## D55 · A submenu without room beside its menu opens in its place
+
+**Expected (as with VS Code's and IntelliJ's own menus):** a submenu opens beside its menu, out
+of the window if need be, once the pointer rests on its row.
+**Geet:** its menus are drawn inside a webview and cannot leave it. In the side bar a menu is
+about as wide as the panel, so its submenu had no room on either side and was pushed back over
+it, hiding the rows under the one that opened it: the pointer could not reach them (POST-P14el).
+Now a submenu opens beside its menu only where it fits there (`submenuHasRoom` in
+`webview-ui/src/lib/menuPlace.ts`). Where it does not fit, a click on its `›` row, `→` or
+`Enter` opens it **in the menu's place**, at least as wide as the menu. A row on top
+(`‹ Tracked Branch 'origin/x'`) leads back, as do `←` and `Escape`. Resting the pointer on such
+a row only highlights it. The second click of a double-click on the row picks nothing in the
+submenu that opened under the pointer.
+
+Where a submenu does fly out, it keeps VS Code's timing: it opens once the pointer has rested
+on its row for 250 ms, and stays for 750 ms after the pointer moves to another row, so the
+pointer can cross the rows between on the way to it. Before, it opened and closed at once.
+
+**Revisitable:** if VS Code lets a webview draw a menu outside its rectangle, or gives webview
+views native context menus with dynamic items (`webview/context` items are fixed).

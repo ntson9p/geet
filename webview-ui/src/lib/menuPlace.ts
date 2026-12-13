@@ -6,8 +6,9 @@
  * leftwards from its parent's left edge (`flipX`), as VS Code's own submenus
  * do (POST-P14cg): pushed back inside instead, the eye's Columns and Date
  * Format, at the right end of the log's toolbar, covered the row that opened
- * them. Only when neither side has room is it pushed back inside. Pure, for
- * the tests.
+ * them. With room on neither side it would be pushed back over its menu;
+ * `Menu` shows such a submenu in its menu's place instead (`submenuHasRoom`,
+ * POST-P14el). Pure, for the tests.
  */
 
 export const MENU_MARGIN = 4;
@@ -31,4 +32,21 @@ export function placeMenu(
     return { x: at.flipX - size.width, y };
   }
   return { x: Math.max(MENU_MARGIN, Math.min(at.x, Math.max(MENU_MARGIN, maxX))), y };
+}
+
+/**
+ * Whether a submenu at `at` fits beside its menu, on the right or (with
+ * `flipX`) on the left: what `placeMenu` does short of pushing it back over
+ * the menu. POST-P14el: pushed back, it covered the menu's rows under the one
+ * that opened it, and in the sidebar, as wide as a menu, it hid them all; the
+ * pointer could not reach them. A submenu without room opens in its menu's
+ * place instead.
+ */
+export function submenuHasRoom(
+  at: MenuAt,
+  size: { readonly width: number; readonly height: number },
+  view: { readonly width: number; readonly height: number },
+): boolean {
+  if (at.x <= view.width - size.width - MENU_MARGIN) return true;
+  return at.flipX !== undefined && at.flipX - size.width >= MENU_MARGIN;
 }

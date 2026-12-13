@@ -47,6 +47,17 @@ pre-release convention (odd minor = pre-release).
   and the keyboard goes back where it was. A click on a bar with no menu open folds the panel as
   before.
 
+### Fixed — a submenu no longer hides the rows of its menu
+
+- **In the side bar, a submenu opens in its menu's place.** A branch's menu fills the side bar,
+  so a submenu such as *Tracked Branch 'origin/x' ›* had no room beside it. It covered the menu's
+  rows under it, out of the pointer's reach. Now there, a click on its row, `→` or `Enter` shows
+  the submenu where the menu was, with a row on top that leads back; `←` and `Escape` go back
+  too. Resting the pointer on the row only highlights it, so every row under it stays in reach.
+- **Where there is room, a submenu still opens beside its menu, at VS Code's pace.** It opens
+  once the pointer rests on its row for a moment. Once the pointer moves to another row, it stays
+  a moment longer, so the pointer can cross the rows between on the way to it.
+
 ### Fixed — Shelve Changes… on a changelist, with several repositories
 
 - **Right-click a changelist to shelve it, with several repositories open.** A changelist is in

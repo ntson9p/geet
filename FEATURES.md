@@ -527,6 +527,14 @@ branches have a remote twin. Each tab counts what it holds, and its hover says s
     its width the labels end in `…`. A row the pointer has not moved onto, because the menu
     opened beneath it or scrolled under it, does not take the keyboard's place. This holds for
     every Geet menu: the log's, the Commit window's and the dialogs' too.
+  - **a submenu never covers its menu.** Where there is room beside the menu, it flies out
+    there, as VS Code's do. It opens once the pointer has rested on its row for a quarter of a
+    second. Once the pointer moves to another row, it stays for three quarters of a second, so the
+    pointer can cross rows on the way to it. Where there is no room, as in a side bar the menu
+    fills, a click on its `›` row, `→` or `Enter` opens it **in the menu's place**. A row on top,
+    `‹ Tracked Branch 'origin/x'`, leads back, as do `←` and `Escape`. Resting the pointer on such
+    a row only highlights it, so every row under it stays in reach. This holds for every Geet
+    menu. **Deviation (D55).**
   - **Checkout reaches every repository in view that has the branch, on a remote too.**
     `release/2.0` may be a local branch in one repository and only `origin/release/2.0` in
     three more: its row offers **Checkout in 4 of 5 repositories**, the local branch where
