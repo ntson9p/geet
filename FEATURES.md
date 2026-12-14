@@ -1325,6 +1325,62 @@ greys Revert, Drop and Squash Commits.
   — is reported with **Show All Branches** offered, rather than the click doing nothing at
   all. A commit no ref can reach (a sha from before an amend) says exactly that instead.
 
+### The side bar's History panel (shape + behaviour)
+
+IntelliJ has no such panel: its branch's story is the Log, filtered to the branch. Geet adds
+one under Branches in its side bar (`geet.branchHistory`, titled **History**; POST-P14en, D56),
+for the question the Log answers only with a filter: *what is on my branch, and what is not
+pushed or not pulled yet?* It is a list, not a graph.
+
+* **Collapsed on a first install;** it never opens or closes by itself. Its header names the
+  branch while it is open (VS Code hides a collapsed view's description).
+* **The branch's own line:** `git log --first-parent`, newest first, 100 rows a page, the next
+  read as the list is scrolled. At each merge it stays on the branch that received it, so a
+  commit that landed on `main` after the branch left it is never among the branch's commits,
+  as it can be in a graph that orders several branches' commits as one (VS Code's *Auto*). A
+  merge is one row, unfolding to the commits it brought in (its other parents' first parents,
+  back to where they meet the first; 200 at most, the Log having the rest).
+* **The divider** goes under the branch's own commits: *Branched from main · 3d*, or *All in
+  main* when it has none of its own. Below it are the commits it shares with its base. The base
+  is, in this order: the branch picked with the divider (a click on it: *Automatic*, then every
+  local and remote branch), kept per repository and branch; none for the main branch itself or
+  a branch tracking it; the branch its reflog says it was made from (`branch: Created from x`;
+  for `checkout -b` and `switch -c`, which say `Created from HEAD`, the branch HEAD left for it
+  at that moment); the main branch (`origin/HEAD`'s, else `origin/main`, `origin/master`,
+  `main`, `master`). VS Code takes the last time HEAD came to the branch, so a later switch
+  changes its guess.
+* **Not pushed:** an `↑` in place of the commit's icon on the first rows that are not on the
+  upstream, or, for a branch without one, on no remote at all.
+* **Incoming:** a row on top, **2 incoming from origin/login**, when the upstream has commits the
+  branch has not (the last fetch's count). It unfolds to them; its **Pull** runs Geet's Pull for
+  the branch checked out, **Update** Update Branch for another.
+* **A commit unfolds to its files** (against its first parent; a root commit's all added), each
+  with its folder and status letter. A click opens its diff and keeps the keyboard in the panel;
+  Enter or a double-click gives the keyboard to the diff. The walk is the commit's files, as from
+  the Log's Changed Files (§1, cross-file navigation).
+* **Its right-click menu is the Log's commit menu for one commit** (above), in the same groups,
+  with **Show in Log** first, which reveals the commit in the Log. What needs several commits or
+  the Log's own list (Compare Versions, Revert/Drop/Squash Commits, Go to Child/Parent) is not
+  there. Each item acts in the panel's repository. The title bar has **Show in New Log Tab** (the
+  branch, in a Log tab of its own) and **Refresh**.
+* **Which branch:** the one checked out (detached HEAD: *HEAD (detached at 1a2b3c4d)*; mid-rebase,
+  *HEAD (Rebasing x)*). A branch's card opened in the Branches panel (its chevron, a double-click,
+  Enter) shows that branch instead, under a row naming it with **✕** back to the current branch;
+  closing the card goes back too.
+* **Which repository:** one at a time. The active editor's file's, else the one the Branches
+  panel shows, else the first. With several repositories a row on top names it and picks another,
+  or **Follow the Active Editor** again.
+* **It moves when the branch does:** a commit, a checkout, a fetch, a pull or a reset reads the
+  list again (only what HEAD, the refs or an operation in progress change, and only for the
+  repository shown). As many rows as were loaded are read, so the scroll and what was unfolded
+  stay; another branch starts at the top. While the panel is collapsed nothing is read.
+* **Keyboard:** `↑`/`↓`, `PageUp`/`PageDown`, `Home`/`End`; `→` unfolds, then steps into what it
+  unfolded; `←` folds, then steps out to the row above; Enter and Space do what a click does.
+* **Cost:** a page along first parents costs about what git's start-up does however long the
+  history (measured on a 230 000-commit repository: ~125 ms for 100 rows, ~175 ms with
+  `--skip 5000`; a graph's `--topo-order` over three refs took ~1.5 s there without a
+  commit-graph file). The counts walk only from the tip to the base or the upstream.
+
 ---
 
 ## 5. 3-Way Merge Conflict Resolution

@@ -6,6 +6,35 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.7] — 2026-12-14
+
+### Added — the History panel
+
+- **A History panel under Branches in Geet's side bar** shows the story of one branch, newest
+  first. It starts collapsed: open it once and VS Code keeps it open or closed as you leave it.
+- **Only the branch's own line.** The list follows each merge's first parent, as
+  `git log --first-parent` does, so commits that reached `main` after your branch left it never
+  show among your branch's commits. A merge is one row; unfold it for the commits it brought in.
+- **Where your work ends:** a divider reads *Branched from main · 3d* under the branch's own
+  commits. The base is the branch it was made from, found in its reflog (`checkout -b`,
+  `switch -c`, `git branch x main`), else the main branch. Click the divider to compare with
+  another branch; the pick is kept per branch. The main branch has no divider.
+- **What is not pushed** has an `↑` on its row, and **what is waiting on the upstream** is a row
+  on top, *2 incoming from origin/login*, which unfolds to those commits. Its **Pull** button
+  pulls (**Update** for a branch that is not checked out).
+- **Unfold a commit for its files; click a file for its diff.** As from the Log, the diff's
+  next-change arrows go on into the commit's other files. A click keeps the keyboard in the
+  panel; Enter or a double-click moves it to the diff.
+- **Right-click a commit for the Log's commit menu**, the items for one commit, with **Show in
+  Log** first. The title bar has **Show in New Log Tab** and **Refresh**.
+- **Which branch:** the one checked out. Open a branch's card in the Branches panel (its
+  chevron, a double-click or Enter) and History shows that branch, with a row on top naming it
+  and **✕** to go back to yours.
+- **Which repository:** with several, the active editor's file's, else the one the Branches panel
+  shows. The row on top names it and picks another, or goes back to following the editor.
+- **Fast on large repositories:** a page of 100 commits at a time, read along first parents, costs
+  about what starting git does, however long the history.
+
 ## [0.2.6] — 2026-12-13
 
 ### Changed — a shorter repository menu, with Show Branches

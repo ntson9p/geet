@@ -17,6 +17,7 @@ import { RevertCherryPickService } from './revertCherryPick';
 import { RewordService } from './reword';
 import { UndoDropService } from './undoDrop';
 import { showInfo } from '../ui/notices';
+import { repoRootOf } from '../ui/rowContext';
 
 export function registerPhase05HistoryRewriting(
   context: vscode.ExtensionContext,
@@ -136,8 +137,15 @@ export function registerPhase05HistoryRewriting(
   );
   context.subscriptions.push(rebaseView);
 
-  /** The log panel's repo (same seam commitActions uses), else fallbacks. */
-  const logRepo = (): RepoHandle | undefined => {
+  /**
+   * The repository a commit command acts in: the one its row names (POST-P14en:
+   * the History panel's rows say `repoRoot`), else the log panel's (same seam
+   * commitActions uses), else fallbacks.
+   */
+  const logRepo = (arg?: unknown): RepoHandle | undefined => {
+    const named = repoRootOf(arg);
+    const fromRow = named !== undefined ? core.getRepo(named) : undefined;
+    if (fromRow !== undefined) return fromRow;
     const p4 = core.debugRegistry.get('phase04') as
       | { logView?: { currentSession?: { repoRoot?: string } } }
       | undefined;
@@ -151,7 +159,7 @@ export function registerPhase05HistoryRewriting(
       sha?: string;
       shas?: string[];
     };
-    const repo = logRepo();
+    const repo = logRepo(arg);
     if (!repo) return;
     const candidates =
       ctx.shas !== undefined && ctx.shas.length > 0
@@ -211,7 +219,7 @@ export function registerPhase05HistoryRewriting(
     return undefined;
   };
   register('geet.commit.undo', async (arg) => {
-    const repo = logRepo();
+    const repo = logRepo(arg);
     if (!repo) return;
     // HEAD only — from the log menu the handler validates the clicked sha.
     const sha = shaOf(arg);
@@ -227,7 +235,7 @@ export function registerPhase05HistoryRewriting(
     if (result.status === 'done') void pushSafety.maybeOffer(repo, preHead);
   });
   register('geet.commit.drop', async (arg) => {
-    const repo = logRepo();
+    const repo = logRepo(arg);
     const sha = shaOf(arg);
     if (repo && sha !== undefined) {
       await undoDrop.dropCommit(repo, sha);
@@ -259,7 +267,7 @@ export function registerPhase05HistoryRewriting(
       const repo = p2?.compare?.provider?.state?.repo;
       if (repo) return repo;
     }
-    return logRepo();
+    return logRepo(arg);
   };
   register('geet.commit.revert', async (arg) => {
     const repo = repoForArg(arg);
@@ -283,7 +291,7 @@ export function registerPhase05HistoryRewriting(
   const reword = new RewordService((repo) => engines.get(canonicalKey(repo.root)));
   context.subscriptions.push(reword);
   register('geet.commit.reword', async (arg) => {
-    const repo = logRepo();
+    const repo = logRepo(arg);
     const sha = shaOf(arg);
     if (repo && sha !== undefined) {
       const preHead = await headSha(repo);
@@ -300,14 +308,14 @@ export function registerPhase05HistoryRewriting(
     (original, acceptTitle) => reword.promptMessage(original, acceptTitle),
   );
   register('geet.commit.dropCommits', async (arg) => {
-    const repo = logRepo();
+    const repo = logRepo(arg);
     const shas = shasOf(arg);
     if (!repo || shas.length === 0) return;
     if (shas.length === 1) await undoDrop.dropCommit(repo, shas[0]!);
     else await multiEdit.dropCommits(repo, shas);
   });
   register('geet.log.squashCommits', async (arg) => {
-    const repo = logRepo();
+    const repo = logRepo(arg);
     const shas = shasOf(arg);
     if (repo && shas.length > 1) await multiEdit.squashCommits(repo, shas);
   });

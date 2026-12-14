@@ -2223,6 +2223,12 @@ export const BRANCHES_METHODS = {
    * (`{ root }`). The pick stays as it is.
    */
   evtRevealRepo: 'branches/revealRepo',
+  /**
+   * webview → host, an event from the Branches panel (POST-P14en): the branch
+   * whose card is open (`{ target }`, a `BranchPanelTargetDto`), or none
+   * (`{}`). The History panel shows that branch while its card is open.
+   */
+  cardOpened: 'branches/cardOpened',
 } as const;
 
 /** One entry of a repository's menu (`repositoryMenu.ts`). */
@@ -2367,3 +2373,130 @@ export interface MergeEditorTokenThemeDto {
   /** A theme written as a property list (`.tmTheme`): its text, which the page parses. */
   plist?: string;
 }
+
+// ---------------------------------------------------------------------------
+// The History panel (POST-P14en)
+// ---------------------------------------------------------------------------
+
+/**
+ * The side bar's History panel: one branch's story, newest first, as a list
+ * (`git log --first-parent`), not a graph. The host says when something moved;
+ * the page asks for what it shows, so a hidden panel costs nothing.
+ */
+export const HISTORY_METHODS = {
+  /**
+   * webview → host: what to show (`{ want }`, how many rows the page has
+   * loaded, so a refresh keeps them) → `HistoryStateDto`.
+   */
+  state: 'history/state',
+  /** host → webview: what the panel shows moved; the page asks again. */
+  evtChanged: 'history/changed',
+  /** webview → host: the rows after the last one (`{ key, after }`) → `HistoryRowsDto`. */
+  more: 'history/more',
+  /** webview → host: the commits a merge brought in (`{ key, sha }`) → `HistoryRowsDto`. */
+  merged: 'history/merged',
+  /** webview → host: the commits on the upstream not here yet (`{ key }`) → `HistoryRowsDto`. */
+  incoming: 'history/incoming',
+  /** webview → host: a commit's changed files (`{ key, sha }`) → `CommitFileDto[]`. */
+  files: 'history/files',
+  /** webview → host: a file's diff (`HistoryOpenFileDto`). */
+  openFile: 'history/openFile',
+  /** webview → host: a gesture (`{ run }`, a `HistoryRunDto`). */
+  run: 'history/run',
+} as const;
+
+/** A branch or tag at a commit, as its row shows it. */
+export interface HistoryRefDto {
+  readonly name: string;
+  readonly type: 'branch' | 'remote' | 'tag';
+}
+
+/** One commit of the list. */
+export interface HistoryCommitDto {
+  readonly sha: string;
+  readonly parents: readonly string[];
+  readonly subject: string;
+  readonly author: string;
+  readonly authorEmail: string;
+  /** Unix seconds. */
+  readonly date: number;
+  /** The other branches and the tags at this commit; the one shown and its upstream are left out. */
+  readonly refs?: readonly HistoryRefDto[];
+}
+
+export interface HistoryRowsDto {
+  readonly rows: readonly HistoryCommitDto[];
+  /** More come after the last. */
+  readonly more: boolean;
+}
+
+/** What the panel shows: one branch, tag or detached HEAD in one repository. */
+export interface HistoryStateDto {
+  /**
+   * Which branch in which repository: what the page keeps its unfolded rows
+   * and its scroll for. Another one starts afresh.
+   */
+  readonly subject: string;
+  /** This answer: a request made for an older one is answered with nothing. */
+  readonly key: string;
+  /** Unix seconds, for the rows' ages. */
+  readonly now: number;
+  /** Nothing to show, and why: no repository, no commits yet. */
+  readonly message?: string;
+  readonly repo?: {
+    readonly root: string;
+    readonly label: string;
+  };
+  /** Several repositories are open: the top row names this one and offers the others. */
+  readonly multiRepo: boolean;
+  /** The branch shown: `feature/login`, `origin/main`, `v1.2`, `HEAD (detached at 1a2b3c4d)`. */
+  readonly label: string;
+  readonly kind: 'local' | 'remote' | 'tag' | 'detached';
+  /** HEAD's commit, so a row can say it is HEAD's. */
+  readonly headSha?: string;
+  /** Shown because its card is open in the Branches panel: the branch the way back leads to. */
+  readonly following?: { readonly back: string };
+  /** Commits on the upstream not here yet. */
+  readonly incoming?: {
+    readonly count: number;
+    readonly from: string;
+    /** `pull` for the branch checked out, `update` for another local branch. */
+    readonly action: 'pull' | 'update';
+  };
+  /**
+   * The branch it started from, and how many of the first rows are its own:
+   * the divider goes after them. Absent for the main branch itself, or when
+   * there is none to compare with.
+   */
+  readonly base?: {
+    readonly name: string;
+    readonly own: number;
+    /** Worked out, not picked by the user. */
+    readonly auto: boolean;
+  };
+  /** How many of the first rows are not pushed yet. */
+  readonly unpushed: number;
+  readonly rows: readonly HistoryCommitDto[];
+  readonly more: boolean;
+}
+
+/** A file's diff, opened from a commit's row. */
+export interface HistoryOpenFileDto {
+  readonly key: string;
+  readonly sha: string;
+  readonly path: string;
+  /** The commit's files, in the order shown: the diff walks on through them. */
+  readonly files: readonly CommitFileDto[];
+  /** A click: the list keeps the keyboard. Enter: the editor takes it. */
+  readonly preserveFocus: boolean;
+}
+
+export type HistoryRunDto =
+  /** Back to the branch checked out, from one followed from the Branches panel. */
+  | { readonly type: 'back' }
+  /** Pick another repository. */
+  | { readonly type: 'pickRepo' }
+  /** Pick the branch the divider compares with. */
+  | { readonly type: 'pickBase' }
+  /** Pull, or update the branch from its upstream. */
+  | { readonly type: 'incoming' };

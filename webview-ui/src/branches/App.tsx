@@ -569,6 +569,21 @@ export function App() {
   const openKey = openEntry !== undefined ? detailsKey(openEntry, scopeRoots) : undefined;
   const openEntryRef = useRef(openEntry);
   openEntryRef.current = openEntry;
+  // POST-P14en: the History panel shows the branch whose card is open here. A
+  // card whose row the filter hides is still open: nothing is said then.
+  const cardKey =
+    openCard === undefined
+      ? ''
+      : openRow === undefined
+        ? undefined
+        : openEntry !== undefined
+          ? JSON.stringify(targetOf(openEntry))
+          : '';
+  useEffect(() => {
+    if (ROLE !== 'branches' || cardKey === undefined) return;
+    const entry = openEntryRef.current;
+    rpc.sendEvent(BRANCHES_METHODS.cardOpened, cardKey !== '' && entry !== undefined ? { target: targetOf(entry) } : {});
+  }, [cardKey]);
   useEffect(() => {
     const entry = openEntryRef.current;
     if (entry === undefined || openKey === undefined || details.has(openKey)) return undefined;

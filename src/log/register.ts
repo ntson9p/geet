@@ -12,6 +12,7 @@ import { registerLogFileActions } from './fileActions';
 import { registerFileHistory } from './fileHistory';
 import { LogViewProvider } from './logView';
 import { presentationSettingIds } from './presentation';
+import { repoRootOf } from '../ui/rowContext';
 
 export interface Phase04Registry {
   logView: LogViewProvider;
@@ -140,7 +141,8 @@ export function registerPhase04(context: vscode.ExtensionContext, core: Core): P
         typeof arg === 'object' && arg !== null && 'sha' in arg ? arg.sha : undefined;
       const sha =
         typeof fromCtx === 'string' ? fromCtx : typeof arg === 'string' ? arg : undefined;
-      const root = logView.currentSession?.repoRoot;
+      // POST-P14en: a History row names its repository; the Log's rows go by the Log's.
+      const root = repoRootOf(arg) ?? logView.currentSession?.repoRoot;
       const repo =
         (root !== undefined
           ? core.repos.find((r) => canonicalKey(r.root) === canonicalKey(root))

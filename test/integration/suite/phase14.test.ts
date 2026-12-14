@@ -46,6 +46,8 @@ suite('P14 owning the SCM surface', () => {
     // cannot hold); the tree that drew the same rows moved to
     // `geet.branchesTree`, behind geet.sidebar.extraViews.
     'geet.branches',
+    // POST-P14en: the History panel, under Branches, collapsed until opened.
+    'geet.branchHistory',
     'geet.branchesTree',
     'geet.branchesLegacy',
     'geet.worktrees',
@@ -132,8 +134,13 @@ suite('P14 owning the SCM surface', () => {
      */
     const UNCONDITIONAL = ['geet.commit', 'geet.branches'];
     for (const id of UNCONDITIONAL) assert.strictEqual(byId.get(id)?.when, undefined, id);
+    // POST-P14en: History is always there but only as its bar, collapsed (the
+    // owner's choice): it opens when clicked, never by itself. A view new to a
+    // profile takes its default, so an upgraded install gets it collapsed too.
+    assert.strictEqual(byId.get('geet.branchHistory')?.when, undefined);
+    assert.strictEqual(byId.get('geet.branchHistory')?.visibility, 'collapsed');
     for (const view of views['geet']!) {
-      const optional = view.visibility === 'hidden' || view.when !== undefined;
+      const optional = view.visibility === 'hidden' || view.visibility === 'collapsed' || view.when !== undefined;
       assert.ok(
         UNCONDITIONAL.includes(view.id) || optional,
         `${view.id} opens unconditionally beneath the commit window`,

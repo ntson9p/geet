@@ -1,0 +1,333 @@
+/**
+ * POST-P14en — the History panel. Every row is ROW_HEIGHT (22 px, model.ts)
+ * high: the list windows by it, so a line here that sets a height is a promise
+ * to it.
+ */
+
+.gth-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+}
+
+.gth-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px 12px;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+}
+
+/* ---- the top row: the repository and the branch shown -------------------- */
+
+.gth-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 4px 0 8px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, transparent);
+}
+
+.gth-repo,
+.gth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.gth-repo:hover,
+.gth-back:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.gth-repo {
+  flex: 0 1 auto;
+  max-width: 50%;
+}
+
+.gth-repo-name,
+.gth-branch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gth-branch {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.gth-branch.gth-following {
+  color: var(--vscode-foreground);
+}
+
+.gth-back {
+  flex: 0 0 auto;
+}
+
+/* ---- the list --------------------------------------------------------------- */
+
+.gth-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  container: gth-list / inline-size;
+}
+
+.gth-rows.gt-virtual-list {
+  border: none;
+}
+
+.gth-rows .gt-virtual-row {
+  padding: 0;
+  cursor: default;
+  user-select: none;
+  outline: none;
+}
+
+.gth-rows .gt-virtual-row.gt-focused {
+  background: var(--vscode-list-inactiveSelectionBackground);
+  color: inherit;
+}
+
+.gth-rows:focus-within .gt-virtual-row.gt-focused {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+  outline: 1px solid var(--vscode-list-focusOutline, transparent);
+  outline-offset: -1px;
+}
+
+.gth-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 22px;
+  padding-right: 8px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.gth-twistie,
+.gth-icon {
+  flex: 0 0 16px;
+  text-align: center;
+}
+
+.gth-twistie {
+  color: var(--vscode-icon-foreground, var(--vscode-foreground));
+}
+
+.gth-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gth-icon {
+  color: var(--vscode-descriptionForeground);
+}
+
+.gth-icon.gth-head {
+  color: var(--vscode-foreground);
+}
+
+.gth-unpushed .gth-icon {
+  color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-foreground));
+}
+
+.gth-author,
+.gth-age,
+.gth-dir {
+  color: var(--vscode-descriptionForeground);
+}
+
+.gt-focused .gth-author,
+.gt-focused .gth-age,
+.gt-focused .gth-dir,
+.gt-focused .gth-icon {
+  color: inherit;
+}
+
+.gth-author {
+  flex: 0 1 auto;
+  max-width: 30%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gth-age {
+  flex: 0 0 auto;
+  min-width: 22px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A narrow side bar keeps the subject and the age. */
+@container gth-list (max-width: 260px) {
+  .gth-author,
+  .gth-refs {
+    display: none;
+  }
+}
+
+.gth-refs {
+  flex: 0 1 auto;
+  display: inline-flex;
+  gap: 3px;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+}
+
+.gth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 110px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+}
+
+.gth-chip .codicon {
+  font-size: 11px;
+}
+
+/* ---- the incoming line --------------------------------------------------- */
+
+.gth-incoming .gth-icon {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-foreground));
+}
+
+.gth-button {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 2px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  font-size: 0.9em;
+  cursor: pointer;
+}
+
+.gth-button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+/* ---- the divider ---------------------------------------------------------- */
+
+.gth-divider {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+.gth-rule {
+  flex: 1 1 auto;
+  min-width: 8px;
+  border-top: 1px solid var(--vscode-tree-indentGuidesStroke, var(--vscode-widget-border, currentColor));
+  opacity: 0.8;
+}
+
+.gth-rule-start {
+  flex: 0 0 8px;
+}
+
+.gth-divider-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gth-divider-pick {
+  flex: 0 0 auto;
+}
+
+.gth-divider:hover .gth-divider-text {
+  color: var(--vscode-foreground);
+}
+
+/* ---- files and notes --------------------------------------------------------- */
+
+.gth-file .gth-text {
+  flex: 0 1 auto;
+}
+
+.gth-dir {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.92em;
+}
+
+.gth-letter {
+  flex: 0 0 14px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.gth-status-A {
+  color: var(--vscode-gitDecoration-addedResourceForeground);
+}
+
+.gth-status-M,
+.gth-status-T {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground);
+}
+
+.gth-status-D {
+  color: var(--vscode-gitDecoration-deletedResourceForeground);
+}
+
+.gth-text.gth-status-D {
+  text-decoration: line-through;
+}
+
+.gth-status-R,
+.gth-status-C {
+  color: var(--vscode-gitDecoration-renamedResourceForeground);
+}
+
+.gt-focused .gth-text[class*='gth-status-'] {
+  color: inherit;
+}
+
+.gth-notice {
+  color: var(--vscode-descriptionForeground);
+  font-style: italic;
+}
