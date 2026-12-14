@@ -1,0 +1,101 @@
+/**
+ * In-page mock host for the History panel (POST-P14en): answers `history/*` as
+ * `src/history/historyView.ts` would, over one branch of 150 commits:
+ *
+ * - `feature/login` in `web`, 2 incoming from `origin/feature/login`, the
+ *   first row not pushed, its base `main` 4 rows down;
+ * - row 2 (`Commit 3`) a merge that brought in `Side work` and `Side start`;
+ * - every commit changed `src/login.ts` and added `docs/notes.md`;
+ * - a page is 100 rows; `history/more` reads on from the row named.
+ *
+ * Opt-ins, set before the page loads:
+ * - `window.__mockHistory` — fields laid over the state (`multiRepo`,
+ *   `following`, `message`, …); `null` takes a field away (`incoming: null`);
+ * - `window.__mockHistoryTotal` — how many commits the branch has (150).
+ *
+ * `window.__historyChange(patch, total?)` lays `patch` over the state, as the
+ * host's own change would, and says so (`history/changed`). A `subject` in it
+ * is another branch. Every message the page posts is in
+ * `window.__postedMessages`.
+ */
+export const mockHistoryHostScript = `
+(() => {
+  const NOW = 1_800_000_000;
+  const S = (n) => n.toString(16).padStart(40, '0');
+  const commit = (n, subject, parents, extra) => Object.assign({
+    sha: S(n), parents: parents, subject: subject, author: n % 2 === 0 ? 'Bo' : 'Ana',
+    authorEmail: 'dev@example.invalid', date: NOW - n * 3600,
+  }, extra || {});
+  let total = window.__mockHistoryTotal || 150;
+  const rowsOf = () => Array.from({ length: total }, (_, k) => {
+    const n = k + 1;
+    if (k === 2) return commit(n, 'Merge branch side', [S(n + 1), S(900)]);
+    return commit(n, 'Commit ' + n, n === total ? [] : [S(n + 1)], k === 6 ? { refs: [{ name: 'v1.0', type: 'tag' }] } : undefined);
+  });
+  let overrides = Object.assign({}, window.__mockHistory || {});
+  let seq = 0;
+  const SUBJECT = '/work/web\\u0000refs/heads/feature/login';
+  const stateFor = (want) => {
+    const all = rowsOf();
+    const n = Math.max(100, want || 0);
+    const base = {
+      subject: SUBJECT,
+      now: NOW,
+      repo: { root: '/work/web', label: 'web' },
+      multiRepo: false,
+      label: 'feature/login',
+      kind: 'local',
+      headSha: S(1),
+      incoming: { count: 2, from: 'origin/feature/login', action: 'pull' },
+      base: { name: 'main', own: 4, auto: true },
+      unpushed: 1,
+    };
+    const s = Object.assign(base, overrides);
+    s.key = s.subject + '\\u0000' + (++seq);
+    s.rows = all.slice(0, n);
+    s.more = all.length > n;
+    for (const k of Object.keys(s)) if (s[k] === undefined || s[k] === null) delete s[k];
+    return s;
+  };
+  const post = (msg) => setTimeout(() => window.postMessage(msg, '*'), 3);
+  const api = {
+    postMessage(msg) {
+      (window.__postedMessages = window.__postedMessages || []).push(msg);
+      if (!msg || msg.v !== 1 || msg.kind !== 'req') return;
+      const res = (result) => post({ v: 1, id: msg.id, kind: 'res', result });
+      const p = msg.params || {};
+      switch (msg.method) {
+        case 'history/state':
+          res(stateFor(p.want));
+          break;
+        case 'history/more': {
+          const all = rowsOf();
+          const at = all.findIndex((r) => r.sha === p.after);
+          const page = at === -1 ? [] : all.slice(at + 1, at + 101);
+          res({ rows: page, more: at !== -1 && at + 101 < all.length });
+          break;
+        }
+        case 'history/merged':
+          res({ rows: [commit(901, 'Side work', [S(900)]), commit(900, 'Side start', [S(4)], { refs: [{ name: 'side', type: 'branch' }] })], more: false });
+          break;
+        case 'history/incoming':
+          res({ rows: [commit(801, 'Teammate 1', [S(800)]), commit(800, 'Teammate 2', [S(2)])], more: false });
+          break;
+        case 'history/files':
+          res([{ status: 'M', path: 'src/login.ts' }, { status: 'A', path: 'docs/notes.md' }]);
+          break;
+        default:
+          res({ ok: true });
+      }
+    },
+    getState() { return this._s; },
+    setState(s) { this._s = s; },
+  };
+  window.acquireVsCodeApi = () => api;
+  window.__historyChange = (patch, nextTotal) => {
+    overrides = Object.assign({}, overrides, patch || {});
+    if (nextTotal !== undefined) total = nextTotal;
+    post({ v: 1, id: 'evtchanged' + (++seq), kind: 'evt', method: 'history/changed', params: {} });
+  };
+})();
+`;

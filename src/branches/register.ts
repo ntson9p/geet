@@ -37,6 +37,8 @@ import { showInfo } from '../ui/notices';
 import { repoRootOf } from '../ui/rowContext';
 import { writeSetting } from '../ui/writeSetting';
 import { CollapseGuard } from '../ui/collapseGuard';
+import { registerHistory } from '../history/register';
+import type { HistoryViewProvider } from '../history/historyView';
 
 const SCOPE_MEMENTO_KEY = 'geet.sidebar.focusedRepo';
 /** POST-P14ce: the repositories picked in the Repositories panel, for the workspace. */
@@ -62,6 +64,8 @@ export interface Phase02Registry {
    * closed one of Geet's menus. The Commit window's view joins it (phase 03).
    */
   collapseGuard: CollapseGuard;
+  /** POST-P14en: the side bar's History panel, below Branches, which follows its open card. */
+  history: HistoryViewProvider;
   /**
    * P13-T5: the single branch-action registry the popup, the branches tree and
    * the log's Branches pane all consume, so the three cannot drift.
@@ -310,6 +314,21 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     collapseGuard,
   });
   context.subscriptions.push({ dispose: () => panel.dispose() });
+  // POST-P14en: the History panel, under Branches: the branch checked out, or the one whose card is open.
+  const history = registerHistory(context, core, {
+    card: {
+      get current() {
+        return panel.openCard;
+      },
+      onDidChange: (listener) => panel.onDidChangeCard(listener),
+    },
+    reposInView: {
+      get picked() {
+        return reposInView.picked;
+      },
+      onDidChange: (listener) => reposInView.onDidChange(() => listener()),
+    },
+  });
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(BranchPanelProvider.viewType, panel.providerFor('branches'), {
       webviewOptions: { retainContextWhenHidden: true },
@@ -659,6 +678,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
     panel,
     reposInView,
     collapseGuard,
+    history,
     actions,
     runCommonAction: (repos, common, actionId) => runCommonAction(repos, common, actions, actionId),
     lastLocalChangesQuestion,

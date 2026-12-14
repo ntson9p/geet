@@ -372,8 +372,12 @@ describe("the Log's and the Commit window's one-repository Push (POST-P14dj)", (
   it('a branch label and a commit: Push and Push All up to Here, or with the dialog their … forms', () => {
     expect(at("webviewSection == 'logBranch'", 'exceptOneRepository')).toEqual(['Push']);
     expect(at("webviewSection == 'logBranch'", 'always')).toEqual(['Push…']);
-    expect(at("webviewSection == 'commit'", 'exceptOneRepository')).toEqual(['Push All up to Here']);
-    expect(at("webviewSection == 'commit'", 'always')).toEqual(['Push All up to Here…']);
+    // POST-P14en: the History panel's commit menu is the Log's, the same Push in it.
+    for (const view of ['geet.log', 'geet.branchHistory']) {
+      const commit = `webviewId == '${view}' && webviewSection == 'commit'`;
+      expect(at(commit, 'exceptOneRepository'), view).toEqual(['Push All up to Here']);
+      expect(at(commit, 'always'), view).toEqual(['Push All up to Here…']);
+    }
   });
 
   it("a repository in the Commit window: Push, or Push…", () => {

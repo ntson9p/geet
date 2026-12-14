@@ -70,6 +70,7 @@ surface, which made genuine gaps invisible. Rules:
 | [D53](#d53--the-logs-changed-files-menu-has-vs-codes-file-items) | The log's Changed Files menu has VS Code's Reveal and Copy Path items beside IntelliJ's; Get is *Get from Revision…*, Edit Source is *Open File*; it acts on the working tree only, and IntelliJ's Drop and Extract Selected Changes are not there yet | Deliberate (owner's request) |
 | [D54](#d54--a-click-on-a-panels-bar-while-a-menu-is-open-folds-it-for-a-moment) | A click on a side-bar panel's bar while one of Geet's menus is open closes the menu and folds the panel, which Geet then opens again: it flickers for a frame or two (about 0.05 s). The last panel still open stays folded | Platform |
 | [D55](#d55--a-submenu-without-room-beside-its-menu-opens-in-its-place) | A submenu without room beside its menu, as in a side bar a menu fills, opens in the menu's place, under a row that leads back, on a click, `→` or `Enter`; the pointer resting on its row only highlights it | Platform |
+| [D56](#d56--a-history-panel-in-the-side-bar) | A History panel under Branches lists one branch's first parents with a divider where its own commits end; IntelliJ has the Log filtered to a branch, no such panel | Deliberate |
 
 ---
 
@@ -1757,3 +1758,24 @@ pointer can cross the rows between on the way to it. Before, it opened and close
 
 **Revisitable:** if VS Code lets a webview draw a menu outside its rectangle, or gives webview
 views native context menus with dynamic items (`webview/context` items are fixed).
+
+## D56 · A History panel in the side bar
+
+**IntelliJ:** a branch's story is the Log, filtered to that branch (the Branches popup's *Show in
+Log*, or the Log's Branch filter). It is a graph of every commit the branch reaches, ordered by
+date or topology.
+**Geet:** the same Log, and a **History** panel under Branches in the side bar (POST-P14en). It is
+a list, not a graph: the branch's first parents, newest first, each merge one row that unfolds to
+what it brought in. A divider marks where the branch's own commits end and its base's begin. The
+base is the branch it was made from, read from its reflog, unless one is picked; none for the main
+branch. Commits not pushed have an `↑`, and the upstream's new commits wait in a row on top, with
+Pull. It shows the current branch, or the branch whose card is open in the Branches panel, in one
+repository at a time.
+
+Why: VS Code's own graph (its *Auto* setting) draws a branch, its upstream and a guessed base
+together and orders all their commits as one, so commits that reached `main` after the branch
+left it appear among the branch's. Following first parents keeps them out. It also reads only
+what it shows, a page at a time, so it costs the same on a repository with 200 000 commits.
+
+**Revisitable:** if the owner wants a graph here after all (VS Code's *Auto* graph was weighed and
+not taken, 2026-12-14), or the Log's Branch filter grows a side-bar form.

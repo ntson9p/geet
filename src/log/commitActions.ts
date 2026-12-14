@@ -40,7 +40,14 @@ export function registerCommitActions(
   core: Core,
   logView: LogViewProvider,
 ): void {
-  const repoOf = (): RepoHandle | undefined => {
+  /**
+   * The repository a commit command acts in: the one its row names (POST-P14en:
+   * the History panel's rows say `repoRoot`), else the Log's.
+   */
+  const repoOf = (arg?: unknown): RepoHandle | undefined => {
+    const named = repoRootOf(arg);
+    const fromRow = named !== undefined ? core.getRepo(named) : undefined;
+    if (fromRow !== undefined) return fromRow;
     const root = logView.currentSession?.repoRoot;
     return (root !== undefined ? core.getRepo(root) : undefined) ?? core.repos[0];
   };
@@ -54,7 +61,8 @@ export function registerCommitActions(
   register('geet.log.revealCommit', async (sha, repoRoot) => {
     const s = shaOf(sha);
     if (s !== undefined) {
-      await logView.revealCommit(s, typeof repoRoot === 'string' ? repoRoot : undefined);
+      // POST-P14en: a History row's Show in Log names its repository in the row.
+      await logView.revealCommit(s, typeof repoRoot === 'string' ? repoRoot : repoRootOf(sha));
     }
   });
 
@@ -68,7 +76,7 @@ export function registerCommitActions(
 
   register('geet.log.createBranchHere', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     const name =
       process.env['GEET_TEST_BRANCH_NAME'] ??
@@ -89,7 +97,7 @@ export function registerCommitActions(
 
   register('geet.log.createTagHere', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     const name =
       process.env['GEET_TEST_BRANCH_NAME'] ??
@@ -110,7 +118,7 @@ export function registerCommitActions(
 
   register('geet.log.checkoutRevision', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     const ok = await confirmModal(
       vscode.l10n.t('Checkout revision {0}?', sha.slice(0, 7)),
@@ -133,7 +141,7 @@ export function registerCommitActions(
 
   register('geet.log.resetHere', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     interface ModeItem extends vscode.QuickPickItem {
       mode: 'soft' | 'mixed' | 'hard' | 'keep';
@@ -194,7 +202,7 @@ export function registerCommitActions(
 
   register('geet.log.compareWithLocal', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     const result = await repo.queue.enqueue({
       label: vscode.l10n.t('Diff {0} with working tree', sha.slice(0, 7)),
@@ -228,7 +236,7 @@ export function registerCommitActions(
    */
   register('geet.log.compareVersions', async (arg) => {
     const shas = (arg as CommitContext | undefined)?.shas;
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (!repo || !Array.isArray(shas) || shas.length !== 2) return;
     const [upper, lower] = shas as [string, string];
     // The filter's own pathspecs: what was typed stays a pattern, and a path
@@ -265,7 +273,7 @@ export function registerCommitActions(
 
   register('geet.log.openOnRemote', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     const remote = await repo.queue.enqueue({
       label: 'read remote url',
@@ -384,7 +392,7 @@ export function registerCommitActions(
    */
   const fixupLike = async (arg: unknown, mode: 'fixup' | 'squash'): Promise<void> => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     if (!(await isAncestorOfHead(repo, sha))) {
       void vscode.window.showWarningMessage(
@@ -456,7 +464,7 @@ export function registerCommitActions(
    */
   register('geet.log.pushAllUpToHere', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     await vscode.commands.executeCommand('geet.push.upTo', repo.root, sha);
   });
@@ -468,7 +476,7 @@ export function registerCommitActions(
    */
   register('geet.log.commitBranches', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     const [branches, tags] = await Promise.all([
       logView.logServiceFor(repo).getContainingBranches(sha),
@@ -530,7 +538,7 @@ export function registerCommitActions(
   /** Go to Parent / Child (step 1). Child = a loaded row listing sha as parent. */
   register('geet.log.goToParent', async (arg) => {
     const sha = shaOf(arg);
-    const repo = repoOf();
+    const repo = repoOf(arg);
     if (sha === undefined || !repo) return;
     const parents = await repo.queue.enqueue({
       label: 'read parents',
@@ -572,7 +580,7 @@ export function registerCommitActions(
   /** Create Patch… (step 1, over the T6 engine). */
   register('geet.log.createPatch', async (arg) => {
     const ctx = arg as CommitContext | undefined;
-    const repo = repoOf();
+    const repo = repoOf(arg);
     const shas = ctx?.shas && ctx.shas.length > 0 ? ctx.shas : [shaOf(arg) ?? ''].filter((s) => s.length > 0);
     if (!repo || shas.length === 0) return;
     const { createPatchToFile } = await import('../rewrite/patch/createPatch');

@@ -1629,6 +1629,22 @@
         "category": "Geet"
       },
       {
+        "command": "geet.branchHistory.refresh",
+        "title": "%geet.command.branchHistory.refresh.title%",
+        "category": "Geet",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "geet.branchHistory.showInLog",
+        "title": "%geet.command.branchHistory.showInLog.title%",
+        "category": "Geet",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "geet.branchHistory.revealInLog",
+        "title": "%geet.command.branchHistory.revealInLog.title%"
+      },
+      {
         "command": "geet.repositories.showInLog",
         "title": "%geet.command.repositories.showInLog.title%",
         "category": "Geet",
@@ -3158,6 +3174,18 @@
         {
           "command": "geet.merge.reopenInSeparateEditors",
           "when": "geet.merge.connectedEditorActive"
+        },
+        {
+          "command": "geet.branchHistory.refresh",
+          "when": "false"
+        },
+        {
+          "command": "geet.branchHistory.showInLog",
+          "when": "false"
+        },
+        {
+          "command": "geet.branchHistory.revealInLog",
+          "when": "false"
         }
       ],
       "editor/title": [
@@ -3357,6 +3385,16 @@
           "command": "geet.refresh",
           "when": "view == geet.branchesTree",
           "group": "navigation@3"
+        },
+        {
+          "command": "geet.branchHistory.showInLog",
+          "when": "view == geet.branchHistory",
+          "group": "navigation@1"
+        },
+        {
+          "command": "geet.branchHistory.refresh",
+          "when": "view == geet.branchHistory",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -4243,6 +4281,111 @@
           "group": "8_remote@1"
         },
         {
+          "command": "geet.branchHistory.revealInLog",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "0_log@1"
+        },
+        {
+          "command": "geet.log.copySha",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "1_copy@1"
+        },
+        {
+          "command": "geet.log.createPatch",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "1_copy@2"
+        },
+        {
+          "command": "geet.commit.cherryPick",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "1_copy@3"
+        },
+        {
+          "command": "geet.log.checkoutRevision",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "2_checkout@1"
+        },
+        {
+          "command": "geet.log.showRepoAtRevision",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "2_checkout@2"
+        },
+        {
+          "command": "geet.log.compareWithLocal",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "3_compare@2"
+        },
+        {
+          "command": "geet.log.resetHere",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "4_reset@1"
+        },
+        {
+          "command": "geet.commit.revert",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "4_reset@2"
+        },
+        {
+          "command": "geet.commit.undo",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "4_reset@4"
+        },
+        {
+          "command": "geet.commit.reword",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "5_edit@1"
+        },
+        {
+          "command": "geet.log.fixup",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "5_edit@2"
+        },
+        {
+          "command": "geet.log.squashInto",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "5_edit@3"
+        },
+        {
+          "command": "geet.commit.drop",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "5_edit@4"
+        },
+        {
+          "command": "geet.rebase.interactive",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "5_edit@7"
+        },
+        {
+          "command": "geet.log.pushAllUpToHere",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && config.geet.push.dialog == 'always'",
+          "group": "5_edit@8"
+        },
+        {
+          "command": "geet.log.pushAllUpToHereNow",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && config.geet.push.dialog != 'always'",
+          "group": "5_edit@8"
+        },
+        {
+          "command": "geet.log.commitBranches",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "6_branch@1"
+        },
+        {
+          "command": "geet.log.createBranchHere",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "6_branch@2"
+        },
+        {
+          "command": "geet.log.createTagHere",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
+          "group": "6_branch@3"
+        },
+        {
+          "command": "geet.log.openOnRemote",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit' && !geet.multiCommit",
+          "group": "8_remote@1"
+        },
+        {
           "command": "geet.log.file.showDiff",
           "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
           "group": "1_open@1"
@@ -4700,6 +4843,14 @@
           "icon": "$(git-branch)",
           "type": "webview",
           "initialSize": 2
+        },
+        {
+          "id": "geet.branchHistory",
+          "name": "%geet.view.branchHistory.name%",
+          "contextualTitle": "Geet",
+          "icon": "$(history)",
+          "type": "webview",
+          "visibility": "collapsed"
         },
         {
           "id": "geet.branchesTree",

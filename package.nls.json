@@ -502,5 +502,9 @@
   "geet.merge.modifiedBorder.description": "Merge editor: the dotted edges of a modified block once it is dealt with, and its mark in the scrollbar.",
   "geet.merge.insertedBorder.description": "Merge editor: the dotted edges of an inserted block once it is dealt with, and its mark in the scrollbar.",
   "geet.merge.deletedBorder.description": "Merge editor: the dotted edges of a deleted block once it is dealt with, and its mark in the scrollbar.",
-  "geet.merge.conflictBorder.description": "Merge editor: the dotted edges of a conflict once it is dealt with, and its mark in the scrollbar."
+  "geet.merge.conflictBorder.description": "Merge editor: the dotted edges of a conflict once it is dealt with, and its mark in the scrollbar.",
+  "geet.view.branchHistory.name": "History",
+  "geet.command.branchHistory.refresh.title": "Refresh History",
+  "geet.command.branchHistory.showInLog.title": "Show in New Log Tab",
+  "geet.command.branchHistory.revealInLog.title": "Show in Log"
 }

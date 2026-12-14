@@ -76,6 +76,12 @@ a checkout, Smart Checkout offers to stash, check out and unstash.
 
 ![Geet’s branches popup in VS Code, opened from the status bar: every repository and its branches, one search across them all, and the actions of one branch](docs/images/branches.gif)
 
+Under the Branches panel in the side bar, **History** lists your branch's own
+commits, newest first, each merge folded to one row, with a line where the
+branch left `main`, an ↑ on what you have not pushed and Pull for what is
+waiting upstream. Open a branch's card in the Branches panel to see its
+history instead.
+
 ### Interactive rebase
 
 Tidy a branch before you push it: start from a commit in the Log, drag
@@ -129,9 +135,9 @@ uncommitted lines marked, and jump from any line to its commit in the Log.
 
 1. Install Geet and open a folder with a git repository, or a folder of
    several.
-2. Open **Geet** in the activity bar for the Commit window and the
-   Repositories and Branches panels; the Log is in the panel (**Geet: Focus
-   on Log View**).
+2. Open **Geet** in the activity bar for the Commit window, the Repositories
+   and Branches panels, and History (click its title to open it); the Log is
+   in the panel (**Geet: Focus on Log View**).
 3. To practise first, run **Geet: Getting Started Walkthrough**: it can make
    a throwaway [playground repository](docs/faq.md) with a commit, a conflict
    and a log to try things on.

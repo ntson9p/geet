@@ -139,6 +139,11 @@ export class BranchPanelProvider {
   /** POST-P14co: the Repositories panel. */
   static readonly repositoriesViewType = 'geet.repositoryList';
 
+  /** POST-P14en: the branch whose card is open in the Branches panel, if any. */
+  get openCard(): BranchPanelTargetDto | undefined {
+    return this.card;
+  }
+
   /** The view each panel is drawn in. */
   static viewTypeOf(role: BranchPanelRole): string {
     return role === 'repositories' ? BranchPanelProvider.repositoriesViewType : BranchPanelProvider.viewType;
@@ -170,6 +175,11 @@ export class BranchPanelProvider {
   private readonly detailsCache = new Map<string, BranchPanelRepoDetailsDto>();
   /** The last state built: what menus and buttons read merged-ness and favourites from. */
   private last: BranchPanelStateDto | undefined;
+  /** POST-P14en: the branch whose card is open in the Branches panel, which the History panel shows. */
+  private card: BranchPanelTargetDto | undefined;
+  private readonly cardChanged = new vscode.EventEmitter<void>();
+  /** POST-P14en: a card opened or closed in the Branches panel (`openCard`). */
+  readonly onDidChangeCard: vscode.Event<void> = this.cardChanged.event;
 
   constructor(private readonly deps: BranchPanelDeps) {
     this.rewatch();
@@ -273,6 +283,8 @@ export class BranchPanelProvider {
       page.rpc = undefined;
       page.view = undefined;
       page.ready = false;
+      // Its cards went with it.
+      if (role === 'branches') this.setCard(undefined);
     });
     view.onDidChangeVisibility(() => {
       if (!view.visible) {
@@ -287,6 +299,15 @@ export class BranchPanelProvider {
   /** The pages that have asked for their first state, and so hear events. */
   private listening(): PanelPage[] {
     return Object.values(this.pages).filter((page) => page.rpc !== undefined && page.ready);
+  }
+
+  /** POST-P14en: the Branches panel's open card, as its page says. */
+  private setCard(card: BranchPanelTargetDto | undefined): void {
+    const key = (t: BranchPanelTargetDto | undefined): string =>
+      t === undefined ? '' : JSON.stringify([t.kind, t.name, t.roots]);
+    if (key(card) === key(this.card)) return;
+    this.card = card;
+    this.cardChanged.fire();
   }
 
   private schedulePush(): void {
@@ -537,6 +558,13 @@ export class BranchPanelProvider {
       return state;
     });
 
+    // POST-P14en: the card open in the Branches panel, which the History panel follows.
+    rpc.onEvent(BRANCHES_METHODS.cardOpened, (params) => {
+      if (page.role !== 'branches') return;
+      const target = (params as { target?: unknown } | undefined)?.target;
+      this.setCard(isTarget(target) ? target : undefined);
+    });
+
     rpc.on(BRANCHES_METHODS.details, async (params) => {
       const p = params as { target?: unknown; scope?: unknown } | undefined;
       return isTarget(p?.target) ? this.details(p.target, scopeOf(p.scope)) : { repos: [], buttons: [] };
@@ -783,6 +811,7 @@ export class BranchPanelProvider {
     this.watches.clear();
     for (const sub of this.subs) sub.dispose();
     this.subs.length = 0;
+    this.cardChanged.dispose();
   }
 }
 
