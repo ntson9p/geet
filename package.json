@@ -2,7 +2,7 @@
   "name": "geet",
   "displayName": "Geet for Git",
   "description": "Git the way IntelliJ IDEA users know it: changelists, partial commits, shelve, a log graph, interactive rebase, a 3-pane merge editor and local history, across all your repositories.",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "publisher": "ntson9p",
   "license": "MIT",
   "private": true,

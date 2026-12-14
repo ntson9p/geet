@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.7] — 2026-12-14
+
 ### Added — the History panel
 
 - **A History panel under Branches in Geet's side bar** shows the story of one branch, newest
