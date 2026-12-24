@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.8] — 2026-12-24
+
 ### Added
 
 - **Copy Path and Copy Relative Path in the Commit window:** right-click a changed file or folder,
