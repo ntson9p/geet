@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { RepoHandle } from '../../../src/core/core';
 import type { Phase04Registry } from '../../../src/log/register';
-import { activateGeet, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
+import { activateGeet, clipboardWorks, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
 
 /** Phase 4 host-side acceptance (webview internals covered by Playwright). */
 suite('P4 log & blame host', () => {
@@ -237,22 +237,7 @@ suite('P4 log & blame host', () => {
 
   test('copy revision number writes the clipboard', async function () {
     this.timeout(30_000);
-    // The Windows clipboard is a shared, lockable OS resource: under a
-    // disconnected RDP session (no rdpclip) or a clipboard-manager collision,
-    // writes vanish and reads return ''. Probe first and skip as a capability
-    // gap rather than failing the suite on an environment defect; the command
-    // path itself is still asserted wherever a clipboard exists.
-    const roundTrips = async (text: string): Promise<boolean> => {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        await vscode.env.clipboard.writeText(text);
-        if ((await vscode.env.clipboard.readText()) === text) return true;
-        await new Promise((r) => setTimeout(r, 200));
-      }
-      return false;
-    };
-    if (!(await roundTrips('geet-clipboard-probe'))) {
-      this.skip();
-    }
+    if (!(await clipboardWorks())) this.skip();
 
     const head = git('rev-parse', 'HEAD').trim();
     for (let attempt = 0; attempt < 5; attempt++) {

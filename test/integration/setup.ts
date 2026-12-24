@@ -142,3 +142,20 @@ function runningGitProcesses(): string {
     return `(could not list them: ${err instanceof Error ? err.message : String(err)})`;
   }
 }
+
+/**
+ * Whether what is written to the clipboard can be read back. On Windows it is
+ * a shared, lockable OS resource: under a disconnected RDP session (no
+ * rdpclip) or a clipboard-manager collision, writes vanish and reads return
+ * ''. A test of a Copy command asks first and skips itself without one, a gap
+ * of the machine's and not a failure of the command's.
+ */
+export async function clipboardWorks(): Promise<boolean> {
+  const text = 'geet-clipboard-probe';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await vscode.env.clipboard.writeText(text);
+    if ((await vscode.env.clipboard.readText()) === text) return true;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return false;
+}

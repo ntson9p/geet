@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { canonicalKey } from '../../../src/core/repoDiscovery';
 import { isConflicted, isStaged, isUnstaged, isUntracked } from '../../../src/core/model/statusEntry';
-import { activateGeet, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
+import { activateGeet, clipboardWorks, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
 
 /**
  * Phase 1 acceptance: SCM groups, rev provider, file ops, commit MVP,
@@ -372,6 +372,7 @@ suite('P1 core SCM', () => {
 
   test('POST-P14eo: Copy Path and Copy Relative Path copy each selected row’s own path, one a line', async function () {
     this.timeout(30_000);
+    if (!(await clipboardWorks())) this.skip();
     const core = await activateGeet();
     const root = core.repoForPath(repoRoot)!.root;
     const eol = process.platform === 'win32' ? '\r\n' : '\n';

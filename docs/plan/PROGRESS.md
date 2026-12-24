@@ -3824,3 +3824,10 @@ POST-P14ez ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ey; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint clean.
 
 Testing (these run and passed): `rebaseMonitors.test.ts` (new). **A real VS Code 1.146 window,** driven by script, opened on a repository stopped on a conflict: Continue, Skip Current Commit and Abort are in the palette, Abort ends the rebase, and the three are gone after it. The same script on the code before: none of them.
+
+POST-P14fa ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ez; not pushed): **The suites before 0.2.8, and the Copy tests ask for a clipboard first.** All three suites ran on 97eff54, on the owner's machine.
+
+- **Test change:** the two *Copy Path* integration tests (P1's POST-P14eo, POST-P14eb) failed where Windows gives the session no clipboard; PowerShell could not read it either. `clipboardWorks()` in `test/integration/setup.ts` is P4's probe, shared: the three Copy tests skip themselves without one, and check everything with one, as in CI.
+- **Unit:** 3,227 tests. 14 failed beside the integration run, 13 of them at the 5 s limit on real git and one on speed; all pass alone (`mergeCompute`'s property test with a longer limit, as before on this machine).
+- **Playwright:** 651 tests, 647 passed, 2 skipped by design. One failed on `ERR_NO_BUFFER_SPACE` from Windows and one on frame time beside VS Code; both pass alone.
+- **Integration:** 500 passed. The two above, and P7's T2 (the stash view within 500 ms). T2 was timed against 0.2.7 by turns, four runs each: 344, 395, 799, 366 ms there and 315, 300, 332, 511 ms here, so nothing got slower.
