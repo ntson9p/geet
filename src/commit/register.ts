@@ -3,6 +3,7 @@
  * ops, commit service/flow (supersedes the P1-T7 MVP over the same command
  * ids), message history, check pipeline.
  */
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { filesCount } from '../ui/counts';
 import type { Core, RepoHandle } from '../core/core';
@@ -42,7 +43,8 @@ import { CommitWindowViewProvider } from './window/commitWindowView';
 import { readCommitGroupByDirectory, writeCommitGroupBy, writeCommitGroupByDirectory } from './window/groupBy';
 import { InclusionModel } from './window/inclusion';
 import { CommitOptionsStore, type DeferredChecksOutcome } from './window/options';
-import { repoRootOf } from '../ui/rowContext';
+import { copyPaths } from '../ui/copyPaths';
+import { copiedRowsOf, repoRootOf } from '../ui/rowContext';
 import { registerRevealInExplorer } from '../scm/revealInExplorer';
 import { registerRevealInOS } from '../scm/revealInOS';
 import { COMMIT_FROM_MESSAGE_COMMAND } from './window/commitKey';
@@ -203,6 +205,22 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
   // POST-P14dq: Reveal in Explorer View (and a deleted row's Reveal Folder in
   // Explorer View), the same rows in VS Code's own Explorer.
   registerRevealInExplorer(context, core);
+  // POST-P14eo: Copy Path and Copy Relative Path on the window's file and folder
+  // rows, VS Code's Explorer items: every row selected, one a line.
+  for (const [id, as] of [
+    ['geet.commit.copyPath', 'path'],
+    ['geet.commit.copyRelativePath', 'relativePath'],
+  ] as const) {
+    context.subscriptions.push(
+      vscode.commands.registerCommand(id, async (...args: unknown[]) => {
+        const full = copiedRowsOf(args).flatMap(({ repoRoot, relPath }) => {
+          const repo = core.getRepo(repoRoot);
+          return repo !== undefined ? [path.join(repo.root, ...relPath.split('/'))] : [];
+        });
+        await copyPaths(full, as);
+      }),
+    );
+  }
 
   /**
    * The repository named, else the one the Commit window's message box is bound

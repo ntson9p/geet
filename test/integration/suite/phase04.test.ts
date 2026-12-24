@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { RepoHandle } from '../../../src/core/core';
 import type { Phase04Registry } from '../../../src/log/register';
-import { activateGeet, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
+import { activateGeet, clipboardWorks, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
 
 /** Phase 4 host-side acceptance (webview internals covered by Playwright). */
 suite('P4 log & blame host', () => {
@@ -237,22 +237,7 @@ suite('P4 log & blame host', () => {
 
   test('copy revision number writes the clipboard', async function () {
     this.timeout(30_000);
-    // The Windows clipboard is a shared, lockable OS resource: under a
-    // disconnected RDP session (no rdpclip) or a clipboard-manager collision,
-    // writes vanish and reads return ''. Probe first and skip as a capability
-    // gap rather than failing the suite on an environment defect; the command
-    // path itself is still asserted wherever a clipboard exists.
-    const roundTrips = async (text: string): Promise<boolean> => {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        await vscode.env.clipboard.writeText(text);
-        if ((await vscode.env.clipboard.readText()) === text) return true;
-        await new Promise((r) => setTimeout(r, 200));
-      }
-      return false;
-    };
-    if (!(await roundTrips('geet-clipboard-probe'))) {
-      this.skip();
-    }
+    if (!(await clipboardWorks())) this.skip();
 
     const head = git('rev-parse', 'HEAD').trim();
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -261,6 +246,59 @@ suite('P4 log & blame host', () => {
       await new Promise((r) => setTimeout(r, 200));
     }
     assert.strictEqual(await vscode.env.clipboard.readText(), head);
+  });
+
+  // POST-P14ey: git refused the read, and the log was blank without a word.
+  test('an expression git cannot read keeps the rows and says why; the other filters go on working', async function () {
+    this.timeout(90_000);
+    await vscode.commands.executeCommand('geet.log.focus');
+    const start = { sort: 'date', refs: 'HEAD' } as const;
+    const expression = (q: string) => ({ ...start, text: { q, regex: true, matchCase: false } });
+    const now = () => reg.logView.currentSession!;
+    const settled = (): Promise<void> => waitFor(() => reg.logView.currentSession?.eof === true, 30_000);
+    try {
+      await reg.logView.setFilter(start, fsRoot);
+      await settled();
+      const rows = now().rowCount;
+      assert.ok(rows > 0, 'precondition: there is history to show');
+      const tab = now().logTab;
+      const sessions = (): number => reg.logView.debugTrail.filter((l) => l.startsWith('session repo=')).length;
+      const started = sessions();
+
+      assert.strictEqual(await reg.logView.takeFilter(tab, expression('zzz(')), true);
+      assert.match(now().refused ?? '', /parenthesis|unmatched/iu);
+      assert.strictEqual(now().filter.text?.q, 'zzz(', 'the bar and the title keep what was typed');
+      assert.strictEqual(now().rowCount, rows);
+      assert.strictEqual(sessions(), started, 'nothing was read again');
+
+      // Another filter beside it is applied, with the last text git could read: none.
+      await reg.logView.takeFilter(tab, { ...expression('zzz('), authors: ['Nobody Here <n@x.invalid>'] });
+      await settled();
+      assert.strictEqual(now().rowCount, 0);
+      assert.ok(now().refused !== undefined);
+      await reg.logView.takeFilter(tab, expression('zzz('));
+      await settled();
+      assert.strictEqual(now().rowCount, rows);
+
+      // A refresh reads the same list again, and the reason stays.
+      reg.logView.refresh();
+      await settled();
+      assert.strictEqual(now().rowCount, rows);
+      assert.ok(now().refused !== undefined);
+
+      // Two sent at once: the last one counts.
+      const [first, last] = await Promise.all([
+        reg.logView.takeFilter(tab, expression('zzz(a')),
+        reg.logView.takeFilter(tab, expression('zzz(a)')),
+      ]);
+      assert.deepStrictEqual([first, last], [false, true]);
+      await settled();
+      assert.strictEqual(now().refused, undefined);
+      assert.strictEqual(now().filter.text?.q, 'zzz(a)');
+      assert.strictEqual(now().rowCount, 0, 'a whole expression is looked for, and nothing has it');
+    } finally {
+      await reg.logView.setFilter({ sort: 'topo', refs: 'HEAD' }, fsRoot);
+    }
   });
 
   test('reveal reports a commit the filter hides instead of doing nothing', async function () {

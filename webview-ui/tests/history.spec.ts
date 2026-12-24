@@ -197,6 +197,287 @@ test.describe('POST-P14en History panel', () => {
     expect(divider).toEqual({ preventDefaultContextMenuItems: true });
   });
 
+  /** A title-bar button, as the host passes it on. */
+  const title = (page: Page, method: string) =>
+    page.evaluate((m) => (window as unknown as { __historyTitle: (m: string) => void }).__historyTitle(m), method);
+
+  test('View Options ▸ Tag Names: off, the tag icon alone, its name on hover; the host is told (POST-P14es)', async ({ page }) => {
+    await openHistory(page);
+    const chip = commitRow(page, 7).locator('.gth-chip-tag');
+    await expect(chip).toHaveText('v1.0');
+    await title(page, 'history/viewOptions');
+    const menu = page.getByRole('menu', { name: 'View Options' });
+    await expect(menu).toBeVisible();
+    const tagNames = menu.getByRole('menuitemcheckbox', { name: 'Tag Names' });
+    await expect(tagNames).toHaveAttribute('aria-checked', 'true');
+    // Under the title bar's buttons: at the page's right end, whole.
+    const box = (await menu.boundingBox())!;
+    const width = page.viewportSize()!.width;
+    expect(box.x + box.width).toBeGreaterThan(width - 12);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    // The keyboard is in it, on its first row.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveCount(0);
+    await expect
+      .poll(async () => (await posted(page)).filter((m) => m.method === 'history/setView').map((m) => m.params))
+      .toEqual([{ tagNames: false }]);
+
+    await expect(chip).toHaveText('');
+    await expect(chip).toHaveAttribute('title', 'v1.0');
+    await expect(chip.locator('.codicon-tag')).toBeVisible();
+    await expect(commitRow(page, 7)).toHaveAttribute('aria-label', /tag v1\.0/u);
+
+    await title(page, 'history/viewOptions');
+    await expect(tagNames).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  });
+
+  test('Merge Commits off: no merge row, its commits in its place, the divider after them (POST-P14et)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).focus();
+    await title(page, 'history/viewOptions');
+    await page.getByRole('menu', { name: 'View Options' }).getByRole('menuitemcheckbox', { name: 'Merge Commits' }).click();
+    await expect(commitRow(page, 3)).toHaveCount(0);
+    expect((await rowKinds(page)).slice(0, 8)).toEqual([
+      'incoming:incoming',
+      `commit:c:${S(1)}`,
+      `commit:c:${S(2)}`,
+      `commit:c:${S(901)}`,
+      `commit:c:${S(900)}`,
+      `commit:c:${S(4)}`,
+      'divider:divider',
+      `commit:c:${S(5)}`,
+    ]);
+    await expect(row(page, 'divider')).toHaveText('Branched from main');
+    await expect(commitRow(page, 1).locator('.gth-unpushed')).toHaveCount(1);
+    const set = (await posted(page)).find((m) => m.method === 'history/setView');
+    expect(set?.params).toEqual({ mergeCommits: false });
+
+    // Every page of it, though one of them comes back empty.
+    const list = page.locator('.gth-rows');
+    await expect(async () => {
+      await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(commitRow(page, 150)).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(row(page, 'more')).toHaveCount(0);
+  });
+
+  test('the row the keyboard is on stays under it when merges are hidden above it (POST-P14et)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 6).focus();
+    await commitRow(page, 5).click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);
+    await page.evaluate(() =>
+      (window as unknown as { __historyChange: (p: unknown) => void }).__historyChange({ view: { mergeCommits: false, tagNames: true } }),
+    );
+    await expect(commitRow(page, 901)).toBeVisible();
+    await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);
+    await expect(commitRow(page, 5)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(commitRow(page, 6)).toBeFocused();
+  });
+
+  // ---- the filter (POST-P14eu) ------------------------------------------------------
+
+  const bar = (page: Page) => page.getByTestId('history-filter');
+  const field = (page: Page) => page.getByRole('combobox', { name: /Filter commits/u });
+  const found = (page: Page) => page.getByTestId('history-found');
+  /** The title bar's Filter Commits; the field has the keyboard then. */
+  const openFilter = async (page: Page): Promise<void> => {
+    await title(page, 'history/showFilter');
+    await expect(field(page)).toBeFocused();
+  };
+  const filters = async (page: Page): Promise<unknown[]> =>
+    (await posted(page)).filter((m) => m.method === 'history/state').map((m) => m.params?.['filter']);
+
+  test('Filter Commits: the title button shows the field, words find commits by subject and body, Escape closes it', async ({ page }) => {
+    await openHistory(page);
+    await expect(commitRow(page, 1)).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+    await openFilter(page);
+    await page.keyboard.type('commit 14');
+    await expect(found(page)).toHaveText('11 found');
+    // One search for all that was typed.
+    expect((await filters(page)).filter((f) => f !== undefined)).toEqual([
+      { text: 'commit 14', regex: false, matchCase: false, authors: [] },
+    ]);
+    await expect(commitRow(page, 14).locator('.gth-match')).toHaveText('Commit 14');
+    await expect(row(page, 'incoming')).toHaveCount(0);
+
+    await field(page).fill('token-9');
+    await expect(found(page)).toHaveText('1 found');
+    await expect(commitRow(page, 9).locator('.gth-found-line')).toHaveText('Refs TOKEN-9');
+    await expect(commitRow(page, 9).locator('.gth-match')).toHaveText('TOKEN-9');
+    await expect(commitRow(page, 9).locator('.gth-commit')).toHaveAttribute('title', /Refs TOKEN-9/u);
+
+    await field(page).fill('nowhere');
+    await expect(found(page)).toHaveText('0 found');
+    await expect(row(page, 'empty')).toContainText('No commits match');
+
+    await page.keyboard.press('Escape');
+    await expect(bar(page)).toHaveCount(0);
+    await expect(row(page, 'incoming')).toBeVisible();
+    await expect(page.locator('.gth-match')).toHaveCount(0);
+  });
+
+  test('the filter finds commits inside merges, and parts the ones also in main (POST-P14eu)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 1).focus();
+    await page.keyboard.press('Control+f');
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type('side');
+    await expect(found(page)).toHaveText('3 found');
+    expect(await rowKinds(page)).toEqual([`commit:c:${S(3)}`, `commit:c:${S(901)}`, `commit:c:${S(900)}`]);
+    await field(page).fill('commit 1');
+    await expect(commitRow(page, 10)).toBeVisible();
+    expect((await rowKinds(page)).slice(0, 3)).toEqual([`commit:c:${S(1)}`, 'divider:divider', `commit:c:${S(10)}`]);
+    await expect(row(page, 'divider')).toHaveText('Also in main');
+  });
+
+  test('.* and Aa: an expression git refuses says why and leaves the list as it was (POST-P14eu)', async ({ page }) => {
+    await openHistory(page);
+    await openFilter(page);
+    await field(page).fill('commit 14');
+    await expect(found(page)).toHaveText('11 found');
+    await bar(page).getByRole('button', { name: 'Match Case' }).click();
+    await expect(found(page)).toHaveText('0 found');
+    // The typing goes on in the field after a toggle.
+    await expect(field(page)).toBeFocused();
+    await bar(page).getByRole('button', { name: 'Match Case' }).click();
+    await bar(page).getByRole('button', { name: 'Use Regular Expression' }).click();
+    await field(page).fill('commit 1[34]$');
+    await expect(found(page)).toHaveText('2 found');
+    await field(page).fill('a(');
+    await expect(found(page)).toHaveText('Invalid expression: missing closing parenthesis');
+    await expect(field(page)).toHaveAttribute('aria-invalid', 'true');
+    await expect(commitRow(page, 13)).toBeVisible();
+    await field(page).fill('commit 13');
+    await expect(found(page)).toHaveText('11 found');
+    await expect(field(page)).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  test('@ picks authors, several at once and with words; each has its ✕ (POST-P14eu)', async ({ page }) => {
+    await openHistory(page);
+    await openFilter(page);
+    const list = page.getByRole('listbox', { name: 'Authors' });
+    await page.keyboard.type('@');
+    await expect(list.getByRole('option')).toHaveText([/Ana\s*you\s*75/u, /Bo\s*74/u, /dependabot\[bot\]\s*1/u]);
+    // The @ is not searched for.
+    expect((await filters(page)).every((f) => f === undefined)).toBe(true);
+    await page.keyboard.type('bo');
+    await expect(list.getByRole('option')).toHaveCount(2);
+    await page.keyboard.press('Enter');
+    await expect(list).toHaveCount(0);
+    await expect(field(page)).toHaveValue('');
+    await expect(bar(page).locator('.gth-picked')).toHaveText(['Bo']);
+    await expect(found(page)).toHaveText(/found$/u);
+    await expect(commitRow(page, 1)).toHaveCount(0);
+    await expect(commitRow(page, 2)).toBeVisible();
+
+    // The button opens the same list; clicks tick and leave it open.
+    await bar(page).getByRole('button', { name: 'Filter by Author' }).click();
+    await list.getByRole('option', { name: /Ana/u }).click();
+    await expect(list.getByRole('option', { name: /Ana/u })).toHaveAttribute('aria-selected', 'true');
+    await expect(bar(page).locator('.gth-picked')).toHaveText(['Bo', 'Ana']);
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(field(page)).toHaveValue('');
+
+    // With words: both hold.
+    await page.keyboard.type('commit 14');
+    await expect(found(page)).toHaveText('11 found');
+    await bar(page).getByRole('button', { name: 'Remove Ana' }).click();
+    await expect(found(page)).toHaveText('6 found');
+    expect((await filters(page)).at(-1)).toMatchObject({ text: 'commit 14', authors: [{ name: 'Bo' }] });
+    // Backspace in an empty field takes the last one off.
+    await field(page).fill('');
+    await field(page).press('Backspace');
+    await expect(bar(page).locator('.gth-picked')).toHaveCount(0);
+  });
+
+  test('an @ that names nobody is a word; one that names somebody is, after Escape (POST-P14eu)', async ({ page }) => {
+    await openHistory(page);
+    await openFilter(page);
+    const list = page.getByRole('listbox', { name: 'Authors' });
+    await page.keyboard.type('@angular/core');
+    await expect(list).toHaveCount(0);
+    await expect(row(page, 'empty')).toContainText('No author or message has “@angular/core”');
+    await field(page).fill('');
+    await page.keyboard.type('@an');
+    await expect(list.getByRole('option')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+    await expect(field(page)).toHaveValue('@an');
+    await expect.poll(async () => (await filters(page)).at(-1)).toMatchObject({ text: '@an' });
+  });
+
+  test('from the field to the commits and back; closed on a commit, the list is around it (POST-P14eu)', async ({ page }) => {
+    await openHistory(page);
+    // A key typed in the list starts the filter with it.
+    await commitRow(page, 2).focus();
+    await page.keyboard.press('c');
+    await expect(field(page)).toHaveValue('c');
+    await page.keyboard.type('ommit 6');
+    // Enter does not wait for the pause, and goes to what is found.
+    await page.keyboard.press('Enter');
+    await expect(commitRow(page, 6)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 'divider')).toHaveCount(1);
+    await commitRow(page, 60).focus();
+    await commitRow(page, 60).click();
+    await expect(row(page, `f:${S(60)}:src/login.ts`)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(bar(page)).toHaveCount(0);
+    // Among its neighbours now, still unfolded, with the keyboard.
+    await expect(commitRow(page, 59)).toBeVisible();
+    await expect(commitRow(page, 60)).toBeFocused();
+    await expect(row(page, `f:${S(60)}:src/login.ts`)).toBeVisible();
+    // Up from the first row goes back to the field.
+    await page.keyboard.press('Control+f');
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.type('side work');
+    await page.keyboard.press('Enter');
+    await expect(commitRow(page, 901)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(field(page)).toBeFocused();
+  });
+
+  test('closed without going to a commit, the list is back where it was (POST-P14eu)', async ({ page }) => {
+    await openHistory(page);
+    const list = page.locator('.gth-rows');
+    await list.evaluate((el) => el.scrollTo(0, 40 * 22 + 7));
+    await expect(commitRow(page, 42)).toBeVisible();
+    await openFilter(page);
+    await page.keyboard.type('side');
+    await expect(found(page)).toHaveText('3 found');
+    await page.keyboard.press('Escape');
+    await expect(commitRow(page, 42)).toBeVisible();
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(40 * 22 + 7);
+  });
+
+  test('a filter goes on over a refresh and another branch, and finds page after page (POST-P14eu)', async ({ page }) => {
+    await openHistory(page, { total: 260 });
+    await openFilter(page);
+    await page.keyboard.type('commit');
+    await expect(found(page)).toHaveText('100+ found');
+    const list = page.locator('.gth-rows');
+    await expect(async () => {
+      await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(commitRow(page, 260)).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(found(page)).toHaveText('259 found');
+    await page.evaluate(() =>
+      (window as unknown as { __historyChange: (p: unknown) => void }).__historyChange({ subject: '/work/web\0refs/heads/main', label: 'main' }),
+    );
+    await expect(row(page, 'divider')).toHaveCount(1);
+    await expect(found(page)).toHaveText('259 found');
+    expect((await filters(page)).at(-1)).toMatchObject({ text: 'commit' });
+    await expect(field(page)).toHaveValue('commit');
+  });
+
   test('several repositories: the top row names this one and picks another', async ({ page }) => {
     await openHistory(page, { state: { multiRepo: true } });
     const top = page.getByTestId('history-top');

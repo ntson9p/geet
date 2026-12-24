@@ -25,8 +25,8 @@ const tag = (name: string): RefChipDto => ({ name, type: 'tag' });
 const detachedHead: RefChipDto = { name: 'HEAD', type: 'head' };
 
 const ON_MAIN: RepoRefs = { currentBranch: 'main', upstreams: new Map(), remotes: ['origin'] };
-const COMPACT = { compact: true, showTagNames: false };
-const FULL = { compact: false, showTagNames: false };
+const COMPACT = { compact: true, showBranchNames: true, showTagNames: false };
+const FULL = { compact: false, showBranchNames: true, showTagNames: false };
 
 /** A group as names: what a test reads. */
 const shape = (groups: RefGroup[]) =>
@@ -58,7 +58,7 @@ describe("groupRefs (IntelliJ's GitRefManager.groupForTable)", () => {
     expect(shape(groupRefs([tag('v1.0'), tag('v1.0.1')], ON_MAIN, COMPACT))).toEqual([
       { name: '', refs: ['v1.0', 'v1.0.1'] },
     ]);
-    expect(shape(groupRefs([tag('v1.0'), tag('v1.0.1')], ON_MAIN, { compact: true, showTagNames: true }))).toEqual([
+    expect(shape(groupRefs([tag('v1.0'), tag('v1.0.1')], ON_MAIN, { ...COMPACT, showTagNames: true }))).toEqual([
       { name: 'v1.0', refs: ['v1.0', 'v1.0.1'] },
     ]);
   });
@@ -79,7 +79,7 @@ describe("groupRefs (IntelliJ's GitRefManager.groupForTable)", () => {
   });
 
   it('with Tag Names on, the shared tag label is named after its first tag', () => {
-    const groups = groupRefs([tag('v2'), tag('v1')], ON_MAIN, { compact: false, showTagNames: true });
+    const groups = groupRefs([tag('v2'), tag('v1')], ON_MAIN, { ...FULL, showTagNames: true });
     expect(shape(groups)).toEqual([{ name: 'v1', refs: ['v1', 'v2'] }]);
   });
 
@@ -128,6 +128,60 @@ describe("groupRefs (IntelliJ's GitRefManager.groupForTable)", () => {
     const groups = groupRefs([branch('main', true), branch('dev'), remote('origin/dev'), tag('v1')], repo, COMPACT);
     expect(shape(groups)).toEqual([{ name: 'main', refs: ['HEAD', 'main', 'dev', 'origin/dev', 'v1'] }]);
     expect(groupColors(groups[0]!)).toEqual(['head', 'local', 'local', 'remote', 'tag']);
+  });
+});
+
+describe('Branch Names off (POST-P14eq)', () => {
+  const tracked: RepoRefs = { ...ON_MAIN, upstreams: new Map([['main', 'origin/main']]) };
+  const quiet = { ...COMPACT, showBranchNames: false };
+  const quietFull = { ...FULL, showBranchNames: false };
+
+  it('leaves the icon alone, with the same refs and colours, so where the branches are still shows', () => {
+    const chips = [branch('main', true)];
+    const [named] = groupRefs(chips, ON_MAIN, COMPACT);
+    const [bare] = groupRefs(chips, ON_MAIN, quiet);
+    expect(bare).toEqual({ ...named, name: '' });
+    expect(groupColors(bare!)).toEqual(['head', 'local']);
+    const labels = layoutLabels([bare!], 200, true, measure).labels;
+    expect(labels[0]).toMatchObject({ text: '', width: iconWidth(2) });
+    // The hover says which.
+    expect(labelTooltip(labels[0]!)).toBe('main');
+  });
+
+  it('unnames a tracked pair and a remote branch as well', () => {
+    expect(shape(groupRefs([branch('main', true), remote('origin/main')], tracked, quiet))).toEqual([
+      { name: '', refs: ['HEAD', 'main', 'origin/main'] },
+    ]);
+    expect(shape(groupRefs([remote('origin/dev')], ON_MAIN, quiet))).toEqual([{ name: '', refs: ['origin/dev'] }]);
+  });
+
+  it('draws the labels it draws with names: turning names off moves none and drops none', () => {
+    const chips = [tag('v1'), remote('origin/dev'), branch('feature/x'), branch('main', true)];
+    for (const [named, bare] of [
+      [COMPACT, quiet],
+      [FULL, quietFull],
+    ] as const) {
+      const before = shape(groupRefs(chips, ON_MAIN, named));
+      expect(shape(groupRefs(chips, ON_MAIN, bare))).toEqual(before.map((g) => ({ ...g, name: '' })));
+    }
+  });
+
+  it('names a label with a branch and a tag after the tag, when Tag Names is on', () => {
+    const chips = [tag('v2'), tag('v1'), branch('main', true), remote('origin/dev')];
+    expect(shape(groupRefs(chips, ON_MAIN, { ...quiet, showTagNames: true }))).toEqual([
+      { name: 'v1', refs: ['HEAD', 'main', 'origin/dev', 'v1', 'v2'] },
+    ]);
+    expect(groupRefs(chips, ON_MAIN, { ...quietFull, showTagNames: true }).map((g) => g.name)).toEqual(['', '', 'v1']);
+    // With both on, the branch comes first, as before.
+    expect(groupRefs(chips, ON_MAIN, { ...COMPACT, showTagNames: true }).map((g) => g.name)).toEqual(['main']);
+  });
+
+  it('keeps Detached HEAD: a warning, not a name', () => {
+    const repo: RepoRefs = { upstreams: new Map(), remotes: [] };
+    expect(shape(groupRefs([detachedHead, branch('main')], repo, quiet))).toEqual([
+      { name: DETACHED_HEAD, refs: ['HEAD'], detached: true },
+      { name: '', refs: ['main'] },
+    ]);
   });
 });
 

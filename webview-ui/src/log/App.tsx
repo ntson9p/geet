@@ -40,7 +40,7 @@ import {
   stripTitles,
   type CloseAction,
 } from './logTabsModel';
-import type { ShellLayout } from './Shell';
+import type { SavedLayout } from './shellLayout';
 import { asPresentation } from './presentationMenu';
 import { WorktreesPane } from './WorktreesPane';
 
@@ -48,7 +48,7 @@ interface PersistedState {
   /** Before tabs, the single log kept these at the top level; read once for the main tab. */
   filter?: LogTabUiState['filter'];
   focusSha?: string;
-  layout?: ShellLayout;
+  layout?: SavedLayout;
   filesRollup?: boolean;
   previewOnClick?: boolean;
   highlightMine?: boolean;

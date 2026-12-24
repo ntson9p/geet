@@ -12,7 +12,7 @@ import { MultiCommitEditService } from './multiCommitEdit';
 import { RebaseEngine } from './rebase/rebaseEngine';
 import { isRebaseOntoArgs, type RebaseOntoResult } from './rebase/rebaseOnto';
 import { oldestOf, RebaseViewController } from './rebase/rebaseView';
-import { RebaseStateMonitor } from './rebase/stateMonitor';
+import { RebaseMonitors } from './rebase/rebaseMonitors';
 import { RevertCherryPickService } from './revertCherryPick';
 import { RewordService } from './reword';
 import { UndoDropService } from './undoDrop';
@@ -26,42 +26,24 @@ export function registerPhase05HistoryRewriting(
   const trace = (l: string): void => core.output.appendLine(`[rewrite] ${l}`);
   const shimDir = resolveShimDir(context);
   const engines = new Map<string, RebaseEngine>();
-  const monitors = new Map<string, RebaseStateMonitor>();
+  const monitors = new RebaseMonitors(
+    (active) => void vscode.commands.executeCommand('setContext', 'geet.rebase.active', active),
+  );
   // T6: one-time force-with-lease offer after successful rewrites.
   const pushSafety = new PushSafetyService(core);
   context.subscriptions.push(pushSafety);
-
-  const updateContextKey = (): void => {
-    const active = core.repos.some((r) => monitors.get(canonicalKey(r.root))?.isRebasing === true);
-    void vscode.commands.executeCommand('setContext', 'geet.rebase.active', active);
-  };
 
   const attach = (repo: RepoHandle): void => {
     const key = canonicalKey(repo.root);
     if (engines.has(key)) return;
     const engine = new RebaseEngine(repo, { shimDir, trace });
-    const monitor = new RebaseStateMonitor(repo);
     engines.set(key, engine);
-    monitors.set(key, monitor);
     repo.disposables.add(engine);
-    repo.disposables.add(monitor);
     repo.disposables.add(
       engine.onDidCompleteRewrite((preHead) => void pushSafety.maybeOffer(repo, preHead)),
     );
-    repo.disposables.add({
-      dispose: () => {
-        engines.delete(key);
-        monitors.delete(key);
-      },
-    });
-
-    // A stop on conflicts (the only stop the monitor reports) is the
-    // conflicts dialog's to tell, and the Repositories panel's banner offers
-    // Continue, Skip and Abort. The interim toast this was made one notice
-    // too many — three toasts and a dialog for one stop (POST-QA).
-    repo.disposables.add(monitor.onDidPause(() => updateContextKey()));
-    repo.disposables.add(monitor.onDidChangeProgress(() => updateContextKey()));
-    repo.disposables.add(monitor.onDidEnd(() => updateContextKey()));
+    repo.disposables.add({ dispose: () => engines.delete(key) });
+    monitors.attach(repo);
   };
 
   for (const repo of core.repos) attach(repo);
@@ -70,9 +52,7 @@ export function registerPhase05HistoryRewriting(
 
   const pickRepo = (arg?: unknown): RepoHandle | undefined => {
     if (typeof arg === 'string') return core.getRepo(arg);
-    const rebasing = core.repos.find(
-      (r) => monitors.get(canonicalKey(r.root))?.isRebasing === true,
-    );
+    const rebasing = core.repos.find((r) => monitors.of(r.root)?.isRebasing === true);
     if (rebasing) return rebasing;
     const uri = vscode.window.activeTextEditor?.document.uri;
     return (uri && core.repoForUri(uri)) ?? core.repos[0];
@@ -133,7 +113,7 @@ export function registerPhase05HistoryRewriting(
     context,
     core,
     (repo) => engines.get(canonicalKey(repo.root)),
-    (repo) => monitors.get(canonicalKey(repo.root)),
+    (repo) => monitors.of(repo.root),
   );
   context.subscriptions.push(rebaseView);
 
@@ -365,7 +345,7 @@ export function registerPhase05HistoryRewriting(
 
   core.debugRegistry.set('phase05', {
     getEngine: (repoRoot: string) => engines.get(canonicalKey(repoRoot)),
-    getMonitor: (repoRoot: string) => monitors.get(canonicalKey(repoRoot)),
+    getMonitor: (repoRoot: string) => monitors.of(repoRoot),
     rebaseView,
     undoDrop,
     revertPick,

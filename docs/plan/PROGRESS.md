@@ -3682,3 +3682,152 @@ Seen in a real VS Code 1.146 (Playwright over CDP; a scratch repository: `featur
 Gates: typecheck clean (source and tests, webview with its specs); lint of the touched files clean.
 
 Testing, run: **Unit** `test/unit/history/historyModel.test.ts` (new: the log's arguments, rows and their labels, CRLF, counts, the reflog, `createdFrom`, `switchedFrom` (a later switch, a branch of the same name before, a prefix), `branchNamed`, `isTrunk`, `resolveBase` in its order, `clampWant`); `historyReader.test.ts` (new, real git: first parents only, the base from `checkout -b`, from `git branch x main`, from `side`, a picked one, none for `main`; unpushed with and without an upstream; pages; a merge's commits; incoming; labels; files; a branch made again forgotten); `historyManifest.test.ts` (new: the view's place, state and title, its title buttons, the palette, the commit menu item for item against the Log's); `test/unit/webview/historyRows.test.ts` (new: the rows, the divider's place and when it waits, unpushed, incoming, files, merges, folding, the words); `pathspecCallSites.test.ts` (History's `--` end revision lists). **Playwright** `history.spec.ts` (new, `mockHistoryHost.ts`: the rows and divider, files and the diff's focus, a merge's commits and folding them, incoming and Pull, the divider's pick, paging, the keyboard, the menu's context, the top row with several repositories and when following, a change keeping folds, another branch afresh, the message, a short branch) and `branches.spec.ts`: all passed. **Integration** `test/integration/suite/history.test.ts` (new: the active editor's repository and branch; a `checkout -b` branch's base and own count; a card followed and back); `phase14.test.ts`: the Geet container's views with History after Branches, and History always there but collapsed, not behind `geet.sidebar.extraViews` (found by PR #21's CI). History and the Branches panel's suites (37) and P14's (38) passed locally.
+
+POST-P14eo ✅ 2026-12-24 (branch `repository-menu`, on `main` a3d3e8a's tree; not pushed): **Copy Path and Copy Relative Path in the Commit window.** The owner asked for a changed file's path and relative path in its right-click menu.
+
+- **Menu** (`package.json`): `geet.commit.copyPath` and `geet.commit.copyRelativePath` on file and folder rows, a group of their own (`1_path`) after the Reveal items; on deleted, new, conflicted and staging-mode rows and in a remote window too. Hidden from the palette (they need a row).
+- **What is copied:** every row selected, its own path, one a line, as the Log's Changed Files and VS Code's Explorer copy. The payload's `relPaths` says it for files of one repository; with a folder row selected, or files of another repository, `copiedRows` (webview-ui/src/commit/commitTree.ts) adds `rowPaths`, runs of `{ repoRoot, paths }` in the list's order. `copiedRowsOf` (src/ui/rowContext.ts) reads either, a file shown twice (staged and not) once, a path leaving the repository never.
+- **Shared with the Log:** the words (`relativePathText`, `relativeWithin`, `joinCopiedPaths`) moved from `src/log/fileMenu.ts` to `src/ui/pathText.ts`, and the clipboard part from `fileActions.ts` to `src/ui/copyPaths.ts`; the Log's items call it and copy what they did.
+- **docs:** FEATURES (the Commit window's menus), docs/deviations.md D41, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (written, not run): **Unit** `rowContext.test.ts` (`copiedRowsOf`), `commitTree.test.ts` (when `rowPaths` is there, folders, other repositories), `commitWindowMenus.test.ts` (place, every kind of row, palette; the full menus listed gain the two items), `pathText.test.ts` (moved from `fileMenu.test.ts`). **Integration** phase01 (two files one a line, a deleted one; relative; a folder row; outside the repository).
+
+POST-P14ep ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eo; not pushed): **A deleted file's folder in the file manager.** The owner asked for a deleted file's containing folder in the Explorer view or File Explorer. The Explorer view had it (*Reveal Folder in Explorer View*, POST-P14dq); the file manager had nothing on a deleted row.
+
+- **Commands** `geet.revealFolderInOS.windows|mac|linux`, on deleted rows in the live item's place: the Commit window's file and folder rows, and the Log's Changed Files file rows (the owner asked for the Commit window; the Log's menu shares these items). Named *Reveal Folder in File Explorer* / *in Finder*; on Linux *Open Containing Folder*, which says it already. Under `geet.canRevealInOS`; hidden from the palette.
+- **What it shows:** `revealRow` with `folderOnly`: the folder the file was in, or the nearest one above still on disk (`src/scm/nearestFolder.ts`, shared with `revealInExplorer.ts`), through VS Code's `revealFileInOS`, so selected in its parent as a folder row's is. A folder row of deleted files whose folder is still there: that folder.
+- **The key** on a deleted row, and a row gone since the list was drawn: that folder, with *… is no longer on disk; the folder it was in is shown.* (it only said the first half).
+- **docs:** FEATURES (both menus), docs/deviations.md D41, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (written, not run): **Unit** `scm/nearestFolder.test.ts` (new, on disk), `commitWindowMenus.test.ts` (each system's item on deleted rows, remote windows, palette), `logFileMenu.test.ts`. **Integration** phase01 (a deleted file, its folder gone too, a folder row whose folder is still there, a row gone since).
+
+POST-P14eq ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ep; not pushed): **Branch Names in the Log's Presentation Settings.** The owner could hide tag names in the graph but not branch names. Offered as lettered options, the owner chose **Q1 (a)**: off, the coloured icon stays and the name shows on hover, as Tag Names does, rather than nothing at all.
+
+- **Setting** `geet.log.showBranchNames` (boolean, on; IDE-wide, as Tag Names): `showBranchNames` in `LogPresentationDto`, `PRESENTATION_SETTINGS` and the eye menu's `TOGGLES`, its row above Tag Names. docs/settings.md regenerated.
+- **Labels** (`refLabels.ts`, `LabelOptions`): off, every label keeps its refs, colours and place and loses its branch name, so nothing moves in or out of the graph. In Compact References View a label holding a branch and a tag is named after the first tag when Tag Names is on. *Detached HEAD* stays.
+- **docs:** FEATURES §4, gap analysis §3.4, parity audit, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `refLabels.test.ts` (the icon alone with its refs and colours, a tracked pair, a remote branch, the same labels as with names, the tag's name, Detached HEAD), `presentationMenu.test.ts`, `log/presentation.test.ts` (the setting, its default, scope and patch). **Playwright** `log.spec.ts` (the menu's row, the host told, the icon and its hover; the rows in order).
+
+POST-P14er ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eq; not pushed): **Show Details hides the Log's right column.** The owner found no way to hide Changed Files and Commit Details. The toolbar's Show Details was meant for it, but it folded the two panes to bars and left their column at least 200 px wide. Offered as lettered options, the owner chose **Q2 (a)**: the button hides the whole column, a second click brings it back as it was, rather than a strip at the right edge.
+
+- **Layout** (`webview-ui/src/log/shellLayout.ts`, new, pure; moved out of `Shell.tsx` and `LogTab.tsx`): `rightHidden`, `toggleDetails`, and `restoreLayout`: a layout saved before with both panes folded, which is what the button did, comes back with the column hidden and both panes unfolded for when it returns.
+- **`SplitPane`** `secondHidden`: the second pane and the sash are put away and the first takes all the room; both stay mounted, so the commit list keeps its scroll and selection, and the column its folds, scroll and selected file.
+- **Tab** between the pane headers skips a folded pane and a hidden column (it stopped at a folded one).
+- **The button's hover** names the two panes: *Show Details: Changed Files and Commit Details*. Its name is unchanged (`ToolbarButton` `title`).
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]` (Changed).
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `shellLayout.test.ts` (new: the toggle, folds kept, an older layout read). **Playwright** `log.spec.ts`: the column hidden, the commits at the window's edge with their scroll and selection, the column back at its width with its file selected; after a reload; Tab with the column hidden; the other P12-T1 layout tests.
+
+POST-P14es ✅ 2026-12-24 (branch `repository-menu`, on POST-P14er; not pushed): **View Options in the History panel, with Tag Names.** The owner asked to hide tag names in History. Offered as lettered options, the owner chose **Q4 (a)**: off, the tag icon alone with its name on hover, as in the Log, a setting of its own, on by default; the toggles in an eye menu.
+
+- **The eye** `geet.branchHistory.viewOptions` in the view's title bar, first. VS Code gives an extension's menu items no tick, so the menu is the page's (`Menu`), at its top right: the host focuses the view and says `history/viewOptions`; the page opens the menu once it has the keyboard (`lib/whenFocused.ts`, new), since a menu closes when its page has none. A page still starting is told after its first request.
+- **Setting** `geet.branchHistory.showTagNames` (boolean, on), in a *Geet History Panel* section; `HistoryViewDto` in the state, `history/setView` writing where the user keeps it (`writeSetting`); `src/history/viewSettings.ts` (new, pure), `webview-ui/src/history/viewOptions.ts` (new, pure).
+- **Labels** (`refChips`, model.ts): off, all of a commit's tags are one icon without a pill, so they no longer push its branches into `+1`; each label, and `+1`, has its names as its hover. A row says its labels to a screen reader.
+- **The menu-click guard** (POST-P14ej) now covers the History view, which has a menu for the first time.
+- **docs:** FEATURES §4, D56, docs/settings.md regenerated, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `viewSettings.test.ts` (new), `historyViewOptions.test.ts` (new: the menu, the labels with names on and off), `historyManifest.test.ts` (the title buttons, each with an icon), `historyRows.test.ts`. **Playwright** `history.spec.ts` (the menu at the title bar's end with the keyboard in it, the tick, the host told, the icon and its hover).
+
+POST-P14et ✅ 2026-12-24 (branch `repository-menu`, on POST-P14es; not pushed): **Merge Commits, off, in the History panel.** The owner asked to show only non-merge commits. Offered as lettered options, the owner chose **Q3 (a)**: the merge rows go, the commits they brought in take the merge's place, and the branch's own commits still never mix with its base's.
+
+- **Setting** `geet.branchHistory.showMergeCommits` (boolean, on), *Merge Commits* above *Tag Names* in View Options.
+- **The list** (`src/history/flatList.ts`, new, pure; `readFlat`/`moreFlat` in historyReader.ts): `git log --no-merges --topo-order` in two parts, the branch's own (`tip ^base`), then what it shares, from where they meet (`merge-base --all`). The shared part is read a stretch of the main line at a time (`X ^X~100`, `--ignore-missing` for a shorter history), since topological order makes git read a history whole before its first line. The revisions are fixed as commits when the list is first read (`FlatPlan`, kept with the answer), and a page goes on from a cursor (`next`) that is checked on its way back.
+- **Not pushed** is said by each row (`unpushed`), as those commits need not come first: not on the upstream nor the base, or on no remote.
+- **The divider** has no age in a flat list (the first commit below may be one a merge brought in), and its hover says nothing of the merges hidden. The incoming commits leave merges out too.
+- **The list keeps its place by its rows** when it is read again (`keptIndex`, and the Log's `scrollAnchor`): the row the keyboard is on, and the scrolling. Before, it kept their numbers, so a new commit moved both one row down.
+- **docs:** FEATURES §4, D56, docs/settings.md regenerated, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `flatList.test.ts` (new), `historyReader.test.ts` against real git (the place of a merge's commits, the base merged into the branch, no base, no commit in common, what is not pushed, and a 490-commit history page by page against git's own order), `historyRows.test.ts`, `historyViewOptions.test.ts`, `viewSettings.test.ts`, `pathspecCallSites.test.ts`, `settingsDoc.test.ts`. **Playwright** `history.spec.ts` (merges off, an empty page in between, the focused row kept).
+
+POST-P14eu ✅ 2026-12-24 (branch `repository-menu`, on POST-P14et; not pushed): **Filter Commits in the History panel.** The owner asked to filter by text in the messages, regular expressions allowed, and by author, either or both. Offered as lettered options, the owner chose **Q5 (a)**: one field for both, `.*` and `Aa` beside it, `@` or a person's button for the authors, over the whole message and inside merges, with marks and a count, hidden until asked for.
+
+- **Opening it:** the funnel `geet.branchHistory.filter`, first in the title bar (`history/showFilter`), `Ctrl+F`, or a letter typed in the list. `Escape` closes and clears it.
+- **git's part** (`src/history/historyFilter.ts`, new, pure): the two parts of a flat list (POST-P14et), in git's own order, so an answer comes as it is found: `git log --grep … --author …`. Plain words are `--fixed-strings`; an expression is Perl's, since `\d` in an extended one is the letter d and finds nothing without a word; a git built without them is asked again with `\d` spelled out (`extendedPattern`). Beside an expression the authors are escaped, so `dependabot[bot]` is found. `.mailmap` is followed. An expression git refuses comes back as its words (`FilterRefused`, `refused`).
+- **A search another one replaces is given up** (`CancellationSource`, joined to the queue's own token).
+- **Authors** (`history/authors`): `git shortlog -sne` of what is shown, one entry a name with every address, you first; kept until the tip moves.
+- **The page:** `FilterBar.tsx` and `filterModel.ts` (new). The commit's body comes with the rows while words are searched, and the page finds the line to show: the user's expression never runs in the extension host. An `@` that names nobody is searched for as text. `@`'s logic moved from the Branches panel's picker to `lib/mention.ts`.
+- **Its place in the list:** a new search starts at its top; closing goes back to where the list was, or stays on the commit gone to.
+- **Cost:** a word found once in 200 000 commits: 1.7 s (1.9 s as an expression), an author 0.15 s, the author list 1.7 s.
+- **docs:** FEATURES §4, D56, keyboard.md, README, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): **Unit** `historyFilter.test.ts`, `historyFilterModel.test.ts` (new), `historyReader.test.ts` against real git (words, expressions, authors with brackets and two addresses, both together, merges, page after page), `flatList`, `historyRows`, `historyManifest`, `repoPickerModel`, `pathspecCallSites`, `test/unit/docs`. **Playwright** `history.spec.ts` (all 24) and the Branches panel's 107 for the moved `@`. **A real VS Code 1.146 window,** driven by script, 20 checks for POST-P14es, et and eu (the title buttons hand the keyboard over, `Ctrl+F` opens nothing of VS Code's, a click on the panel's bar closes the author list without folding the panel, the ticks are written as settings) and 3 for the Log's POST-P14eq and er. It showed a second focus ring in the field, from VS Code's own sheet, which the mock does not have.
+
+POST-P14ev ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eu; not pushed): **The Log's User filter finds `dependabot[bot]`.** Found while building POST-P14eu; the owner asked for this fix and the next two.
+
+- **Cause:** `git log --author=…` without a word on the kind of pattern is a regular expression, in which `[bot]` is one letter of b, o and t. So an author with brackets, picked from the filter's own list, had no commits. With `grep.patternType=perl` in the user's git config, `A.B (x)` had none either.
+- **Fix** (`buildLogArgs`): `--fixed-strings` whenever there are authors and no expression; beside an expression in the text field the authors are escaped (`escapePattern`, new in `src/core/git/patterns.ts`, shared with the History panel's filter). Authors only ever come from the list or `user.email`, so nobody could have typed an expression there.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): `logFilter.test.ts`, `patterns.test.ts` (new), `historyFilter.test.ts`, and `logService.test.ts` against real git: brackets, dots and a plus, alone, beside words, beside an expression, and under `grep.patternType=perl`. The new ones fail on the code before.
+
+POST-P14ew ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ev; not pushed): **`\d` is a digit in the Log's regular expressions.** The second of the three.
+
+- **Cause:** the text field's `.*` asked git for an extended expression, in which `\d` is the letter d. `JIRA-\d+` found nothing, and git had nothing to complain of.
+- **Fix:** `--perl-regexp`, as the History panel's filter has it. A git built without Perl's expressions (Apple's) says so; `LogService.getPage` then asks again with an extended one, `\d` spelled out, and remembers it. `extendedPattern` and `lacksPerl` moved from `historyFilter.ts` to `src/core/git/patterns.ts`, for both.
+- **What changes for an expression that worked:** GNU's `\<` and `\>` (a word's start and end) are plain `<` and `>` in Perl's; `\b` is both, as before.
+- **Also** in `HistoryReader.search`: of two searches under way when git first says it has none, the second failed instead of being asked again.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): `logFilter`, `patterns`, `historyFilter`, `pathspecCallSites`, and against real git `logService.test.ts` (`\d`, a look-ahead, `\b`; a git that refuses `--perl-regexp`, two reads at once; an expression that is none) and `historyReader.test.ts`.
+
+POST-P14ex ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ew; not pushed): **The History panel's `↑` stays off `main`'s pushed commits after a rebase.** The last of the three.
+
+- **Cause:** a row was *not pushed* when it was not on the branch's upstream. Rebased onto a newer `main`, the branch has `main`'s new commits, and `origin/login` has not, until the next push; but they are on `origin/main`.
+- **Fix** (`HistoryReader.unpushedOf`): of the branch's own commits, those not on its upstream; of the base's, those on no remote, as the list with merges hidden had it since POST-P14et. Down the first parents each set is the first rows of the list, so one number still says it, the longer of the two. The second question goes to git only when the branch has more commits its upstream lacks than commits of its own; otherwise nothing more is read than before.
+- **Also, with merges hidden or a filter on** (`unpushedShas`): a branch fast-forwarded to its base, so with nothing of its own, had the mark on all of `main`'s new commits.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): **Unit** all of `test/unit/history` and `pathspecCallSites`; `historyReader.test.ts` against real git takes one branch through a push, a rebase onto a pushed `main`, one onto a `main` with a commit not pushed, a force push and a fast-forward, with `main` and with `origin/main` as the base, merges shown and hidden. **A real VS Code 1.146 window,** driven by script, 6 checks for POST-P14ev, ew and ex: the marks after a rebase, `dependabot[bot]` picked from the User list, alone and beside an expression, and `jira-\d+` typed.
+
+POST-P14ey ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ex; not pushed): **A regular expression git cannot read no longer empties the Log.** Found while checking POST-P14ew in a real window; the owner chose **(a)**: say why and keep the list, as the History panel does.
+
+- **Cause:** a new filter clears the page, then its first page is read. git refused `jira-(`, the read failed, and the page was left with no rows and its *Load more* row. Half an expression is typed on the way to every whole one.
+- **Asked first** (`ExpressionCheck`, new, `src/log/expressionCheck.ts`): before the list starts over for an expression not seen before, git is asked for a log of no commits with it. It answers in the time a process takes to start, whatever the size of the history and with no commit at all. The answers are kept, so nothing is asked twice. A filter sent while git is asked about the one before it replaces that one (`LogViewProvider.takeFilter`).
+- **Refused:** the session keeps its rows, paging, scroll and selection, and nothing is read again. Only the filter's text and the reason go to the page (`log/filterChanged`, new). The same when the text goes back to what the list was read with.
+- **Two filters in a session:** `filter`, what was asked for (the bar, the tab's title, what is stored), and `listed`, what the rows are read with: the same but for the last text git could read. So a user or a date picked beside half an expression is applied, a refresh reads the same list again, and a tab stored with one starts with the list without the text.
+- **The page:** the reason is in the Commits header, which is under the text field, so no row moves while one types; the field has the red border and the reason as its tooltip, and screen readers are told.
+- `expressionRefusal` (git's words without the command line) and `expressionArgs` are in `src/core/git/patterns.ts`, for the History panel's filter and the Log.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): **Unit** `expressionCheck.test.ts` (new, real git in a repository with no commit), `patterns`, `logFilter`, `logTabs`, `historyFilter`, `pathspecCallSites`, `logService`. **Playwright** `log.spec.ts` (all 136, two of them new). **A real VS Code 1.146 window,** driven by script, 8 checks: half an expression typed after a whole one keeps the list and the selected commit, made whole it is looked for, a user picked beside it is applied, a new tab opened with it has a list and the reason. **Integration,** the suites Log roots, P2, P4 (one new test), P12 and POST-P14eb only: 59 passed, 2 failed for reasons of their own. P4's *commit actions* needs the commits P1 leaves behind, and P1 was not run; POST-P14eb's *Copy Path* read an empty clipboard, which the session did not have (P4's clipboard test probes for one, and skipped itself).
+
+POST-P14ez ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ey; not pushed): **The palette offers Continue, Skip and Abort for a rebase VS Code opened in the middle of.** Open since the branches popup work; the owner asked for it before 0.2.8.
+
+- **Cause:** a repository's state is read before it is announced, so its `RebaseStateMonitor` is rebasing from its constructor on, and fires before `attach` (`src/rewrite/register.ts`) has subscribed. `geet.rebase.active`, which the four palette items wait for, was only set at the next event: a step, or the end. The Repositories banner and the status bar read the state itself and were right.
+- **Fix** (`RebaseMonitors`, new, `src/rewrite/rebase/rebaseMonitors.ts`): it holds the monitors and answers when a repository joins and when one leaves, not only when a monitor speaks. The key is set when the answer changes.
+- **Also:** a repository closed in the middle of a rebase left the four items behind; they go with it.
+- **docs:** CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed): `rebaseMonitors.test.ts` (new). **A real VS Code 1.146 window,** driven by script, opened on a repository stopped on a conflict: Continue, Skip Current Commit and Abort are in the palette, Abort ends the rebase, and the three are gone after it. The same script on the code before: none of them.
+
+POST-P14fa ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ez; not pushed): **The suites before 0.2.8, and the Copy tests ask for a clipboard first.** All three suites ran on 97eff54, on the owner's machine.
+
+- **Test change:** the two *Copy Path* integration tests (P1's POST-P14eo, POST-P14eb) failed where Windows gives the session no clipboard; PowerShell could not read it either. `clipboardWorks()` in `test/integration/setup.ts` is P4's probe, shared: the three Copy tests skip themselves without one, and check everything with one, as in CI.
+- **Unit:** 3,227 tests. 14 failed beside the integration run, 13 of them at the 5 s limit on real git and one on speed; all pass alone (`mergeCompute`'s property test with a longer limit, as before on this machine).
+- **Playwright:** 651 tests, 647 passed, 2 skipped by design. One failed on `ERR_NO_BUFFER_SPACE` from Windows and one on frame time beside VS Code; both pass alone.
+- **Integration:** 500 passed. The two above, and P7's T2 (the stash view within 500 ms). T2 was timed against 0.2.7 by turns, four runs each: 344, 395, 799, 366 ms there and 315, 300, 332, 511 ms here, so nothing got slower.

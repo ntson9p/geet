@@ -2,7 +2,7 @@
   "name": "geet",
   "displayName": "Geet for Git",
   "description": "Git the way IntelliJ IDEA users know it: changelists, partial commits, shelve, a log graph, interactive rebase, a 3-pane merge editor and local history, across all your repositories.",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "publisher": "ntson9p",
   "license": "MIT",
   "private": true,
@@ -635,6 +635,11 @@
             "default": "default",
             "description": "%geet.config.log.graphPalette.description%"
           },
+          "geet.log.showBranchNames": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.log.showBranchNames.description%"
+          },
           "geet.log.showTagNames": {
             "type": "boolean",
             "default": false,
@@ -743,6 +748,21 @@
             "type": "string",
             "default": "${author|12} ${date|relative} ${sha|7}",
             "description": "%geet.config.blame.format.description%"
+          }
+        }
+      },
+      {
+        "title": "%geet.config.branchHistory.title%",
+        "properties": {
+          "geet.branchHistory.showMergeCommits": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branchHistory.showMergeCommits.description%"
+          },
+          "geet.branchHistory.showTagNames": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branchHistory.showTagNames.description%"
           }
         }
       },
@@ -1205,6 +1225,21 @@
         "category": "Geet"
       },
       {
+        "command": "geet.revealFolderInOS.windows",
+        "title": "%geet.command.revealFolderInOS.windows.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.revealFolderInOS.mac",
+        "title": "%geet.command.revealFolderInOS.mac.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.revealFolderInOS.linux",
+        "title": "%geet.command.revealFolderInOS.linux.title%",
+        "category": "Geet"
+      },
+      {
         "command": "geet.revealInExplorer",
         "title": "%geet.command.revealInExplorer.title%",
         "category": "Geet"
@@ -1213,6 +1248,14 @@
         "command": "geet.revealFolderInExplorer",
         "title": "%geet.command.revealFolderInExplorer.title%",
         "category": "Geet"
+      },
+      {
+        "command": "geet.commit.copyPath",
+        "title": "%geet.command.commit.copyPath.title%"
+      },
+      {
+        "command": "geet.commit.copyRelativePath",
+        "title": "%geet.command.commit.copyRelativePath.title%"
       },
       {
         "command": "geet.add",
@@ -1627,6 +1670,18 @@
         "command": "geet.branches.showInLog",
         "title": "%geet.command.branches.showInLog.title%",
         "category": "Geet"
+      },
+      {
+        "command": "geet.branchHistory.filter",
+        "title": "%geet.command.branchHistory.filter.title%",
+        "category": "Geet",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "geet.branchHistory.viewOptions",
+        "title": "%geet.command.branchHistory.viewOptions.title%",
+        "category": "Geet",
+        "icon": "$(eye)"
       },
       {
         "command": "geet.branchHistory.refresh",
@@ -2660,11 +2715,31 @@
           "when": "false"
         },
         {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "false"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "false"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "false"
+        },
+        {
           "command": "geet.revealInExplorer",
           "when": "false"
         },
         {
           "command": "geet.revealFolderInExplorer",
+          "when": "false"
+        },
+        {
+          "command": "geet.commit.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "geet.commit.copyRelativePath",
           "when": "false"
         },
         {
@@ -3176,6 +3251,14 @@
           "when": "geet.merge.connectedEditorActive"
         },
         {
+          "command": "geet.branchHistory.filter",
+          "when": "false"
+        },
+        {
+          "command": "geet.branchHistory.viewOptions",
+          "when": "false"
+        },
+        {
           "command": "geet.branchHistory.refresh",
           "when": "false"
         },
@@ -3387,14 +3470,24 @@
           "group": "navigation@3"
         },
         {
-          "command": "geet.branchHistory.showInLog",
+          "command": "geet.branchHistory.filter",
           "when": "view == geet.branchHistory",
           "group": "navigation@1"
         },
         {
-          "command": "geet.branchHistory.refresh",
+          "command": "geet.branchHistory.viewOptions",
           "when": "view == geet.branchHistory",
           "group": "navigation@2"
+        },
+        {
+          "command": "geet.branchHistory.showInLog",
+          "when": "view == geet.branchHistory",
+          "group": "navigation@3"
+        },
+        {
+          "command": "geet.branchHistory.refresh",
+          "when": "view == geet.branchHistory",
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
@@ -3976,6 +4069,21 @@
           "group": "1_open@3"
         },
         {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted && geet.canRevealInOS && isWindows",
+          "group": "1_open@3"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted && geet.canRevealInOS && isMac",
+          "group": "1_open@3"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted && geet.canRevealInOS && isLinux",
+          "group": "1_open@3"
+        },
+        {
           "command": "geet.revealInExplorer",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && !fileDeleted",
           "group": "1_open@4"
@@ -3984,6 +4092,16 @@
           "command": "geet.revealFolderInExplorer",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted",
           "group": "1_open@4"
+        },
+        {
+          "command": "geet.commit.copyPath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile'",
+          "group": "1_path@1"
+        },
+        {
+          "command": "geet.commit.copyRelativePath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile'",
+          "group": "1_path@2"
         },
         {
           "command": "geet.changelist.moveTo",
@@ -4026,6 +4144,21 @@
           "group": "1_open@2"
         },
         {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted && geet.canRevealInOS && isWindows",
+          "group": "1_open@2"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted && geet.canRevealInOS && isMac",
+          "group": "1_open@2"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted && geet.canRevealInOS && isLinux",
+          "group": "1_open@2"
+        },
+        {
           "command": "geet.revealInExplorer",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && !folderDeleted",
           "group": "1_open@3"
@@ -4034,6 +4167,16 @@
           "command": "geet.revealFolderInExplorer",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted",
           "group": "1_open@3"
+        },
+        {
+          "command": "geet.commit.copyPath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder'",
+          "group": "1_path@1"
+        },
+        {
+          "command": "geet.commit.copyRelativePath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder'",
+          "group": "1_path@2"
         },
         {
           "command": "geet.changelist.moveTo",
@@ -4423,6 +4566,21 @@
         {
           "command": "geet.revealFileInOS.linux",
           "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isLinux",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isWindows",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isMac",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isLinux",
           "group": "3_reveal@1"
         },
         {

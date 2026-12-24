@@ -158,6 +158,12 @@ The panels fold, resize and move as VS Code's views do, with VS Code's own keys.
 | `→` | unfold a commit (its files), a merge (the commits it brought in) or the incoming row; on one unfolded, step into it |
 | `←` | fold the row; on a row inside another, step out to it |
 | `Enter` / `Space` | what a click does: fold or unfold; on a file, open its diff with the keyboard in the diff (a click keeps it in the panel); on the divider, pick another base |
+| any letter, `Ctrl+F` (`Cmd+F`) | show the filter and type in it (POST-P14eu) |
+| `Enter` / `↓` (filter) | to the first commit found, without waiting for the search / into the list |
+| `@` (filter) | list the authors: `↑` / `↓` move, `Enter` ticks and closes, `Escape` closes and leaves what was typed as text |
+| `Backspace` (empty filter) | take off the last author |
+| `↑` on the first row, while the filter shows | back to the filter |
+| `Escape` (filter, or the list while it shows) | close the filter; the list goes back to where it was, or stays on the commit gone to |
 
 **Push dialog**
 

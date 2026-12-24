@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderOf, listTargetOf, repoRootOf } from '../../../src/ui/rowContext';
+import { copiedRowsOf, folderOf, listTargetOf, repoRootOf } from '../../../src/ui/rowContext';
 
 describe('the folder a Commit-window folder row stands for (POST-P14bf)', () => {
   it('reads it from the row payload, repository-relative with forward slashes', () => {
@@ -67,6 +67,48 @@ describe("the one repository's changelist a list row stands for (POST-P14ef)", (
       { changedTargets: [{ repoRoot: '', listId: 'x' }] },
     ]) {
       expect(listTargetOf(arg)).toBeUndefined();
+    }
+  });
+});
+
+describe('the rows Copy Path copies (POST-P14eo)', () => {
+  const R = 'D:/repos/api';
+
+  it('is the file clicked, or every file selected with it, in the list’s order', () => {
+    expect(copiedRowsOf([{ repoRoot: R, relPath: 'src/a.ts', relPaths: ['src/a.ts'] }])).toEqual([
+      { repoRoot: R, relPath: 'src/a.ts' },
+    ]);
+    expect(copiedRowsOf([{ repoRoot: R, relPath: 'b.ts', relPaths: ['src/a.ts', 'b.ts'] }])).toEqual([
+      { repoRoot: R, relPath: 'src/a.ts' },
+      { repoRoot: R, relPath: 'b.ts' },
+    ]);
+    expect(copiedRowsOf([undefined, { repoRoot: R, relPath: 'a.ts' }])).toEqual([{ repoRoot: R, relPath: 'a.ts' }]);
+  });
+
+  it("is a folder row's folder, not the files it also carries", () => {
+    expect(
+      copiedRowsOf([{ repoRoot: R, folder: 'src/app', relPath: 'src/app/a.ts', relPaths: ['src/app/a.ts', 'src/app/b.ts'] }]),
+    ).toEqual([{ repoRoot: R, relPath: 'src/app' }]);
+  });
+
+  it('is each row of its own when the payload names them: folders, and other repositories', () => {
+    const rowPaths = [
+      { repoRoot: R, paths: ['src', 'src/a.ts'] },
+      { repoRoot: 'D:/repos/web', paths: ['src/a.ts'] },
+    ];
+    expect(copiedRowsOf([{ repoRoot: R, relPath: 'src/a.ts', relPaths: ['src/a.ts'], rowPaths }])).toEqual([
+      { repoRoot: R, relPath: 'src' },
+      { repoRoot: R, relPath: 'src/a.ts' },
+      { repoRoot: 'D:/repos/web', relPath: 'src/a.ts' },
+    ]);
+  });
+
+  it('copies a file shown twice once, and nothing that would leave the repository', () => {
+    expect(copiedRowsOf([{ repoRoot: R, relPaths: ['a.ts', 'a.ts', '../x.ts', 'C:/x.ts', 3, ''] }])).toEqual([
+      { repoRoot: R, relPath: 'a.ts' },
+    ]);
+    for (const args of [[], [undefined], [{}], [{ repoRoot: '', relPath: 'a.ts' }], [{ repoRoot: R }], ['a.ts'], [{ repoRoot: R, rowPaths: [null, 3, { repoRoot: R }] }]]) {
+      expect(copiedRowsOf(args)).toEqual([]);
     }
   });
 });

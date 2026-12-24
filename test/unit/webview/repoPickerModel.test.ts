@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BranchPanelRepoDto } from '../../../src/shared/protocol';
-import {
-  mentionAt,
-  pickerRows,
-  pickToggled,
-  withoutMention,
-  type PickerRow,
-} from '../../../webview-ui/src/branches/repoPickerModel';
+import { pickerRows, pickToggled, type PickerRow } from '../../../webview-ui/src/branches/repoPickerModel';
+import { mentionAt, withoutMention } from '../../../webview-ui/src/lib/mention';
 
 /**
  * POST-P14co: the Branches panel's `@`, which lists the repositories, a

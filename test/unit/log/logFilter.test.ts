@@ -8,6 +8,7 @@ import {
   hidesCommit,
   isRevisionRange,
   isUnfiltered,
+  listedFilter,
   missingFromBatchCheck,
   namedRevisions,
   parseRangeCounts,
@@ -84,6 +85,42 @@ describe('buildLogArgs', () => {
     expect(a).toContain('--author=bob@x.dev');
   });
 
+  // POST-P14ew: \d in an extended expression is the letter d.
+  it("reads an expression as Perl's, and spells the digits out for a git without those", () => {
+    const text = { q: 'JIRA-\\d+', regex: true, matchCase: true };
+    expect(args({ text })).toContain('--grep=JIRA-\\d+');
+    const without = buildLogArgs({ ...DEFAULT_FILTER, text, authors: ['a[b]'] }, FMT, PAGE, { perl: false });
+    expect(without).toContain('--extended-regexp');
+    expect(without).not.toContain('--perl-regexp');
+    expect(without).toContain('--grep=JIRA-[0-9]+');
+    expect(without).toContain('--author=a\\[b\\]');
+    // Plain words are plain words to every git.
+    const words = { ...DEFAULT_FILTER, text: { ...text, regex: false } };
+    expect(buildLogArgs(words, FMT, PAGE, { perl: false })).toEqual(buildLogArgs(words, FMT, PAGE));
+  });
+
+  // POST-P14ev: without a word on the kind of pattern git reads an expression,
+  // where [bot] is one letter of b, o and t.
+  it('looks for the authors as they are written, beside an expression too', () => {
+    const bot = 'dependabot[bot] <49+dependabot[bot]@users.invalid>';
+    const alone = args({ authors: [bot] });
+    expect(alone).toContain(`--author=${bot}`);
+    expect(alone).toContain('--fixed-strings');
+    expect(alone).not.toContain('-i');
+
+    const words = args({ authors: [bot], text: { q: 'bump', regex: false, matchCase: false } });
+    expect(words).toContain(`--author=${bot}`);
+    expect(words.filter((a) => a === '--fixed-strings')).toHaveLength(1);
+
+    const expression = args({ authors: [bot], text: { q: 'bump|raise', regex: true, matchCase: false } });
+    expect(expression).toContain('--author=dependabot\\[bot\\] <49\\+dependabot\\[bot\\]@users\\.invalid>');
+    expect(expression).not.toContain('--fixed-strings');
+
+    // An empty text is none: its regex switch says nothing about the authors.
+    expect(args({ authors: [bot], text: { q: '', regex: true, matchCase: false } })).toEqual(alone);
+    expect(args({})).not.toContain('--fixed-strings');
+  });
+
   it('date range maps to --since/--until', () => {
     const a = args({ dateRange: { from: '2026-01-01', to: '2026-02-01' } });
     expect(a).toContain('--since=2026-01-01');
@@ -98,12 +135,13 @@ describe('buildLogArgs', () => {
     expect(literal).toContain('--fixed-strings');
 
     const rx = args({ text: { q: 'fix(es)?', regex: true, matchCase: true } });
-    expect(rx).toContain('--extended-regexp');
+    expect(rx).toContain('--perl-regexp');
+    expect(rx).toContain('--grep=fix(es)?');
     expect(rx).not.toContain('-i');
 
     // P12-T5 acceptance: EVERY regex/match-case combination.
     const rxNoCase = args({ text: { q: 'x', regex: true, matchCase: false } });
-    expect(rxNoCase).toContain('--extended-regexp');
+    expect(rxNoCase).toContain('--perl-regexp');
     expect(rxNoCase).toContain('-i');
 
     const literalCase = args({ text: { q: 'x', regex: false, matchCase: true } });
@@ -346,5 +384,35 @@ describe('a Branch selection another repository lacks', () => {
     const all: LogFilter = { sort: 'date', refs: 'ALL' };
     expect(withoutMissingRefs(head, ['x'])).toBe(head);
     expect(withoutMissingRefs(all, ['x'])).toBe(all);
+  });
+});
+
+// POST-P14ey: half an expression is typed on the way to every whole one.
+describe('listedFilter', () => {
+  const half = { q: 'jira-(', regex: true, matchCase: false };
+  const good = { q: 'jira', regex: true, matchCase: false };
+  const asked: LogFilter = { sort: 'date', refs: 'HEAD', authors: ['Ana'], text: half };
+
+  it('is the filter asked for when git can read it', () => {
+    expect(listedFilter(asked, false, { sort: 'topo', text: good })).toBe(asked);
+  });
+
+  it('has the last text git could read otherwise, and the rest as asked', () => {
+    expect(listedFilter(asked, true, { sort: 'topo', refs: 'ALL', text: good })).toEqual({ ...asked, text: good });
+    expect(asked.text).toBe(half);
+  });
+
+  it('has no text when there was none before', () => {
+    const { text: _half, ...rest } = asked;
+    expect(listedFilter(asked, true, { sort: 'date', refs: 'HEAD' })).toEqual(rest);
+    expect(listedFilter(asked, true, undefined)).toEqual(rest);
+  });
+
+  it('is the same list while only the refused text is typed on', () => {
+    const before: LogFilter = { ...asked, text: good };
+    expect(filterKey(listedFilter(asked, true, before))).toBe(filterKey(before));
+    const plain: LogFilter = { ...asked, text: { q: 'a(', regex: false, matchCase: false } };
+    const toggled: LogFilter = { ...plain, text: { q: 'a(', regex: true, matchCase: false } };
+    expect(filterKey(listedFilter(toggled, true, plain))).toBe(filterKey(plain));
   });
 });

@@ -67,6 +67,7 @@ import {
 } from '../../../src/shared/protocol';
 import { closedIfPageBlurs, setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu, type MenuItem } from '../lib/Menu';
+import { mentionAt, withoutMention, type Mention } from '../lib/mention';
 import { RpcClient } from '../lib/rpc';
 import { useBusy } from '../lib/useBusy';
 import { useElementSize } from '../lib/useElementSize';
@@ -103,7 +104,7 @@ import {
 import { NewBranchForm, type NewBranchRequest } from './NewBranchForm';
 import { PanelList, type PanelListHandle } from './PanelList';
 import { pickerRowId, REPO_PICKER_ID, RepoPicker } from './RepoPicker';
-import { mentionAt, pickerRows, pickToggled, withoutMention, type Mention, type PickerRow } from './repoPickerModel';
+import { pickerRows, pickToggled, type PickerRow } from './repoPickerModel';
 import {
   BranchCard,
   BranchRow,

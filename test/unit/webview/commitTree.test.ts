@@ -547,6 +547,38 @@ describe('fileRowContext (POST-P14v)', () => {
     expect(ctx?.['relPaths']).toEqual(['docs/x.md']);
   });
 
+  it('names the rows Copy Path copies only when the files selected do not say it (POST-P14eo)', () => {
+    const model = assembleCommitTree(state());
+    const a = pathOf(model, 'api/a.ts');
+    const b = pathOf(model, 'api/b.ts');
+    // One row, or files of one repository: `relPaths` is the answer.
+    expect(fileRowContext(model, a, new Set())).not.toHaveProperty('rowPaths');
+    expect(fileRowContext(model, a, new Set([a, b]))).not.toHaveProperty('rowPaths');
+    // A folder row selected too: each row's own path, in the list's order.
+    const folder = [...model.folders.entries()].find(([, f]) => f.rel === 'api')![0];
+    expect(fileRowContext(model, b, new Set([b, folder]))?.['rowPaths']).toEqual([
+      { repoRoot: 'D:/repos/demo', paths: ['api', 'api/b.ts'] },
+    ]);
+    // A selection the click landed outside of says nothing.
+    expect(fileRowContext(model, a, new Set([b, folder]))).not.toHaveProperty('rowPaths');
+  });
+
+  it('names rows of other repositories for Copy Path, where the file actions keep to one (POST-P14eo)', () => {
+    const model = assembleCommitTree(twoRepos());
+    const of = (root: string): Array<[string, { relPath: string }]> =>
+      [...model.files.entries()].filter(([, f]) => f.repoRoot === root);
+    const [mine] = of('D:/repos/demo');
+    const [theirs] = of('D:/repos/other');
+    const ctx = fileRowContext(model, mine![0], new Set([mine![0], theirs![0]]));
+    expect(ctx?.['relPaths']).toEqual([mine![1].relPath]);
+    expect(ctx?.['rowPaths']).toEqual(
+      expect.arrayContaining([
+        { repoRoot: 'D:/repos/demo', paths: [mine![1].relPath] },
+        { repoRoot: 'D:/repos/other', paths: [theirs![1].relPath] },
+      ]),
+    );
+  });
+
   it('flags a selection as unversioned only when every file is', () => {
     const model = assembleCommitTree(state());
     const tracked = pathOf(model, 'api/a.ts');
@@ -1227,7 +1259,7 @@ describe('what Reveal in File Explorer is told about a row (POST-P14bq)', () => 
       relPath: 'src/live/kept.ts',
     });
     expect(revealRequestOf(model, folderKey(model, 'src/old'))).toEqual({ repoRoot: 'D:/repos/demo', folder: 'src/old' });
-    // A deleted file's row is asked about too: the host says it is no longer on disk.
+    // A deleted file's row is asked about too: the host shows the folder it was in, and says why.
     expect(revealRequestOf(model, fileKey(model, 'src/live/gone.ts'))?.relPath).toBe('src/live/gone.ts');
     expect(revealRequestOf(model, model.groupPaths[0]!)).toBeUndefined();
     expect(revealRequestOf(model, 'no such row')).toBeUndefined();

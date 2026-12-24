@@ -14,9 +14,9 @@
  * Keys:
  * - `webviewSection`: `logFile` for a file row, `logFolder` for a folder or the
  *   repository row (no Open File, Show File at Revision or History Up to Here).
- * - `geet.logFileDeleted`: the clicked file row's change deleted it, so Reveal
- *   in Explorer View becomes Reveal Folder in Explorer View and the OS reveal
- *   goes, as on the Commit window's deleted rows.
+ * - `geet.logFileDeleted`: the clicked file row's change deleted it, so the two
+ *   Reveal items become their Reveal Folder ones, as on the Commit window's
+ *   deleted rows.
  * - `geet.logHasAfter` / `geet.logHasBefore`: some file acted on exists after /
  *   before the change, which the items reading that end need.
  * - `geet.logOneFile`: the menu acts on one file, for History Up to Here.

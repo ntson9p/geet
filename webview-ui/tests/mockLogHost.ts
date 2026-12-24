@@ -75,6 +75,7 @@ export const mockLogHostScript = `
   const presentation = () =>
     (window.__mockPresentation = Object.assign(
       {
+        showBranchNames: true,
         showTagNames: false,
         showTags: true,
         compactReferences: true,
@@ -150,6 +151,11 @@ export const mockLogHostScript = `
     postTabs(id);
     return id;
   };
+  const refusedTabs = {};
+  const refusedIn = (filter) => {
+    const text = filter && filter.text;
+    return text && text.regex && /\\([^)]*$/.test(text.q) ? 'missing closing parenthesis' : undefined;
+  };
   const api = {
     postMessage(msg) {
       (window.__postedMessages = window.__postedMessages || []).push(msg);
@@ -199,6 +205,7 @@ export const mockLogHostScript = `
             ],
             presentation: presentation(),
             logTab: tabOf(msg.params),
+            ...(refusedIn(tab && tab.filter) !== undefined ? { refused: refusedIn(tab.filter) } : {}),
           });
           break;
         }
@@ -379,6 +386,16 @@ export const mockLogHostScript = `
           const tab = tabsState().tabs.find((t) => t.id === logTab);
           if (tab) tab.filter = msg.params.filter;
           res({ ok: true });
+          // As logView.takeFilter: an expression git cannot read, one with an
+          // open parenthesis here, leaves the rows alone; so does its undoing.
+          const refused = refusedIn(msg.params.filter);
+          const keeps = refused !== undefined || refusedTabs[logTab] === true;
+          refusedTabs[logTab] = refused !== undefined;
+          if (keeps) {
+            post({ v: 1, id: 'evtfilter', kind: 'evt', method: 'log/filterChanged', params: { filter: msg.params.filter, logTab, ...(refused !== undefined ? { refused } : {}) } });
+            postTabs();
+            break;
+          }
           // With the roots, as logView's startSession sends every reset.
           post({ v: 1, id: 'evtreset', kind: 'evt', method: 'log/reset', params: { repoRoot: rootOf(logTab), repoLabel: rootLabel(logTab), roots: ROOTS, filter: msg.params.filter, laneWidth: 12, logTab } });
           // The strip retitles from the host's echo, as logView sends it.

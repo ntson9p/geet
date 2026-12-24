@@ -10,7 +10,7 @@ import { LOG_FILE_COMMANDS } from '../../../src/log/fileMenu';
 import { MAIN_LOG_TAB } from '../../../src/log/logTabs';
 import type { Phase04Registry } from '../../../src/log/register';
 import type { ExplorerRevealRegistry } from '../../../src/scm/revealInExplorer';
-import { activateGeet, gitWithRetry, waitFor, withAutoConfirm, workspaceRepoC } from '../setup';
+import { activateGeet, clipboardWorks, gitWithRetry, waitFor, withAutoConfirm, workspaceRepoC } from '../setup';
 
 /**
  * POST-P14eb — the log's Changed Files row menu, host half, on a real
@@ -249,6 +249,7 @@ suite('POST-P14eb Changed Files row menu', () => {
 
   test('Copy Path and Copy Relative Path copy each row’s own path, one a line', async function () {
     this.timeout(30_000);
+    if (!(await clipboardWorks())) this.skip();
     const change = commit('efm copy', { 'efm/cp2/z.txt': 'z\n' });
     const payload = row(change, ['efm/cp2/z.txt'], { rowPaths: ['efm/cp2/z.txt', 'efm/cp2'] });
     const eol = process.platform === 'win32' ? '\r\n' : '\n';

@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { canonicalKey } from '../../../src/core/repoDiscovery';
 import { isConflicted, isStaged, isUnstaged, isUntracked } from '../../../src/core/model/statusEntry';
-import { activateGeet, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
+import { activateGeet, clipboardWorks, gitWithRetry, waitFor, workspaceRepoA } from '../setup';
 
 /**
  * Phase 1 acceptance: SCM groups, rev provider, file ops, commit MVP,
@@ -327,23 +327,82 @@ suite('P1 core SCM', () => {
         relPaths: ['reveal-me/deep/here.txt'],
         folder: 'reveal-me/deep',
       });
-      // Gone since the tree was drawn: said, not attempted.
+      // Gone since the tree was drawn: the folder it was in, and a word why (POST-P14ep).
       await vscode.commands.executeCommand('geet.revealFileInOS.mac', {
         repoRoot,
         relPath: 'reveal-me/not-there.txt',
+      });
+      // A deleted row's own item: the folder it was in, or the nearest one still on disk.
+      await vscode.commands.executeCommand('geet.revealFolderInOS.windows', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-me/deep/gone.txt',
+        fileDeleted: true,
+      });
+      await vscode.commands.executeCommand('geet.revealFolderInOS.linux', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-me/gone-dir/gone.txt',
+        fileDeleted: true,
+      });
+      // A folder row of deleted files whose folder its other files keep: the folder itself.
+      await vscode.commands.executeCommand('geet.revealFolderInOS.mac', {
+        webviewSection: 'commitFolder',
+        repoRoot,
+        relPath: 'reveal-me/deep/here.txt',
+        folder: 'reveal-me/deep',
+        folderDeleted: true,
       });
       // Out of the repository: refused before anything is looked at.
       await vscode.commands.executeCommand('geet.revealFileInOS.windows', { repoRoot, relPath: '../outside.txt' });
       assert.deepStrictEqual(reveals.recent(), [
         { outcome: 'revealed', path: path.join(root, 'reveal-me', 'deep', 'here.txt') },
         { outcome: 'revealed', path: path.join(root, 'reveal-me', 'deep') },
-        { outcome: 'missing', path: path.join(root, 'reveal-me', 'not-there.txt') },
+        { outcome: 'folder', path: path.join(root, 'reveal-me') },
+        { outcome: 'folder', path: path.join(root, 'reveal-me', 'deep') },
+        { outcome: 'folder', path: path.join(root, 'reveal-me') },
+        { outcome: 'revealed', path: path.join(root, 'reveal-me', 'deep') },
       ]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       reveals.clear();
       await refresh();
     }
+  });
+
+  test('POST-P14eo: Copy Path and Copy Relative Path copy each selected row’s own path, one a line', async function () {
+    this.timeout(30_000);
+    if (!(await clipboardWorks())) this.skip();
+    const core = await activateGeet();
+    const root = core.repoForPath(repoRoot)!.root;
+    const eol = process.platform === 'win32' ? '\r\n' : '\n';
+    const sep = process.platform === 'win32' ? '\\' : '/';
+    const copied = async (command: string, payload: Record<string, unknown>): Promise<string> => {
+      await vscode.env.clipboard.writeText('');
+      await vscode.commands.executeCommand(command, payload);
+      return vscode.env.clipboard.readText();
+    };
+    // Two files selected, one of them not on disk (a deleted file has a path too).
+    const files = {
+      webviewSection: 'commitFile',
+      repoRoot,
+      relPath: 'copy-me/gone.txt',
+      relPaths: ['copy-me/a.txt', 'copy-me/gone.txt'],
+      fileDeleted: true,
+    };
+    assert.strictEqual(
+      await copied('geet.commit.copyPath', files),
+      [path.join(root, 'copy-me', 'a.txt'), path.join(root, 'copy-me', 'gone.txt')].join(eol),
+    );
+    assert.strictEqual(
+      await copied('geet.commit.copyRelativePath', files),
+      [`copy-me${sep}a.txt`, `copy-me${sep}gone.txt`].join(eol),
+    );
+    // A folder row: its folder, not the first file it also carries.
+    const folder = { webviewSection: 'commitFolder', repoRoot, relPath: 'copy-me/a.txt', relPaths: ['copy-me/a.txt'], folder: 'copy-me' };
+    assert.strictEqual(await copied('geet.commit.copyPath', folder), path.join(root, 'copy-me'));
+    // Out of the repository: nothing is copied.
+    assert.strictEqual(await copied('geet.commit.copyPath', { repoRoot, relPath: '../outside.txt' }), '');
   });
 
   test('POST-P14dq: Reveal in Explorer View shows the row, and a deleted row the folder it was in', async function () {

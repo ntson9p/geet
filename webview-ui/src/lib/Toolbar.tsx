@@ -19,6 +19,8 @@ export function Toolbar({ ariaLabel, children }: ToolbarProps) {
 
 export interface ToolbarButtonProps {
   label: string;
+  /** The hover, where it says more than the name. */
+  title?: string;
   /** Codicon name without the `codicon-` prefix, e.g. "refresh". */
   icon?: string;
   /** A drawing of its own, for the few IntelliJ icons no codicon resembles. */
@@ -44,6 +46,7 @@ export interface ToolbarButtonProps {
 
 export function ToolbarButton({
   label,
+  title = label,
   icon,
   glyph,
   badge,
@@ -61,7 +64,7 @@ export function ToolbarButton({
       aria-label={label}
       aria-pressed={toggled}
       aria-busy={busy === true ? true : undefined}
-      title={label}
+      title={title}
       disabled={disabled}
       onClick={busy === true ? undefined : onClick}
     >

@@ -6,6 +6,64 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.8] — 2026-12-24
+
+### Added
+
+- **Copy Path and Copy Relative Path in the Commit window:** right-click a changed file or folder,
+  as in VS Code's Explorer. With several rows selected, every path is copied, one a line. Deleted
+  files have them too.
+- **Reveal Folder in File Explorer** (**in Finder** on macOS, **Open Containing Folder** on Linux)
+  on a deleted file, in the Commit window and the Log's Changed Files: the folder it was in, or the
+  nearest one above still on disk. It is beside **Reveal Folder in Explorer View**, which deleted
+  files already had. The reveal key (`Shift+Alt+R`) on a deleted file shows that folder too,
+  where it only said the file was gone.
+- **Branch Names** in the Log's Presentation Settings (the eye), above **Tag Names**: untick it to
+  leave the branches' coloured icon alone, their names a hover away. With **Tag Names** ticked, a
+  commit with a branch and a tag is then named after the tag. The setting is
+  `geet.log.showBranchNames`.
+- **Filter Commits in the History panel**: the funnel in its title bar, `Ctrl+F` (`Cmd+F`) in the
+  panel, or just start typing in its list.
+  - **By text**: the words are looked for in the whole commit message, whatever their case; `.*`
+    reads them as a regular expression, `Aa` minds the case. What matched is highlighted; when it is
+    not in the subject, the row shows the line of the message it is in.
+  - **By author**: type `@`, or click the person's button, and tick one or more from the list, you
+    first. Text and authors together find the commits that match both.
+  - The whole branch is searched, the commits inside merges too, and the panel says how many were
+    found. `Escape` closes the filter: the list goes back to where it was, or, if you went to a
+    commit you found, shows it among the commits around it.
+- **View Options in the History panel** (the eye in its title bar):
+  - **Merge Commits**: untick it and the panel lists only the commits that are no merges. The
+    commits a merge brought in take its place in the list, and the divider still shows where the
+    branch's own commits end. The setting is `geet.branchHistory.showMergeCommits`.
+  - **Tag Names**: untick it and a commit's tags are one tag icon, their names a hover away. The
+    setting is `geet.branchHistory.showTagNames`, separate from the Log's.
+
+### Changed
+
+- **Show Details in the Log's toolbar hides the whole right column**, Changed Files and Commit
+  Details, and the commits take its width. Click it again and the column comes back as it was. It
+  used to fold the two panes to bars and leave their column standing. Each Log tab keeps its own.
+
+### Fixed
+
+- **The Log's User filter finds authors with brackets or other signs in their name**, such as
+  `dependabot[bot]`, which it always answered with *No commits matching filters*. A dot or a plus is
+  now only itself too, also beside a regular expression in the text field.
+- **`\d` is a digit in the Log's regular expressions** (`.*` beside the text field): `JIRA-\d+` found
+  nothing, and said nothing was wrong. They are Perl's now, as in the History panel, so
+  `(?:…)` and `(?!…)` work too. A git built without them, such as Apple's, gets `\d` spelled out.
+- **A regular expression git cannot read no longer empties the Log.** Half of one, such as `jira-(`,
+  left a blank list with a lone *Load more*. Now the list stays as it was, the text field has a red
+  border, and the Commits header under it says why: *Invalid expression: missing closing
+  parenthesis*. The other filters go on working meanwhile.
+- **The History panel's `↑` stays off commits that are already on `origin/main`.** After a rebase onto
+  a newer `main`, or a fast-forward to it, `main`'s pushed commits had the mark too, as they are not
+  on the branch's own upstream yet. Now the branch's own commits have it, and those on no remote.
+- **Rebase: Continue, Skip Current Commit and Abort are in the Command Palette** for a repository that
+  was already in the middle of a rebase when VS Code opened. They were missing until the rebase took
+  another step.
+
 ## [0.2.7] — 2026-12-14
 
 ### Added — the History panel

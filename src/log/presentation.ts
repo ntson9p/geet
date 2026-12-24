@@ -1,8 +1,8 @@
 /**
  * The settings behind the Git tool window's presentation menus: the Commits
- * pane's `Presentation Settings ▾` (Graph, Compact References View, Tag Names,
- * References on the Left, Columns ▸ Author · Hash · Date, Date Format ▸) and
- * the Branches pane's `Branches Pane Settings · Show Tags` — plus one that only
+ * pane's `Presentation Settings ▾` (Graph, Compact References View, Branch
+ * Names, Tag Names, References on the Left, Columns ▸ Author · Hash · Date,
+ * Date Format ▸) and the Branches pane's `Branches Pane Settings · Show Tags` — plus one that only
  * the Settings editor changes, the filter dropdowns' look.
  * Nothing here imports `vscode`, so the rules are unit-testable;
  * `LogViewProvider` does the reading and writing.
@@ -41,7 +41,8 @@ export const PRESENTATION_SETTINGS: Readonly<Record<PresentationKey, Presentatio
   showAuthorColumn: { section: 'geet.log', key: 'columns.author', scope: 'global' },
   showDateColumn: { section: 'geet.log', key: 'columns.date', scope: 'global' },
   showHashColumn: { section: 'geet.log', key: 'columns.hash', scope: 'global' },
-  // Geet's own, kept with the columns it sits beside.
+  // Geet's own, kept with Tag Names and the columns they sit beside.
+  showBranchNames: { section: 'geet.log', key: 'showBranchNames', scope: 'global' },
   showGraph: { section: 'geet.log', key: 'showGraph', scope: 'global' },
 };
 

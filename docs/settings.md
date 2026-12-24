@@ -501,6 +501,12 @@ Color palette for the commit graph lanes.
   - `default` — Hue-cycled palette matching the editor theme.
   - `colorBlind` — Okabe–Ito color-blind-safe palette (distinct under deutan, protan and tritan vision).
 
+### `geet.log.showBranchNames`
+
+Show branch names in the commit list. When off, a commit's branches are drawn as a coloured icon without a name, and hovering over it shows their names. Toggled from the log's Presentation Settings menu (the eye button).
+
+- Type: `boolean` · Default: `true`
+
 ### `geet.log.showTagNames`
 
 Show tag names in the commit list. When off, a commit's tags are drawn as a tag icon without a name, and hovering over it shows their names. Toggled from the log's Presentation Settings menu (the eye button).
@@ -598,6 +604,20 @@ Shade blame annotations by commit age, newest strongest. Commits are ranked with
 Blame column format. Placeholders: ${author|N}, ${date|relative}, ${sha|N}.
 
 - Type: `string` · Default: `"${author|12} ${date|relative} ${sha|7}"`
+
+## Geet History Panel
+
+### `geet.branchHistory.showMergeCommits`
+
+Show merge commits in the side bar's History panel, the commits each one brought in folded under it. When off, merge commits are left out, and the commits they brought in take their place in the list. Toggled from the panel's View Options (the eye button).
+
+- Type: `boolean` · Default: `true`
+
+### `geet.branchHistory.showTagNames`
+
+Show tag names in the side bar's History panel. When off, a commit's tags are drawn as a tag icon without a name, and hovering over it shows their names. Toggled from the panel's View Options (the eye button).
+
+- Type: `boolean` · Default: `true`
 
 ## Geet Local History
 

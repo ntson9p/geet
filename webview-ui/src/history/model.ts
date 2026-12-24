@@ -12,10 +12,15 @@
  *   ── Branched from main · 3d ▾ ──                    (where its own commits end)
  *   ▸   Merge pull request #41        Ana   3d
  *       Loading more…                                  (more as it is scrolled)
+ *
+ * With View Options ▸ Merge Commits off (POST-P14et) the host's rows are a flat
+ * list: no merge has a row, and the commits it brought in are in its place.
+ * With a filter on (POST-P14eu) they are the commits that match.
  */
 import type {
   CommitFileDto,
   HistoryCommitDto,
+  HistoryRefDto,
   HistoryRowsDto,
   HistoryStateDto,
 } from '../../../src/shared/protocol';
@@ -67,8 +72,12 @@ export type HistoryRow =
       readonly base: string;
       readonly own: number;
       readonly auto: boolean;
-      /** When the branch left its base: the first commit below's date. */
+      /** When the branch left its base: the first commit below's date. Not told in a flat list. */
       readonly date?: number;
+      /** Merge commits are left out, so of them the divider says nothing. */
+      readonly flat?: true;
+      /** It parts the commits a filter found. */
+      readonly filtered?: true;
     }
   | { readonly kind: 'loading'; readonly id: string; readonly depth: number; readonly parent?: string }
   | { readonly kind: 'notice'; readonly id: string; readonly depth: number; readonly text: string; readonly parent?: string }
@@ -92,6 +101,8 @@ export interface RowsInput {
   /** Each commit's files, by its sha. */
   readonly files: ReadonlyMap<string, Loaded<readonly CommitFileDto[]>>;
   readonly incoming: Loaded<HistoryRowsDto> | undefined;
+  /** What the list says when a filter finds nothing. */
+  readonly noMatch?: string;
 }
 
 export function isMerge(commit: HistoryCommitDto): boolean {
@@ -115,7 +126,7 @@ export function buildRows(input: RowsInput): HistoryRow[] {
       action: state.incoming.action,
       expanded,
     });
-    if (expanded) pushLoaded(out, input, input.incoming, INCOMING_ID, 1, 'Nothing to bring in');
+    if (expanded) pushLoaded(out, input, input.incoming, INCOMING_ID, 1, state.flat === true ? 'Only merge commits, which are hidden' : 'Nothing to bring in');
   }
 
   // Before the first commit that is on the base too. A base with no commit in
@@ -123,10 +134,10 @@ export function buildRows(input: RowsInput): HistoryRow[] {
   const own = state.base?.own;
   input.rows.forEach((commit, i) => {
     if (own === i) out.push(divider(state, commit.date));
-    pushCommit(out, input, commit, 0, i < state.unpushed, undefined);
+    pushCommit(out, input, commit, 0, state.flat === true ? commit.unpushed === true : i < state.unpushed, undefined);
   });
   if (input.more) out.push({ kind: 'more', id: MORE_ID, depth: 0 });
-  else if (input.rows.length === 0) out.push({ kind: 'notice', id: 'empty', depth: 0, text: 'No commits' });
+  else if (input.rows.length === 0) out.push({ kind: 'notice', id: 'empty', depth: 0, text: state.filtered === true ? (input.noMatch ?? 'No commits match') : 'No commits' });
   return out;
 }
 
@@ -139,7 +150,11 @@ function divider(state: HistoryStateDto, date: number | undefined): HistoryRow {
     base: base.name,
     own: base.own,
     auto: base.auto,
-    ...(date !== undefined ? { date } : {}),
+    // In a flat list the first commit below may be one a merge brought in, long
+    // after or before the branch left: its date says nothing.
+    ...(date !== undefined && state.flat !== true ? { date } : {}),
+    ...(state.flat === true ? { flat: true } : {}),
+    ...(state.filtered === true ? { filtered: true } : {}),
   };
 }
 
@@ -292,25 +307,74 @@ export function incomingText(count: number, from: string): string {
   return `${count} incoming from ${from}`;
 }
 
-/** The divider's words: `Branched from main`, or `All in main` for a branch with nothing of its own. */
+/**
+ * The divider's words: `Branched from main`, or `All in main` for a branch with
+ * nothing of its own. Among the commits a filter found, `Also in main`: the
+ * branch did not leave its base right there.
+ */
 export function dividerText(row: Extract<HistoryRow, { kind: 'divider' }>): string {
+  if (row.filtered === true) return `Also in ${row.base}`;
   return row.own > 0 ? `Branched from ${row.base}` : `All in ${row.base}`;
 }
 
 /** The divider's hover: what is above it and below it, and that a click picks another base. */
 export function dividerTitle(row: Extract<HistoryRow, { kind: 'divider' }>, label: string): string {
   const what =
-    row.own > 0
+    row.filtered === true && row.own === 0
+      ? `The commits found are all on '${row.base}' too.`
+      : row.own > 0
       ? `The ${plural(row.own, 'commit', 'commits')} above ${row.own === 1 ? 'is' : 'are'} on '${label}' only; the ones below are on '${row.base}' too.`
-      : `Every commit of '${label}' is on '${row.base}' too.`;
+      : row.flat === true
+        ? `All the commits listed are on '${row.base}' too.`
+        : `Every commit of '${label}' is on '${row.base}' too.`;
   const how = row.auto ? `'${row.base}' was worked out from where '${label}' was made.` : `'${row.base}' was picked.`;
   return `${what}\n${how}\nClick to compare with another branch.`;
 }
 
-/** A commit row's hover. */
-export function commitTitle(commit: HistoryCommitDto, now: number, unpushed: boolean, isHead: boolean): string {
+/** A label on a commit's row. */
+export interface RefChip {
+  readonly type: HistoryRefDto['type'];
+  /** `''` draws the icon alone. */
+  readonly text: string;
+  /** The hover: the names, one a line. */
+  readonly title: string;
+}
+
+/** Most labels a row shows; the rest are counted. */
+const CHIPS_SHOWN = 2;
+
+/**
+ * A row's labels: its first two, and the names of the rest, which `+2` stands
+ * for. With Tag Names off (POST-P14es) its tags are one icon without a name, as
+ * the Log draws them, so they never push a branch out.
+ */
+export function refChips(
+  refs: readonly HistoryRefDto[],
+  tagNames: boolean,
+): { readonly chips: readonly RefChip[]; readonly rest: readonly string[] } {
+  const named = (r: HistoryRefDto): RefChip => ({ type: r.type, text: r.name, title: r.name });
+  const tags = refs.filter((r) => r.type === 'tag');
+  const all: RefChip[] =
+    tagNames || tags.length === 0
+      ? refs.map(named)
+      : [
+          { type: 'tag', text: '', title: tags.map((t) => t.name).join('\n') },
+          ...refs.filter((r) => r.type !== 'tag').map(named),
+        ];
+  return { chips: all.slice(0, CHIPS_SHOWN), rest: all.slice(CHIPS_SHOWN).map((c) => c.title) };
+}
+
+/** A commit row's hover; `found` is the line of its message that a filter matched. */
+export function commitTitle(
+  commit: HistoryCommitDto,
+  now: number,
+  unpushed: boolean,
+  isHead: boolean,
+  found?: string,
+): string {
   const lines = [
     commit.subject,
+    ...(found !== undefined ? ['', found] : []),
     '',
     `${commit.author} <${commit.authorEmail}>`,
     `${longAge(now, commit.date)}, ${new Date(commit.date * 1000).toLocaleString()}`,
@@ -331,6 +395,8 @@ export function commitAria(commit: HistoryCommitDto, now: number, unpushed: bool
     longAge(now, commit.date),
     ...(isMerge(commit) ? ['merge'] : []),
     ...(unpushed ? ['not pushed'] : []),
+    // Its labels, which the row may show as an icon, or not at all in a narrow panel.
+    ...(commit.refs ?? []).map((r) => `${r.type === 'tag' ? 'tag' : 'branch'} ${r.name}`),
   ].join(', ');
 }
 
@@ -353,6 +419,24 @@ export function fileParts(file: CommitFileDto): { name: string; dir: string; let
               ? 'Type changed'
               : 'Modified';
   return { name, dir, letter, title: `${file.path}\n${word}` };
+}
+
+/**
+ * Where row `index` of `before` is in `after`, the list read again: itself, or,
+ * gone from it (a merge now hidden, an amended commit), the next row down that
+ * is still there, else the next one up, else the first.
+ */
+export function keptIndex(before: readonly string[], index: number, after: readonly string[]): number {
+  const at = new Map(after.map((id, i) => [id, i]));
+  for (let i = index; i < before.length; i++) {
+    const found = at.get(before[i]!);
+    if (found !== undefined) return found;
+  }
+  for (let i = Math.min(index, before.length) - 1; i >= 0; i--) {
+    const found = at.get(before[i]!);
+    if (found !== undefined) return found;
+  }
+  return 0;
 }
 
 /** Rows loaded so far with the page after them, each commit once. */

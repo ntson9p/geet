@@ -80,7 +80,8 @@ Under the Branches panel in the side bar, **History** lists your branch's own
 commits, newest first, each merge folded to one row, with a line where the
 branch left `main`, an ↑ on what you have not pushed and Pull for what is
 waiting upstream. Open a branch's card in the Branches panel to see its
-history instead.
+history instead. `Ctrl+F` there finds commits by any words of their message,
+by a regular expression, or by author: type `@` and pick.
 
 ### Interactive rebase
 

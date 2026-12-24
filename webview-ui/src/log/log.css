@@ -81,6 +81,12 @@
   min-width: 120px;
 }
 
+/* POST-P14ey: an expression git cannot read; the Commits header says why. */
+.gt-log-search[aria-invalid='true'] {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+  outline-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
 .gt-log-main {
   display: flex;
   flex: 1;
@@ -187,6 +193,19 @@
   align-items: center;
   gap: 2px;
   margin-left: auto;
+}
+
+/* Beside the title, so under the text field rather than at the far edge. */
+[data-pane-header='commits'] .gt-pane-toolbar {
+  margin-left: 6px;
+  min-width: 0;
+}
+
+.gt-log-refused {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-errorForeground);
 }
 
 .gt-pane-count {

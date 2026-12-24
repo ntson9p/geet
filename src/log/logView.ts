@@ -23,6 +23,7 @@ import {
   type LogChangedFilesDto,
   type LogDiffOnScreenDto,
   type LogFilterDto,
+  type LogFilterStateDto,
   type LogInitDto,
   type LogPageDto,
   type LogPresentationDto,
@@ -46,12 +47,15 @@ import { GraphLayout } from './graphLayout/layout';
 import { intelliSort } from './graphLayout/intelliSort';
 import {
   DEFAULT_FILTER,
+  filterKey,
   graphParents,
   graphSort,
   hidesCommit,
   isUnfiltered,
+  listedFilter,
   type LogFilter,
 } from './logFilter';
+import { ExpressionCheck } from './expressionCheck';
 import { LogService, type LogRow } from './logService';
 import { zipChanges } from './zipChanges';
 import { committedByOther, userName } from './vcsUser';
@@ -116,7 +120,12 @@ interface Session {
   tab: string;
   repo: RepoHandle;
   service: LogService;
+  /** The filter asked for: what the tab's bar and title show. */
   filter: LogFilter;
+  /** What the rows are read with: `filter`, unless git cannot read its expression (`listedFilter`). */
+  listed: LogFilter;
+  /** Why git cannot read the filter's expression. */
+  refused: string | undefined;
   layout: GraphLayout;
   /** All rows sent so far (replayed on rehydrate). */
   rows: LogRowDto[];
@@ -153,6 +162,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   /** Whether `tabsState` has ever been stored (else the webview's old filter seeds the main tab). */
   private tabsStored: boolean;
   private readonly services = new Map<string, LogService>();
+  /** POST-P14ey: what git said of the regular expressions typed. */
+  private readonly expressions = new ExpressionCheck();
+  /** Per tab, the last filter its page sent, while git is asked about it. */
+  private readonly filterTurns = new Map<string, number>();
   /** P12-T1: the host-side selection model (`log/select`), per tab. */
   private readonly selections = new Map<string, string[]>();
   /**
@@ -286,6 +299,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.sessions.get(tab)?.sub?.dispose();
     this.sessions.delete(tab);
     this.selections.delete(tab);
+    this.filterTurns.delete(tab);
   }
 
   /** Waits for the webview to start `tab`'s session (a tab just opened or shown). */
@@ -476,6 +490,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       const requested = (params as { filter?: LogFilterDto } | undefined)?.filter;
       const filter =
         tab === MAIN_LOG_TAB && !this.tabsStored && requested !== undefined ? requested : record.filter;
+      await this.askExpression(tab, filter);
+      // Closed while git was asked.
+      if (this.record(tab) === undefined) return undefined;
       const init = this.startSession(tab, filter, tab === MAIN_LOG_TAB ? undefined : record.root);
       // The strip titled the tab from the stored filter; tell it about the seeded one.
       if (filter !== record.filter) this.notifyTabs();
@@ -498,10 +515,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       if (!session || typeof sha !== 'string') return { message: undefined };
       return { message: await session.service.getCommitMessage(sha) };
     });
-    rpc.on(LOG_METHODS.setFilter, (params) => {
+    rpc.on(LOG_METHODS.setFilter, async (params) => {
       const { filter } = params as { filter: LogFilterDto };
-      this.applyFilter(tabOf(params), filter);
-      return { ok: true };
+      return { ok: await this.takeFilter(tabOf(params), filter) };
     });
     rpc.on(LOG_METHODS.pickAuthors, (params) => this.pickAuthors(tabOf(params)));
     rpc.on(LOG_METHODS.pickDates, (params) => this.pickDates(tabOf(params)));
@@ -928,11 +944,14 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     if (tab === MAIN_LOG_TAB) this.pinRoot(repo.root);
     if (this.view && active) this.view.description = path.basename(repo.root);
     this.debugTrail.push(`session repo=${repo.root}${tab === MAIN_LOG_TAB ? '' : ` tab=${tab}`}`);
+    const refused = this.expressions.refusal(filterDto.text);
     const session: Session = {
       tab,
       repo,
       service: this.serviceFor(repo),
       filter: filterDto,
+      listed: listedFilter(filterDto, refused !== undefined, this.sessions.get(tab)?.listed),
+      refused,
       layout: new GraphLayout(),
       rows: [],
       nextPage: 0,
@@ -981,6 +1000,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       presets: vscode.workspace.getConfiguration('geet.log').get('filterPresets') ?? [],
       presentation: this.presentation(),
       logTab: tab,
+      ...(refused !== undefined ? { refused } : {}),
       ...(this.diffsOnScreen.has(tab) ? { diffOnScreen: this.diffsOnScreen.get(tab) } : {}),
     };
   }
@@ -1067,7 +1087,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private async readPage(tab: string, session: Session, page: number): Promise<void> {
     let result;
     try {
-      result = await session.service.getPage(session.filter, page);
+      result = await session.service.getPage(session.listed, page);
     } catch (err) {
       this.debugTrail.push(`page ${page} failed: ${String(err)}`);
       throw err;
@@ -1124,6 +1144,53 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    */
   async requestPage(page: number, tab: string = this.tabsState.active): Promise<void> {
     await this.sendPage(tab, page);
+  }
+
+  /** Has git asked about `filter`'s expression before a session is started with it. */
+  private async askExpression(tab: string, filter: LogFilter): Promise<void> {
+    const repo = this.repoOfTab(tab);
+    if (repo) await this.expressions.ask(this.core.git, repo.root, filter.text);
+  }
+
+  /**
+   * A filter from the page (POST-P14ey). The list starts over for it, unless
+   * git cannot read its expression: then the list stays as it stands, and the
+   * page is told why. False for one another replaced while git was asked.
+   * Public for the integration tests, as the page's `log/setFilter`.
+   */
+  async takeFilter(tab: string, filter: LogFilterDto): Promise<boolean> {
+    const turn = (this.filterTurns.get(tab) ?? 0) + 1;
+    this.filterTurns.set(tab, turn);
+    await this.askExpression(tab, filter);
+    if (this.filterTurns.get(tab) !== turn) return false;
+    if (!this.keepRows(tab, filter)) this.applyFilter(tab, filter);
+    return true;
+  }
+
+  /**
+   * Takes `filter` without reading anything when only its text changed, to or
+   * from an expression git cannot read: the rows on show are its rows too.
+   */
+  private keepRows(tab: string, filter: LogFilterDto): boolean {
+    const session = this.sessions.get(tab);
+    if (!session) return false;
+    const refused = this.expressions.refusal(filter.text);
+    if (refused === undefined && session.refused === undefined) return false;
+    const listed = listedFilter(filter, refused !== undefined, session.listed);
+    if (filterKey(listed) !== filterKey(session.listed)) return false;
+    session.filter = filter;
+    session.listed = listed;
+    session.refused = refused;
+    this.debugTrail.push(`filter kept its rows${refused !== undefined ? `: ${refused}` : ''}`);
+    this.tabsState = updateTab(this.tabsState, tab, filter, tab === MAIN_LOG_TAB ? undefined : session.repo.root);
+    this.saveTabs();
+    this.rpc?.notify(LOG_METHODS.evtFilter, {
+      filter,
+      logTab: tab,
+      ...(refused !== undefined ? { refused } : {}),
+    } satisfies LogFilterStateDto);
+    this.notifyTabs();
+    return true;
   }
 
   private applyFilter(
@@ -1242,7 +1309,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private reportRevealMiss(tab: string, sha: string): void {
     const short = sha.slice(0, 7);
     const session = this.sessions.get(tab);
-    if (session === undefined || isUnfiltered(session.filter)) {
+    if (session === undefined || isUnfiltered(session.listed)) {
       // Nothing left to widen: the view already shows every ref, so the commit
       // is genuinely unreachable — a dangling sha from before an amend or a
       // reset, which is exactly what a stale blame annotation hands over.
@@ -1288,7 +1355,9 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     for (let i = 0; i < 50 && !this.rpc; i++) {
       await new Promise((r) => setTimeout(r, 50));
     }
-    this.applyFilter(this.tabsState.active, filter, repoRoot);
+    const tab = this.tabsState.active;
+    await this.askExpression(tab, filter);
+    this.applyFilter(tab, filter, repoRoot);
   }
 
   /**
@@ -1421,6 +1490,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         eof: boolean;
         /** What the filter names that the repository lacks (`LogPageDto.missingRefs`). */
         missingRefs: readonly string[];
+        /** Why git cannot read the filter's expression (`LogInitDto.refused`). */
+        refused: string | undefined;
       }
     | undefined {
     return this.session
@@ -1432,6 +1503,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
           logTab: this.session.tab,
           eof: this.session.eof,
           missingRefs: this.session.missingRefs,
+          refused: this.session.refused,
         }
       : undefined;
   }

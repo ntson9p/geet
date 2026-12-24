@@ -730,8 +730,8 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
   `workbench.colorCustomizations` changes it, and transparent hides the lines.
 * **Context menus:** right-click a changelist row for Commit / Set Active / New / Rename /
   Delete / Shelve, or a file row for Add to VCS / Open Changes / Open File / Reveal in File
-  Explorer / Move to Another Changelist / Roll Back / Add to .gitignore (P14-T2a). These were the
-  changelists tree view's menus; they moved here with it. As in IntelliJ, an action on a row acts
+  Explorer / Copy Path / Copy Relative Path / Move to Another Changelist / Roll Back / Add to
+  .gitignore (P14-T2a). These were the changelists tree view's menus; they moved here with it. As in IntelliJ, an action on a row acts
   on every file beneath it:
   - **Reveal in File Explorer** (**Reveal in Finder** on macOS, **Open Containing Folder** on
     Linux, VS Code's own names for it) opens the system's file manager on a file row's folder
@@ -739,10 +739,13 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
     list: your changelists, Unversioned Files, Merge Conflicts, and Staged and Unstaged with the
     staging area. It shows the row clicked, not the rest of a selection. VS Code's own key for
     it, `Shift+Alt+R` (`⌥⌘R` on macOS, `Ctrl+Alt+R` on Linux), shows the keyboard's row while
-    the change tree has focus. It is left out on a deleted file, which has nothing on disk to
-    select, and in a remote window, whose files are on another machine; a WSL window has it
-    from VS Code 1.113. A file deleted since the tree was drawn, or a deleted row reached by the
-    key, says *… is no longer on disk.*
+    the change tree has focus. A deleted file, or a folder of deleted files, has nothing on disk
+    to select and offers **Reveal Folder in File Explorer** (**Reveal Folder in Finder**; on
+    Linux the same **Open Containing Folder**) instead (POST-P14ep): the folder it was in, or the
+    nearest one above still on disk, selected in its parent. A file deleted since the tree was
+    drawn, or a deleted row reached by the key, shows that folder too and says why. Both are left
+    out in a remote window, whose files are on another machine; a WSL window has them from VS Code
+    1.113.
     ([D41](docs/deviations.md#d41--the-commit-windows-rows-open-the-file-manager))
   - **Reveal in Explorer View** (POST-P14dq), right after it, on file, folder and repository
     rows: the row's file or folder shown in VS Code's own Explorer, the side bar's file tree, its
@@ -756,6 +759,11 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
     open in the window (a repository whose root is above the folder opened) says so. It shows the
     row clicked, not the rest of a selection, and no key is bound, as in VS Code.
     ([D41](docs/deviations.md#d41--the-commit-windows-rows-open-the-file-manager))
+  - **Copy Path** · **Copy Relative Path** (POST-P14eo), on file and folder rows, a deleted
+    file's too: VS Code's Explorer items, as the Log's Changed Files have them. They copy every
+    row selected, each its own path, one a line, across repositories. A relative path is the one
+    below the workspace folder, with the separator VS Code's
+    `explorer.copyRelativePathSeparator` setting names.
   - **Unversioned Files** (the row, a repository's share of it, or its row under a repository)
     has **Add to VCS**, into the default list, and **Move to Another Changelist…**, and none of
     a changelist's own actions: it is not one.
@@ -1120,9 +1128,12 @@ docked bottom, tabs `Log | Console`").
   `feature/x` is no longer taken for a remote branch, and `refs/stash` and a remote's `HEAD`
   pointer get no label.
 * **Filter row, §2A order:** `Branch or tag` combo (datalist over every ref) · `Text or hash`
-  with `.*` regex and `Cc` match-case toggles (a hash navigates instead of grepping) · four
+  with `.*` regex (Perl's where git has them, so `\d` is a digit) and `Cc` match-case toggles
+  (a hash navigates instead of grepping; an expression git cannot read says why in the Commits
+  header, and the list stays as the last text git could read had it) · four
   **multi-select dropdowns with search**: `Branch ▾`, `User ▾` (`Me` + author
-  autocomplete), `Date ▾` (presets + from/until), `Paths ▾` (see below). In `Branch ▾`,
+  autocomplete; a name is looked for as it is written, `dependabot[bot]` too),
+  `Date ▾` (presets + from/until), `Paths ▾` (see below). In `Branch ▾`,
   **`HEAD (Current)` and `All branches` are radio buttons** in a block of their own above
   the list, ruled off from it and not scrolled away with it: each is the whole Branch
   filter on its own, never one of several ticked. Below them, the refs are checkboxes,
@@ -1150,14 +1161,20 @@ docked bottom, tabs `Log | Console`").
   tip. A dot on the button marks anything but By Commit Date with no option ticked. Each tab
   keeps its own; Reset all filters keeps the sort and First Parent and drops No Merges.
 * Right toolbar: refresh · **Presentation Settings** (eye) · **Go to Hash/Branch/Tag** ·
-  Show Details (folds the right column) · Highlight my commits.
+  **Show Details** · Highlight my commits. **Show Details** hides the right column, Changed
+  Files and Commit Details, and the commits take its width; clicked again, it comes back as it
+  was: its width, its folds, the file selected. Each tab keeps its own, across a reload too. To
+  fold one of the two panes, use the chevron in its header.
 * **Presentation Settings ▾ · Show**, IntelliJ's rows in IntelliJ's order and defaults, all
-  IDE-wide settings, after one of Geet's own:
+  IDE-wide settings, with two of Geet's own (**Graph** and **Branch Names**):
   - **Graph** (`geet.log.showGraph`, on): the coloured lanes and commit dots. Off, the
     rows are the message, its labels and the columns alone, the message at the row's edge.
   - **Compact References View** (`geet.log.compactReferences`, on): all of a commit's
     refs in one label, named after the first; off, each branch is its own label and the tags
     share one.
+  - **Branch Names** (`geet.log.showBranchNames`, on): off, branches are their coloured icon
+    without a name, the names on hover; a label with a tag too is named after the tag when Tag
+    Names is on. *Detached HEAD* stays, being a warning.
   - **Tag Names** (`geet.log.showTagNames`, off): a label of tags alone carries the first
     tag's name; off, it is the tag icon without a name.
   - **References on the Left** (`geet.log.referencesOnLeft`, off): labels before the
@@ -1240,8 +1257,8 @@ docked bottom, tabs `Log | Console`").
     version after / before the change with the working file; several files open one
     multi-file diff.
   - **Reveal** shows the row clicked, as the Commit window's Reveal items do (the same
-    commands). A file the change deleted offers **Reveal Folder in Explorer View** instead,
-    and no OS item; a file gone since shows the folder it was in and says so.
+    commands). A file the change deleted offers **Reveal Folder in File Explorer** and **Reveal
+    Folder in Explorer View** instead; a file gone since shows the folder it was in and says so.
   - **Copy Path** / **Copy Relative Path** are VS Code's Explorer items: each row's own path,
     one a line; the relative one below its workspace folder, with
     `explorer.copyRelativePathSeparator`.
@@ -1350,7 +1367,9 @@ pushed or not pulled yet?* It is a list, not a graph.
   `main`, `master`). VS Code takes the last time HEAD came to the branch, so a later switch
   changes its guess.
 * **Not pushed:** an `↑` in place of the commit's icon on the first rows that are not on the
-  upstream, or, for a branch without one, on no remote at all.
+  upstream, or, for a branch without one, on no remote at all. Of the base's commits, there since
+  a rebase onto a newer one or a fast-forward to it, only those on no remote: `main`'s others are
+  on `origin/main`.
 * **Incoming:** a row on top, **2 incoming from origin/login**, when the upstream has commits the
   branch has not (the last fetch's count). It unfolds to them; its **Pull** runs Geet's Pull for
   the branch checked out, **Update** Update Branch for another.
@@ -1361,8 +1380,34 @@ pushed or not pulled yet?* It is a list, not a graph.
 * **Its right-click menu is the Log's commit menu for one commit** (above), in the same groups,
   with **Show in Log** first, which reveals the commit in the Log. What needs several commits or
   the Log's own list (Compare Versions, Revert/Drop/Squash Commits, Go to Child/Parent) is not
-  there. Each item acts in the panel's repository. The title bar has **Show in New Log Tab** (the
-  branch, in a Log tab of its own) and **Refresh**.
+  there. Each item acts in the panel's repository. The title bar has **Filter Commits**, **View
+  Options**, **Show in New Log Tab** (the branch, in a Log tab of its own) and **Refresh**.
+* **Filter Commits** (POST-P14eu; the funnel, `Ctrl+F` in the panel, or a letter typed in its list)
+  shows one field over the list, for the words of a message and for its authors:
+  - **Words** are looked for in the whole message, as they are and whatever their case; `Aa` minds
+    it, `.*` reads them as a regular expression (Perl's where git has them, so `\d` is a digit).
+    The search runs a moment after the typing stops, at once on `Enter`. What matched is marked; when
+    the subject does not match, the line of the message that does follows it, and is in the hover.
+    An expression git refuses says why under the field, and the list stays as it was.
+  - **Authors:** `@`, or the person's button, lists who committed to this branch, you first, then by
+    how many commits; what follows the `@` narrows the list by name or address. Tick one or more:
+    each stands under the field with its **✕**. Someone who committed with several addresses under
+    one name is one entry (`.mailmap` is followed). An `@` that names nobody, as in
+    `@angular/core`, is searched for as text.
+  - Words **and** authors both have to match; of several authors, any one.
+  - **The whole branch is searched,** inside merges too, in git's order (by date), the branch's own
+    commits first; the divider then reads *Also in main*. The commits found are counted beside the
+    authors (*12 found*, *100+ found* while there are more to scroll to).
+  - The filter stays over a refresh and over another branch. `Escape` closes it: the list is back
+    where it was, or, once you went to a commit found, on that commit among its neighbours.
+* **View Options** (the eye) opens a menu of ticks, each a setting (`geet.branchHistory.*`), the
+  same for every branch and repository:
+  - **Merge Commits** (`geet.branchHistory.showMergeCommits`, on): off, merges have no row, and
+    the commits each one brought in are where it was. The branch's own commits still come first,
+    above the divider; a commit it took in by merging its base is below it, being on the base too.
+    `↑` is on each commit not pushed.
+  - **Tag Names** (`geet.branchHistory.showTagNames`, on): off, a commit's tags are one tag icon
+    without a name, the names on hover. The Log has its own.
 * **Which branch:** the one checked out (detached HEAD: *HEAD (detached at 1a2b3c4d)*; mid-rebase,
   *HEAD (Rebasing x)*). A branch's card opened in the Branches panel (its chevron, a double-click,
   Enter) shows that branch instead, under a row naming it with **✕** back to the current branch;

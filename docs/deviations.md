@@ -1300,14 +1300,15 @@ as VS Code names and keys it everywhere else:
 | *Show in Explorer* · *Reveal in Finder* · *Show in Files* | *Reveal in File Explorer* · *Reveal in Finder* · *Open Containing Folder* | VS Code's names for the same item in its Explorer, editor tabs and Git view: one name for one thing in one window |
 | No key in the default keymap | `Shift+Alt+R` · `⌥⌘R` · `Ctrl+Alt+R`, VS Code's own, in the Commit window's change tree | The key VS Code users already press for it; IntelliJ's own VS Code keymap binds `RevealIn` to `Shift+Alt+R` too |
 | The lead selection | The row the menu was opened on, alone | One row, one window: a selection over twenty folders must not open twenty. VS Code's Git view reveals the clicked file alone too |
-| Offered on what exists | Left out on a deleted file, and in a remote window (from VS Code 1.113 a WSL window has it) | Nothing on disk to select; a remote window's files are on another machine |
+| Offered on what exists | A deleted file's row offers the folder it was in, or the nearest one above still on disk: *Reveal Folder in File Explorer* · *Reveal Folder in Finder* · *Open Containing Folder* (POST-P14ep). None in a remote window (from VS Code 1.113 a WSL window has it) | The owner's request; a remote window's files are on another machine |
 | *Select In…* (Alt+F1) › *Project View*, from anywhere; nothing in the Commit tree's menu | **Reveal in Explorer View** right after the file manager's item, on file, folder and repository rows; **Reveal Folder in Explorer View** on a deleted row (POST-P14dq) | The owner's request: the change in VS Code's own file tree, named and placed as VS Code's Git view, editor tabs and search results have it. A deleted row shows the folder it was in, where VS Code's Git view offers its item and does nothing. No key, as in VS Code |
+| Not in the menu (*Copy Path*, Ctrl+Shift+C, works in any tree) | **Copy Path** · **Copy Relative Path** after the Reveal items, on file and folder rows, every row selected (POST-P14eo) | The owner's request: VS Code's Explorer items, as the log's Changed Files have them ([D53](#d53--the-logs-changed-files-menu-has-vs-codes-file-items)) |
 
 It runs VS Code's own `revealFileInOS`, so the file manager is the one VS Code opens: Explorer,
 Finder, or on Linux whichever answers the file-manager portal or `org.freedesktop.FileManager1`
 (with `xdg-open` on the folder when neither does).
 
-**Revisitable:** yes — six menu entries and three keybindings in package.json.
+**Revisitable:** yes — menu entries and three keybindings in package.json.
 
 ## D42 · Ctrl+Enter commits from the message box only
 
@@ -1776,6 +1777,18 @@ Why: VS Code's own graph (its *Auto* setting) draws a branch, its upstream and a
 together and orders all their commits as one, so commits that reached `main` after the branch
 left it appear among the branch's. Following first parents keeps them out. It also reads only
 what it shows, a page at a time, so it costs the same on a repository with 200 000 commits.
+
+What its rows show is ticked under **View Options**, the eye in its title bar (POST-P14es), as
+the Log's Presentation Settings are. The menu is drawn in the panel, under the button: VS Code
+gives an extension's own menu items no tick. With **Merge Commits** unticked (POST-P14et) the
+list is no longer the first parents alone: the commits a merge brought in stand where it was
+(`--topo-order`), since leaving them out would drop the work of every merged branch, and git's
+plain `--no-merges` would mix them with the others by date.
+
+**Filter Commits** (POST-P14eu) also leaves the first parents: it searches everything the branch
+has, inside merges too, since a commit is searched for because one does not know where it is.
+IntelliJ's Log has a field for text and a menu for users; here one field does both, `@` listing the
+authors, as `@` lists the repositories in the Branches panel's filter.
 
 **Revisitable:** if the owner wants a graph here after all (VS Code's *Auto* graph was weighed and
 not taken, 2026-12-14), or the Log's Branch filter grows a side-bar form.

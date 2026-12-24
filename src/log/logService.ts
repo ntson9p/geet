@@ -5,6 +5,7 @@
  * from Uri-free DTOs so vitest can drive it.
  */
 import type { RepoHandle } from '../core/core';
+import { GitError } from '../core/git/errors';
 import type { GitExecutor } from '../core/git/executor';
 import { parseNameStatusZ, type NameStatusEntry } from '../branches/parsing';
 import {
@@ -14,6 +15,7 @@ import {
   parseLogRecord,
   type Commit,
 } from '../core/git/parsers/logFormat';
+import { lacksPerl } from '../core/git/patterns';
 import {
   allBranchesArgs,
   buildLogArgs,
@@ -83,6 +85,8 @@ export class LogService {
   private authorsCache: { headSha: string | undefined; authors: string[] } | undefined;
   /** The last ref check, for the pages after the first: same names, same refs, same answer. */
   private lastCheck: { key: string; missing: Promise<string[]> } | undefined;
+  /** This git has Perl's regular expressions, until it says it does not. */
+  private perl = true;
 
   constructor(
     private readonly repo: RepoHandle,
@@ -134,49 +138,58 @@ export class LogService {
 
     const rangeMode = toRead.range !== undefined;
     const format = rangeMode ? `%m%x00${LOG_FORMAT}` : LOG_FORMAT;
-    const args = buildLogArgs(
-      toRead,
-      format,
-      { skip: page * PAGE_SIZE, maxCount: PAGE_SIZE },
-      { headExists: this.repo.model.snapshot.headSha !== undefined },
-    );
-
     const rows: LogRow[] = [];
     let pendingChunk: LogRow[] = [];
 
-    await this.repo.queue.enqueue({
-      label: `log page ${page}`,
-      kind: 'read',
-      run: async (git, token) => {
-        rows.length = 0; // requeued reruns start clean
-        pendingChunk = [];
-        const handle = git.stream(
-          this.repo.root,
-          args,
-          (frame) => {
-            const row = this.parseFrame(frame, rangeMode);
-            if (row) {
-              rows.push(row);
-              pendingChunk.push(row);
-              if (pendingChunk.length >= CHUNK_ROWS) {
-                onChunk?.(pendingChunk);
-                pendingChunk = [];
-              }
-            }
-          },
-          { structured: true, noOptionalLocks: true, delimiter: LOG_RECORD_SEPARATOR, token },
-        );
-        await handle.done;
-        // stream() RESOLVES on cancellation (partial output) — a cancelled
-        // read must THROW so the OperationQueue requeues it after the
-        // mutation instead of caching a truncated page.
-        if (token.isCancellationRequested) {
-          rows.length = 0;
+    const read = (perl: boolean): Promise<void> => {
+      const args = buildLogArgs(
+        toRead,
+        format,
+        { skip: page * PAGE_SIZE, maxCount: PAGE_SIZE },
+        { headExists: this.repo.model.snapshot.headSha !== undefined, perl },
+      );
+      return this.repo.queue.enqueue({
+        label: `log page ${page}`,
+        kind: 'read',
+        run: async (git, token) => {
+          rows.length = 0; // requeued reruns start clean
           pendingChunk = [];
-          throw new Error('log page read cancelled');
-        }
-      },
-    });
+          const handle = git.stream(
+            this.repo.root,
+            args,
+            (frame) => {
+              const row = this.parseFrame(frame, rangeMode);
+              if (row) {
+                rows.push(row);
+                pendingChunk.push(row);
+                if (pendingChunk.length >= CHUNK_ROWS) {
+                  onChunk?.(pendingChunk);
+                  pendingChunk = [];
+                }
+              }
+            },
+            { structured: true, noOptionalLocks: true, delimiter: LOG_RECORD_SEPARATOR, token },
+          );
+          await handle.done;
+          // stream() RESOLVES on cancellation (partial output) — a cancelled
+          // read must THROW so the OperationQueue requeues it after the
+          // mutation instead of caching a truncated page.
+          if (token.isCancellationRequested) {
+            rows.length = 0;
+            pendingChunk = [];
+            throw new Error('log page read cancelled');
+          }
+        },
+      });
+    };
+    const perl = this.perl;
+    try {
+      await read(perl);
+    } catch (err) {
+      if (!perl || !(err instanceof GitError) || !lacksPerl(err.stderr)) throw err;
+      this.perl = false;
+      await read(false);
+    }
     if (pendingChunk.length > 0) onChunk?.(pendingChunk);
 
     const result: LogPageResult = { rows, eof: rows.length < PAGE_SIZE, page, ...missingRefs };

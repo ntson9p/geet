@@ -16,6 +16,17 @@
  *   one the Branches panel shows; with several, the top row names it and picks
  *   another.
  *
+ * **View Options** (POST-P14es), the eye in the title bar: what its rows show,
+ * kept as settings (`viewSettings.ts`). VS Code gives an extension's menu items
+ * no tick, so the menu is the page's own. With Merge Commits off (POST-P14et)
+ * the list is a flat one, the commits a merge brought in where the merge was
+ * (`flatList.ts`).
+ *
+ * **Filter Commits** (POST-P14eu), the funnel, or Ctrl+F in the panel: the
+ * commits whose message has some words, by some authors, looked for through the
+ * whole branch (`historyFilter.ts`). The filter is the page's, sent with each
+ * request; a search another one replaced is given up.
+ *
  * **Cost:** nothing until it is first unfolded: VS Code makes the view then.
  * While it is hidden, a change marks it stale and nothing runs; shown, a change
  * tells the page, which asks for what it shows (`HISTORY_METHODS.state`): one
@@ -25,8 +36,10 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Core, RepoHandle } from '../core/core';
+import type { CancelToken } from '../core/git/executor';
 import type { RefInfo } from '../core/model/refs';
 import { canonicalKey } from '../core/repoDiscovery';
+import { CancellationSource } from '../core/util/cancellation';
 import { repoLabels, sortRootsByLabel } from '../core/util/repoLabels';
 import { makeRevUri } from '../core/vdocs/revContentProvider';
 import type { DiffEntry, DiffSessionRegistry } from '../diff/diffSession';
@@ -34,16 +47,24 @@ import { hasIdenticalSides } from '../diff/navigationStep';
 import { refIn } from '../branches/panelActions';
 import {
   HISTORY_METHODS,
+  MENU_CLOSED_BY_BLUR_METHOD,
   type BranchPanelTargetDto,
   type CommitFileDto,
+  type HistoryCommitDto,
   type HistoryOpenFileDto,
   type HistoryRowsDto,
   type HistoryRunDto,
   type HistoryStateDto,
+  type HistoryViewDto,
 } from '../shared/protocol';
+import type { CollapseGuard } from '../ui/collapseGuard';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
+import { writeSetting } from '../ui/writeSetting';
+import { decodeCursor, encodeCursor, type FlatCursor, type FlatPlan } from './flatList';
 import { clampWant, hiddenNames } from './historyModel';
-import { HistoryReader, upstreamRef, type HistoryTarget } from './historyReader';
+import { readHistoryFilter } from './historyFilter';
+import { FilterRefused, HistoryReader, upstreamRef, type HistoryRead, type HistoryTarget } from './historyReader';
+import { HISTORY_VIEW_SECTION, historyViewWrites, readHistoryView } from './viewSettings';
 
 /** A burst of model events (a checkout fires several) is one refresh. */
 const CHANGE_DEBOUNCE_MS = 120;
@@ -63,6 +84,8 @@ export interface HistoryViewDeps {
   readonly card: { readonly current: BranchPanelTargetDto | undefined; readonly onDidChange: Listen };
   /** The repositories the Branches panel shows (POST-P14ce). */
   readonly reposInView: { readonly picked: readonly string[]; readonly onDidChange: Listen };
+  /** POST-P14ej: undoes a fold by the click that only meant to close this page's menu. */
+  readonly collapseGuard?: CollapseGuard;
 }
 
 /** What the panel shows, worked out from the snapshots alone: no git. */
@@ -76,6 +99,11 @@ export interface Shown {
   readonly following?: { readonly card: string; readonly back: string };
   /** HEAD has no commit yet. */
   readonly unborn: boolean;
+}
+
+/** An answer given to the page, for its requests about it: a flat list's later pages follow its plan. */
+interface Answer extends HistoryTarget {
+  readonly plan?: FlatPlan;
 }
 
 /** A card as a key: the same branch in the same repositories. */
@@ -105,6 +133,10 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   private view: vscode.WebviewView | undefined;
   private rpc: WebviewRpcHost | undefined;
+  /** The page has asked for its first state, and so hears events. */
+  private listening = false;
+  /** Events for a page that is still starting. */
+  private pending: string[] = [];
   /** Something moved while the panel was hidden. */
   private stale = true;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,8 +150,11 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
   /** The card the way back left: not followed again until it closes or another opens. */
   private dismissedCard: string | undefined;
   /** The answers given lately, by key, for the page's requests about them. */
-  private readonly targets = new Map<string, HistoryTarget>();
+  private readonly targets = new Map<string, Answer>();
   private seq = 0;
+  /** What the page asked last, and the searches running for it: another ask gives them up. */
+  private asked = '';
+  private readonly searches = new Set<CancellationSource>();
 
   constructor(private readonly deps: HistoryViewDeps) {
     const { core } = deps;
@@ -137,6 +172,9 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       deps.reposInView.onDidChange(() => {
         this.lastRoot = undefined;
         this.changed();
+      }),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(HISTORY_VIEW_SECTION)) this.changed();
       }),
       vscode.window.onDidChangeActiveTextEditor(() => {
         if (this.pinnedRoot !== undefined) return;
@@ -162,17 +200,31 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     });
     const rpc = new WebviewRpcHost(view.webview, (l) => this.deps.core.output.appendLine(`[history] ${l}`));
     this.rpc = rpc;
+    this.listening = false;
     this.wire(rpc);
     this.stale = false;
     this.updateDescription();
+    // POST-P14ej: a click on a view's bar that only meant to close this page's menu.
+    const guard = this.deps.collapseGuard;
+    const forget = guard?.add(view);
+    rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
+      guard?.menuClosedByBlur(view);
+    });
     view.onDidDispose(() => {
+      forget?.();
       rpc.dispose();
-      if (this.rpc === rpc) this.rpc = undefined;
+      if (this.rpc === rpc) {
+        this.rpc = undefined;
+        this.listening = false;
+      }
       if (this.view === view) this.view = undefined;
       this.stale = true;
     });
     view.onDidChangeVisibility(() => {
-      if (!view.visible) return;
+      if (!view.visible) {
+        guard?.hidden(view);
+        return;
+      }
       rpc.rehydrate();
       if (this.stale) this.changed();
     });
@@ -191,6 +243,40 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       this.stale = false;
       this.rpc?.notify(HISTORY_METHODS.evtChanged);
     }, CHANGE_DEBOUNCE_MS);
+  }
+
+  /** The title bar's View Options: the page's menu, with the keyboard in it. */
+  async showViewOptions(): Promise<void> {
+    await this.tellFocused(HISTORY_METHODS.evtViewOptions);
+  }
+
+  /** The title bar's Filter Commits: the page's filter, with the keyboard in it. */
+  async showFilter(): Promise<void> {
+    await this.tellFocused(HISTORY_METHODS.evtFilter);
+  }
+
+  /** Runs a search that the page's next, different ask gives up. */
+  private async search<T>(run: (token: CancelToken) => Promise<T>): Promise<T> {
+    const source = new CancellationSource();
+    this.searches.add(source);
+    try {
+      return await run(source.token);
+    } finally {
+      this.searches.delete(source);
+      source.dispose();
+    }
+  }
+
+  /** Brings the panel into view with the keyboard in it, then tells the page `method`. */
+  private async tellFocused(method: string): Promise<void> {
+    await vscode.commands.executeCommand(`${HistoryViewProvider.viewType}.focus`);
+    if (this.listening) this.rpc?.notify(method);
+    else this.pending.push(method);
+  }
+
+  private viewOptions(): HistoryViewDto {
+    const config = vscode.workspace.getConfiguration(HISTORY_VIEW_SECTION);
+    return readHistoryView((key) => config.get(key));
   }
 
   private updateDescription(): void {
@@ -297,22 +383,25 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     };
   }
 
-  private targetOf(shown: Shown): HistoryTarget {
+  private targetOf(shown: Shown, view: HistoryViewDto): HistoryTarget {
     return {
       repo: shown.repo,
       ref: shown.ref,
       pickedBase: this.pickedBase(shown.repo, shown.ref),
       hide: hiddenNames(shown.ref),
+      noMerges: !view.mergeCommits,
     };
   }
 
   /** The answer to the page's `state`. Public for the integration tests. */
-  async state(want: unknown): Promise<HistoryStateDto> {
+  async state(want: unknown, rawFilter?: unknown): Promise<HistoryStateDto> {
+    const filter = readHistoryFilter(rawFilter);
     const { core } = this.deps;
     const now = Math.floor(Date.now() / 1000);
     const multiRepo = core.repos.length > 1;
     const shown = this.shown();
-    const empty = { now, multiRepo, unpushed: 0, rows: [], more: false } as const;
+    const view = this.viewOptions();
+    const empty = { now, multiRepo, view, unpushed: 0, rows: [], more: false } as const;
     if (shown === undefined) {
       return {
         ...empty,
@@ -338,10 +427,22 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     if (shown.unborn) {
       return { ...common, key: subject, message: vscode.l10n.t('No commits yet.') };
     }
-    const target = this.targetOf(shown);
-    const read = await this.reader.read(target, clampWant(want));
+    const target = this.targetOf(shown, view);
+    const wanted = clampWant(want);
     const key = `${subject}\0${++this.seq}`;
-    this.targets.set(key, target);
+    let read: HistoryRead;
+    try {
+      read =
+        filter !== undefined
+          ? await this.search((token) => this.reader.readFlat(target, wanted, filter, token))
+          : target.noMerges === true
+            ? await this.reader.readFlat(target, wanted)
+            : await this.reader.read(target, wanted);
+    } catch (err) {
+      if (!(err instanceof FilterRefused)) throw err;
+      return { ...common, key, flat: true, filtered: true, refused: err.message };
+    }
+    this.targets.set(key, { ...target, ...(read.flat !== undefined ? { plan: read.flat.plan } : {}) });
     while (this.targets.size > TARGETS_KEPT) {
       const oldest = this.targets.keys().next().value;
       if (oldest === undefined) break;
@@ -355,7 +456,8 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       ...common,
       key,
       ...(snap.headSha !== undefined ? { headSha: snap.headSha } : {}),
-      ...(ref?.type === 'head' && upstream !== undefined && behind > 0
+      // Not here yet, so not looked through: a filter leaves the line out.
+      ...(filter === undefined && ref?.type === 'head' && upstream !== undefined && behind > 0
         ? { incoming: { count: behind, from: upstream.name, action: ref.isHead ? 'pull' : 'update' } }
         : {}),
       ...(read.base !== undefined
@@ -364,13 +466,16 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       unpushed: read.unpushed,
       rows: read.rows,
       more: read.more,
+      ...(read.flat !== undefined ? { flat: true } : {}),
+      ...(filter !== undefined ? { filtered: true } : {}),
+      ...(read.flat?.next !== undefined ? { next: encodeCursor(read.flat.next) } : {}),
     };
   }
 
   // ---- the page's requests -----------------------------------------------------
 
   private wire(rpc: WebviewRpcHost): void {
-    const targetOf = (params: unknown): HistoryTarget | undefined => {
+    const targetOf = (params: unknown): Answer | undefined => {
       const key = (params as { key?: unknown } | undefined)?.key;
       return typeof key === 'string' ? this.targets.get(key) : undefined;
     };
@@ -379,10 +484,41 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       return typeof v === 'string' && /^[0-9a-f]{40,64}$/u.test(v) ? v : undefined;
     };
     const none: HistoryRowsDto = { rows: [], more: false };
+    const pageOf = (page: { rows: HistoryCommitDto[]; next?: FlatCursor }): HistoryRowsDto => ({
+      rows: page.rows,
+      more: page.next !== undefined,
+      ...(page.next !== undefined ? { next: encodeCursor(page.next) } : {}),
+    });
 
-    rpc.on(HISTORY_METHODS.state, (params) => this.state((params as { want?: unknown } | undefined)?.want));
+    rpc.on(HISTORY_METHODS.state, (params) => {
+      if (!this.listening) {
+        this.listening = true;
+        for (const method of this.pending.splice(0)) rpc.notify(method);
+      }
+      const { want, filter } = (params ?? {}) as { want?: unknown; filter?: unknown };
+      // The same ask again is a page shown again, waiting for the first's answer.
+      const asked = JSON.stringify([want, filter]);
+      if (asked !== this.asked) for (const source of this.searches) source.cancel();
+      this.asked = asked;
+      return this.state(want, filter);
+    });
+    rpc.on(HISTORY_METHODS.authors, async (params) => {
+      const target = targetOf(params);
+      return target !== undefined ? this.reader.authors(target) : [];
+    });
+    rpc.on(HISTORY_METHODS.setView, async (params) => {
+      for (const { key, value } of historyViewWrites(params)) await writeSetting(HISTORY_VIEW_SECTION, key, value);
+      return this.viewOptions();
+    });
     rpc.on(HISTORY_METHODS.more, async (params) => {
       const target = targetOf(params);
+      if (target?.plan !== undefined) {
+        const { plan } = target;
+        const at = decodeCursor((params as { next?: unknown }).next);
+        if (at === undefined) return none;
+        if (plan.filter === undefined) return pageOf(await this.reader.moreFlat(target, plan, at));
+        return pageOf(await this.search((token) => this.reader.moreFlat(target, plan, at, token)));
+      }
       const after = shaParam(params, 'after');
       return target !== undefined && after !== undefined ? this.reader.more(target, after) : none;
     });

@@ -1373,6 +1373,11 @@ export interface LogRootDto {
  */
 export interface LogPresentationDto {
   /**
+   * `geet.log.showBranchNames` (POST-P14eq): a commit's branches are named, or
+   * their icon alone, whose names are a hover away.
+   */
+  showBranchNames: boolean;
+  /**
    * `geet.log.showTagNames`: a commit's tags are named chips, or one tag icon
    * whose names are a hover away.
    */
@@ -1452,6 +1457,7 @@ export type LogPresentationToggle = {
  * and the compact filter dropdowns (D39).
  */
 export const DEFAULT_LOG_PRESENTATION: LogPresentationDto = {
+  showBranchNames: true,
   showTagNames: false,
   showTags: true,
   compactReferences: true,
@@ -1496,6 +1502,19 @@ export interface LogInitDto {
    * clearing the panes and jumping to the newest commit.
    */
   preserve?: boolean;
+  /**
+   * Why git cannot read the filter's regular expression, in its words. The rows
+   * are then those of the last text it could read. Absent when it can.
+   */
+  refused?: string;
+}
+
+/** A tab's filter changed and its rows did not: `LogInitDto.filter` and `refused`, anew. */
+export interface LogFilterStateDto {
+  filter: LogFilterDto;
+  refused?: string;
+  /** The Log tab this is for; absent means the main tab. */
+  logTab?: string;
 }
 
 /** One Log tab in the Git tool window's strip. */
@@ -1750,6 +1769,11 @@ export const LOG_METHODS = {
   /** host → webview events */
   evtRows: 'log/rows',
   evtReset: 'log/reset',
+  /**
+   * The tab's text became an expression git cannot read, or stopped being one:
+   * the rows on show are still the right ones (`LogFilterStateDto`, POST-P14ey).
+   */
+  evtFilter: 'log/filterChanged',
   evtReveal: 'log/reveal',
   /** A diff opened from the pane moved to another of its files: `{ logTab, sha, path }`. */
   evtDiffFile: 'log/diffFile',
@@ -2385,13 +2409,13 @@ export interface MergeEditorTokenThemeDto {
  */
 export const HISTORY_METHODS = {
   /**
-   * webview → host: what to show (`{ want }`, how many rows the page has
-   * loaded, so a refresh keeps them) → `HistoryStateDto`.
+   * webview → host: what to show (`{ want, filter? }`: how many rows the page
+   * has loaded, so a refresh keeps them, and its filter) → `HistoryStateDto`.
    */
   state: 'history/state',
   /** host → webview: what the panel shows moved; the page asks again. */
   evtChanged: 'history/changed',
-  /** webview → host: the rows after the last one (`{ key, after }`) → `HistoryRowsDto`. */
+  /** webview → host: the rows after the last one (`{ key, after, next? }`) → `HistoryRowsDto`. */
   more: 'history/more',
   /** webview → host: the commits a merge brought in (`{ key, sha }`) → `HistoryRowsDto`. */
   merged: 'history/merged',
@@ -2401,9 +2425,50 @@ export const HISTORY_METHODS = {
   files: 'history/files',
   /** webview → host: a file's diff (`HistoryOpenFileDto`). */
   openFile: 'history/openFile',
+  /** webview → host: who committed to what is shown (`{ key }`) → `HistoryAuthorDto[]`. */
+  authors: 'history/authors',
   /** webview → host: a gesture (`{ run }`, a `HistoryRunDto`). */
   run: 'history/run',
+  /** host → webview: the title bar's Filter Commits was clicked; the page shows its filter. */
+  evtFilter: 'history/showFilter',
+  /** host → webview: the title bar's View Options was clicked; the page opens its menu. */
+  evtViewOptions: 'history/viewOptions',
+  /** webview → host: View Options changed (a `Partial<HistoryViewDto>`): the settings are written. */
+  setView: 'history/setView',
 } as const;
+
+/** The History panel's View Options (POST-P14es): `geet.branchHistory.*`. */
+export interface HistoryViewDto {
+  /**
+   * `showMergeCommits`: a merge is a row, the commits it brought in under it.
+   * Off (POST-P14et), those commits take its place in the list.
+   */
+  mergeCommits: boolean;
+  /** `showTagNames`: a commit's tags are named, or one tag icon whose names are a hover away. */
+  tagNames: boolean;
+}
+
+export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { mergeCommits: true, tagNames: true };
+
+/**
+ * The History panel's filter (POST-P14eu): commits whose message has `text`, by
+ * any of `authors`; both, when both are given.
+ */
+export interface HistoryFilterDto {
+  readonly text: string;
+  readonly regex: boolean;
+  readonly matchCase: boolean;
+  readonly authors: ReadonlyArray<Pick<HistoryAuthorDto, 'name' | 'emails'>>;
+}
+
+/** Someone who committed: one name, and every address they used with it. */
+export interface HistoryAuthorDto {
+  readonly name: string;
+  readonly emails: readonly string[];
+  readonly commits: number;
+  /** `user.email`, or `user.name`, is theirs. */
+  readonly me?: true;
+}
 
 /** A branch or tag at a commit, as its row shows it. */
 export interface HistoryRefDto {
@@ -2422,12 +2487,18 @@ export interface HistoryCommitDto {
   readonly date: number;
   /** The other branches and the tags at this commit; the one shown and its upstream are left out. */
   readonly refs?: readonly HistoryRefDto[];
+  /** Not pushed yet, in a flat list; the usual one counts them (`HistoryStateDto.unpushed`). */
+  readonly unpushed?: true;
+  /** The rest of the message, while its words are searched: the page shows the line that matched. */
+  readonly body?: string;
 }
 
 export interface HistoryRowsDto {
   readonly rows: readonly HistoryCommitDto[];
   /** More come after the last. */
   readonly more: boolean;
+  /** Where they go on from, in a flat list: sent back as it is. */
+  readonly next?: string;
 }
 
 /** What the panel shows: one branch, tag or detached HEAD in one repository. */
@@ -2441,6 +2512,7 @@ export interface HistoryStateDto {
   readonly key: string;
   /** Unix seconds, for the rows' ages. */
   readonly now: number;
+  readonly view: HistoryViewDto;
   /** Nothing to show, and why: no repository, no commits yet. */
   readonly message?: string;
   readonly repo?: {
@@ -2474,10 +2546,21 @@ export interface HistoryStateDto {
     /** Worked out, not picked by the user. */
     readonly auto: boolean;
   };
-  /** How many of the first rows are not pushed yet. */
+  /** How many of the first rows are not pushed yet; in a flat list each row says so itself. */
   readonly unpushed: number;
   readonly rows: readonly HistoryCommitDto[];
   readonly more: boolean;
+  /**
+   * The rows are not the branch's first parents: merges are left out, and what
+   * they brought in is in their place (POST-P14et), or a filter is on.
+   */
+  readonly flat?: true;
+  /** The rows are the ones the filter found (POST-P14eu). */
+  readonly filtered?: true;
+  /** git would not search for the filter's regular expression, and why. No rows then. */
+  readonly refused?: string;
+  /** Where more rows go on from, in a flat list. */
+  readonly next?: string;
 }
 
 /** A file's diff, opened from a commit's row. */
