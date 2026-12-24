@@ -21,6 +21,13 @@ export function viewOptionItems(view: HistoryViewDto): ViewOptionRow[] {
     { kind: 'header', id: 'show', label: 'Show' },
     {
       kind: 'item',
+      id: 'mergeCommits',
+      label: 'Merge Commits',
+      checked: view.mergeCommits,
+      title: 'Off: a merge has no row, and the commits it brought in take its place',
+    },
+    {
+      kind: 'item',
       id: 'tagNames',
       label: 'Tag Names',
       checked: view.tagNames,

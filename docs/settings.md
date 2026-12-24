@@ -607,6 +607,12 @@ Blame column format. Placeholders: ${author|N}, ${date|relative}, ${sha|N}.
 
 ## Geet History Panel
 
+### `geet.branchHistory.showMergeCommits`
+
+Show merge commits in the side bar's History panel, the commits each one brought in folded under it. When off, merge commits are left out, and the commits they brought in take their place in the list. Toggled from the panel's View Options (the eye button).
+
+- Type: `boolean` · Default: `true`
+
 ### `geet.branchHistory.showTagNames`
 
 Show tag names in the side bar's History panel. When off, a commit's tags are drawn as a tag icon without a name, and hovering over it shows their names. Toggled from the panel's View Options (the eye button).

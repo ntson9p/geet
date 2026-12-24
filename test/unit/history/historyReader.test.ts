@@ -14,6 +14,7 @@ import { FOR_EACH_REF_FORMAT, FOR_EACH_REF_PATTERNS, parseForEachRef } from '../
 import type { RefInfo } from '../../../src/core/model/refs';
 import { RepositoryModel } from '../../../src/core/model/repositoryModel';
 import { OperationQueue } from '../../../src/core/ops/operationQueue';
+import type { FlatCursor, FlatPlan } from '../../../src/history/flatList';
 import { hiddenNames } from '../../../src/history/historyModel';
 import { HistoryReader, upstreamRef, type HistoryTarget } from '../../../src/history/historyReader';
 import { FixtureRepo } from '../../fixtures/fixtureRepo';
@@ -199,6 +200,77 @@ describe('HistoryReader (real git)', () => {
     expect(await reader.files(handle, shas['Start']!)).toEqual([{ status: 'A', path: 'README.md' }]);
   }, 60_000);
 
+  // ---- POST-P14et: merge commits hidden ------------------------------------------
+
+  it('with merges hidden, lists what a merge brought in where the merge was, the divider still after its own', async () => {
+    const read = await new HistoryReader().readFlat(target('feature'), 100);
+    expect(subjects(read.rows)).toEqual([
+      'Log in with Enter',
+      'Login tests',
+      'Remember me',
+      'Validate',
+      'Login form',
+      'Add index',
+      'Start',
+    ]);
+    expect(read.base).toMatchObject({ auto: true, own: 5 });
+    expect(read.base?.ref.name).toBe('main');
+    expect(read.more).toBe(false);
+    expect(read.flat?.next).toBeUndefined();
+  }, 60_000);
+
+  it('with merges hidden, marks the rows not pushed themselves', async () => {
+    const unpushed = async (name: string): Promise<string[]> =>
+      subjects((await new HistoryReader().readFlat(target(name), 100)).rows.filter((r) => r.unpushed === true));
+    expect(await unpushed('feature')).toEqual(['Log in with Enter']);
+    // No upstream: what is on no remote.
+    expect(await unpushed('fromSide')).toEqual(['On fromSide']);
+    expect(await unpushed('main')).toEqual([]);
+  }, 60_000);
+
+  it('with merges hidden, main merged into the branch stays below the divider', async () => {
+    fixture.git('branch', 'sync', shas['Add index']!);
+    fixture.checkout('sync');
+    const one = fixture.commit('Sync one', { 'src/sync.ts': '1\n' });
+    fixture.merge('main', { noFF: true, message: 'Merge main into sync' });
+    fixture.commit('Sync two', { 'src/sync.ts': '2\n' });
+    fixture.checkout('feature');
+    refreshRefs();
+    const flat = await new HistoryReader().readFlat(target('sync', 'refs/heads/main'), 100);
+    expect(subjects(flat.rows)).toEqual(['Sync two', 'Sync one', 'Main: footer', 'Add index', 'Start']);
+    expect(flat.base?.own).toBe(2);
+    expect(flat.rows[1]!.sha).toBe(one);
+    fixture.git('branch', '-D', 'sync');
+    refreshRefs();
+  }, 60_000);
+
+  it('with merges hidden, a branch at its base has nothing of its own, and one with no base has no divider', async () => {
+    const same = await new HistoryReader().readFlat(target('fromMain'), 100);
+    expect(same.base?.own).toBe(0);
+    expect(subjects(same.rows)).toEqual(['Main: footer', 'Add index', 'Start']);
+    const main = await new HistoryReader().readFlat(target('main'), 100);
+    expect(main.base).toBeUndefined();
+    expect(subjects(main.rows)).toEqual(['Main: footer', 'Add index', 'Start']);
+  }, 60_000);
+
+  it('with merges hidden, a base with no commit in common: every commit is its own, and the list ends there', async () => {
+    fixture.git('checkout', '-q', '--orphan', 'island');
+    fixture.commit('Island', { 'island.md': 'i\n' });
+    fixture.git('checkout', '-q', '-f', 'feature');
+    refreshRefs();
+    const read = await new HistoryReader().readFlat(target('island', 'refs/heads/main'), 100);
+    expect(subjects(read.rows)).toEqual(['Island']);
+    expect(read.base?.own).toBe(1);
+    expect(read.more).toBe(false);
+    fixture.git('branch', '-D', 'island');
+    refreshRefs();
+  }, 60_000);
+
+  it('with merges hidden, the incoming commits have none either', async () => {
+    const incoming = await new HistoryReader().incoming({ ...target('feature'), noMerges: true });
+    expect(subjects(incoming.rows)).toEqual(['Teammate']);
+  }, 60_000);
+
   it('forgets what it knew of a branch that is gone', async () => {
     const reader = new HistoryReader();
     expect((await reader.read(target('fromMain'), 100)).base?.ref.name).toBe('main');
@@ -210,5 +282,107 @@ describe('HistoryReader (real git)', () => {
     refreshRefs();
     const again = await reader.read(target('fromMain'), 100);
     expect(again.base?.ref.name).toBe('side');
+  }, 60_000);
+});
+
+/**
+ * A history of its own, made in one go: 260 commits on the main line, every
+ * tenth a merge of two commits; `topic` leaves it 30 commits before the end
+ * and has 230 commits, every tenth a merge too.
+ */
+describe('HistoryReader, merges hidden, page after page (real git)', () => {
+  let big: FixtureRepo;
+  let repo: RepoHandle;
+
+  beforeAll(async () => {
+    big = FixtureRepo.create();
+    const lines: string[] = [];
+    let mark = 0;
+    let time = 1_700_000_000;
+    const commit = (branch: string, subject: string, parents: readonly number[]): number => {
+      const [from, ...merges] = parents;
+      time += 60;
+      lines.push(
+        `commit refs/heads/${branch}`,
+        `mark :${++mark}`,
+        `committer Dev <dev@example.invalid> ${time} +0000`,
+        `data ${Buffer.byteLength(subject)}`,
+        subject,
+        ...(from !== undefined ? [`from :${from}`] : []),
+        ...merges.map((m) => `merge :${m}`),
+        '',
+      );
+      return mark;
+    };
+    const line = (branch: string, from: number | undefined, count: number): number[] => {
+      const marks: number[] = [];
+      let tip = from;
+      for (let i = 1; i <= count; i++) {
+        if (i % 10 === 0 && tip !== undefined) {
+          // Its side leaves four commits back, so its dates run beside the line's.
+          const side = commit('scratch', `${branch} side ${i}a`, [marks[marks.length - 4]!]);
+          tip = commit(branch, `${branch} merge ${i}`, [tip, commit('scratch', `${branch} side ${i}b`, [side])]);
+        } else {
+          tip = commit(branch, `${branch} ${i}`, tip === undefined ? [] : [tip]);
+        }
+        marks.push(tip);
+      }
+      return marks;
+    };
+    const trunk = line('trunk', undefined, 260);
+    line('topic', trunk[229], 230);
+    lines.push('reset refs/heads/scratch', 'from 0000000000000000000000000000000000000000', '');
+    execFileSync('git', ['fast-import', '--quiet', '--force'], { cwd: big.root, input: lines.join('\n') });
+    const git = await createGitExecutor({});
+    if (!git) throw new Error('git missing');
+    const bigModel = new RepositoryModel(big.root);
+    const queue = new OperationQueue(big.root, git);
+    cleanups.push(() => {
+      queue.dispose();
+      bigModel.dispose();
+      big.dispose();
+    });
+    bigModel.update({
+      refs: parseForEachRef(big.git('for-each-ref', `--format=${FOR_EACH_REF_FORMAT}`, ...FOR_EACH_REF_PATTERNS)),
+    });
+    repo = { id: big.root, root: big.root, model: bigModel, queue } as RepoHandle;
+  }, 120_000);
+
+  const bigTarget = (name: string, pickedBase?: string): HistoryTarget => {
+    const r = repo.model.snapshot.refs.find((x) => x.name === name)!;
+    return { repo, ref: r, pickedBase, hide: hiddenNames(r), noMerges: true };
+  };
+  const gitSays = (...revs: string[]): string[] =>
+    big.git('log', '--no-merges', '--topo-order', '--format=%s', ...revs, '--').trim().split('\n');
+
+  async function pages(t: HistoryTarget, want: number): Promise<{ all: string[]; own: number | undefined; sizes: number[] }> {
+    const reader = new HistoryReader();
+    const first = await reader.readFlat(t, want);
+    const all = subjects(first.rows);
+    const sizes = [first.rows.length];
+    const plan: FlatPlan = first.flat!.plan;
+    let at: FlatCursor | undefined = first.flat!.next;
+    for (let i = 0; at !== undefined && i < 30; i++) {
+      const page: { rows: Array<{ subject: string }>; next?: FlatCursor } = await reader.moreFlat(t, plan, at);
+      all.push(...subjects(page.rows));
+      sizes.push(page.rows.length);
+      at = page.next;
+    }
+    return { all, own: first.base?.own, sizes };
+  }
+
+  it('lists every commit once, in the order git has for the whole history', async () => {
+    const { all, sizes } = await pages(bigTarget('trunk'), 100);
+    expect(all).toEqual(gitSays('trunk'));
+    expect(sizes[0]).toBe(100);
+  }, 60_000);
+
+  it("lists the branch's own first, then what it shares, whatever was loaded before", async () => {
+    const expected = [...gitSays('topic', '^trunk'), ...gitSays(big.git('merge-base', 'topic', 'trunk').trim())];
+    for (const want of [100, 217, 400]) {
+      const { all, own } = await pages(bigTarget('topic', 'refs/heads/trunk'), want);
+      expect(all).toEqual(expected);
+      expect(own).toBe(gitSays('topic', '^trunk').length);
+    }
   }, 60_000);
 });

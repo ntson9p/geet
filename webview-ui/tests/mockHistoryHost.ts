@@ -6,7 +6,10 @@
  *   first row not pushed, its base `main` 4 rows down;
  * - row 2 (`Commit 3`) a merge that brought in `Side work` and `Side start`;
  * - every commit changed `src/login.ts` and added `docs/notes.md`;
- * - a page is 100 rows; `history/more` reads on from the row named.
+ * - a page is 100 rows; `history/more` reads on from the row named;
+ * - with `view.mergeCommits` off the list is flat: the merge's two commits are in
+ *   its place, and a page goes on from `next` (`at:<row>`), the first one empty,
+ *   as a run of merges that brought nothing in is.
  *
  * Opt-ins, set before the page loads:
  * - `window.__mockHistory` — fields laid over the state (`multiRepo`,
@@ -33,6 +36,8 @@ export const mockHistoryHostScript = `
     if (k === 2) return commit(n, 'Merge branch side', [S(n + 1), S(900)]);
     return commit(n, 'Commit ' + n, n === total ? [] : [S(n + 1)], k === 6 ? { refs: [{ name: 'v1.0', type: 'tag' }] } : undefined);
   });
+  const side = () => [commit(901, 'Side work', [S(900)]), commit(900, 'Side start', [S(4)], { refs: [{ name: 'side', type: 'branch' }] })];
+  const flatOf = (all) => all.flatMap((r) => (r.parents.length > 1 ? side() : [r]));
   let overrides = Object.assign({}, window.__mockHistory || {});
   let seq = 0;
   const SUBJECT = '/work/web\\u0000refs/heads/feature/login';
@@ -42,7 +47,7 @@ export const mockHistoryHostScript = `
     const base = {
       subject: SUBJECT,
       now: NOW,
-      view: { tagNames: true },
+      view: { mergeCommits: true, tagNames: true },
       repo: { root: '/work/web', label: 'web' },
       multiRepo: false,
       label: 'feature/login',
@@ -54,8 +59,18 @@ export const mockHistoryHostScript = `
     };
     const s = Object.assign(base, overrides);
     s.key = s.subject + '\\u0000' + (++seq);
-    s.rows = all.slice(0, n);
-    s.more = all.length > n;
+    if (s.view.mergeCommits) {
+      s.rows = all.slice(0, n);
+      s.more = all.length > n;
+    } else {
+      const flat = flatOf(all);
+      s.flat = true;
+      s.rows = flat.slice(0, n).map((r, k) => (k < s.unpushed ? Object.assign({ unpushed: true }, r) : r));
+      s.unpushed = 0;
+      if (s.base) s.base = Object.assign({}, s.base, { own: s.base.own + 1 });
+      s.more = flat.length > n;
+      if (s.more) s.next = 'empty:' + n;
+    }
     for (const k of Object.keys(s)) if (s[k] === undefined || s[k] === null) delete s[k];
     return s;
   };
@@ -72,13 +87,21 @@ export const mockHistoryHostScript = `
           break;
         case 'history/more': {
           const all = rowsOf();
+          if (p.next) {
+            const [kind, from] = p.next.split(':');
+            const flat = flatOf(all);
+            if (kind === 'empty') { res({ rows: [], more: true, next: 'at:' + from }); break; }
+            const end = Number(from) + 100;
+            res(Object.assign({ rows: flat.slice(Number(from), end), more: end < flat.length }, end < flat.length ? { next: 'at:' + end } : {}));
+            break;
+          }
           const at = all.findIndex((r) => r.sha === p.after);
           const page = at === -1 ? [] : all.slice(at + 1, at + 101);
           res({ rows: page, more: at !== -1 && at + 101 < all.length });
           break;
         }
         case 'history/merged':
-          res({ rows: [commit(901, 'Side work', [S(900)]), commit(900, 'Side start', [S(4)], { refs: [{ name: 'side', type: 'branch' }] })], more: false });
+          res({ rows: side(), more: false });
           break;
         case 'history/incoming':
           res({ rows: [commit(801, 'Teammate 1', [S(800)]), commit(800, 'Teammate 2', [S(2)])], more: false });

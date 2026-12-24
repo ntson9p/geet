@@ -12,7 +12,16 @@
  * - The divider picks another base; the incoming row's button pulls.
  * - View Options, the eye in the title bar, opens a menu here (POST-P14es).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import {
   DEFAULT_HISTORY_VIEW,
   HISTORY_METHODS,
@@ -30,6 +39,7 @@ import { useElementSize } from '../lib/useElementSize';
 import { VirtualList, type VirtualListHandle } from '../lib/VirtualList';
 import { whenFocused } from '../lib/whenFocused';
 import { commitMenuContext } from '../log/commitMenuContext';
+import { scrollAnchor, type ScrollAnchor } from '../log/scrollAnchor';
 import {
   appendPage,
   buildRows,
@@ -44,6 +54,7 @@ import {
   INDENT,
   isFoldable,
   isMerge,
+  keptIndex,
   parentIndex,
   refChips,
   ROW_HEIGHT,
@@ -82,6 +93,8 @@ export function App() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const listRef = useRef<VirtualListHandle | null>(null);
   const [sizeRef, size] = useElementSize<HTMLDivElement>();
+  const heightRef = useRef(size.height);
+  heightRef.current = size.height;
 
   // Read through refs by the handlers, which outlive a render.
   const stateRef = useRef(state);
@@ -90,8 +103,14 @@ export function App() {
   rowsRef.current = rows;
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
+  /** The rows as last drawn. */
+  const listNow = useRef<readonly HistoryRow[]>([]);
   const loadSeq = useRef(0);
   const loadingMore = useRef(false);
+  /** Where a flat list's next page starts (POST-P14et). */
+  const nextRef = useRef<string | undefined>(undefined);
+  /** Where the list stood when it was read again, until the new rows are drawn. */
+  const standing = useRef<{ ids: readonly string[]; lead: number; anchor: ScrollAnchor | undefined } | undefined>(undefined);
 
   const fetchIncoming = useCallback((key: string) => {
     setIncoming({ status: 'loading' });
@@ -105,6 +124,33 @@ export function App() {
     );
   }, []);
 
+  /** The page after the last row. */
+  const fetchMore = useCallback(function ask(): void {
+    const current = stateRef.current;
+    const last = rowsRef.current[rowsRef.current.length - 1];
+    const next = nextRef.current;
+    if (current === undefined || (last === undefined && next === undefined) || loadingMore.current) return;
+    loadingMore.current = true;
+    const key = current.key;
+    rpc.request<HistoryRowsDto>(HISTORY_METHODS.more, { key, after: last?.sha, next }).then(
+      (page) => {
+        if (stateRef.current?.key !== key) return;
+        loadingMore.current = false;
+        nextRef.current = page.next;
+        setRows((prev) => appendPage(prev, page.rows));
+        setMore(page.more);
+        // A long run of merges that brought nothing in: no row came, so no
+        // scrolling will ask for the ones after them.
+        if (page.rows.length === 0 && page.more) ask();
+      },
+      () => {
+        if (stateRef.current?.key !== key) return;
+        loadingMore.current = false;
+        setMore(false);
+      },
+    );
+  }, []);
+
   /** Asks what to show; a newer ask wins. */
   const load = useCallback(() => {
     const seq = ++loadSeq.current;
@@ -112,12 +158,20 @@ export function App() {
       (next) => {
         if (seq !== loadSeq.current) return;
         const same = next.subject === stateRef.current?.subject;
+        if (same && listRef.current !== null) {
+          const ids = listNow.current.map((r) => r.id);
+          const lead = listRef.current.lead();
+          const at = { scrollTop: listRef.current.scrollTop(), height: heightRef.current };
+          standing.current = { ids, lead, anchor: scrollAnchor(ids, at, ROW_HEIGHT, (id) => id === ids[lead]) };
+        }
         stateRef.current = next;
         setFailed(false);
         setState(next);
         setRows(next.rows);
         setMore(next.more);
         loadingMore.current = false;
+        nextRef.current = next.next;
+        if (next.rows.length === 0 && next.more) fetchMore();
         if (!same) {
           // Another branch, or another repository: start afresh, at the top.
           setExpanded(new Set());
@@ -136,7 +190,7 @@ export function App() {
         if (seq === loadSeq.current && stateRef.current === undefined) setFailed(true);
       },
     );
-  }, [fetchIncoming]);
+  }, [fetchIncoming, fetchMore]);
 
   useEffect(() => {
     load();
@@ -157,31 +211,31 @@ export function App() {
     () => buildRows({ state, rows, more, expanded, merged, files, incoming }),
     [state, rows, more, expanded, merged, files, incoming],
   );
-  const listNow = useRef(list);
   listNow.current = list;
 
-  // ---- reading what a row unfolds ------------------------------------------------
+  // Read again, the list keeps its place by its rows, not by their numbers: a
+  // commit made, or the merges hidden, moves every row below.
+  useLayoutEffect(() => {
+    const was = standing.current;
+    const handle = listRef.current;
+    if (was === undefined || handle === null) return;
+    standing.current = undefined;
+    const ids = list.map((r) => r.id);
+    if (ids.length === was.ids.length && ids.every((id, i) => id === was.ids[i])) return;
+    const { anchor } = was;
+    if (anchor?.kind === 'row') {
+      handle.scrollToIndex(keptIndex(was.ids, was.ids.indexOf(anchor.sha), ids), { offset: anchor.gap });
+    }
+    const focused = document.activeElement?.closest('.gth-rows') != null;
+    // A list nobody is in, standing on its first row, stays on the first row.
+    if (was.lead === 0 && !focused) return;
+    const lead = keptIndex(was.ids, was.lead, ids);
+    const y = lead * ROW_HEIGHT - handle.scrollTop();
+    if (focused && y >= 0 && y + ROW_HEIGHT <= heightRef.current) handle.focusIndex(lead, { silent: true });
+    else handle.setLead(lead);
+  }, [list]);
 
-  const fetchMore = useCallback(() => {
-    const current = stateRef.current;
-    const last = rowsRef.current[rowsRef.current.length - 1];
-    if (current === undefined || last === undefined || loadingMore.current) return;
-    loadingMore.current = true;
-    const key = current.key;
-    rpc.request<HistoryRowsDto>(HISTORY_METHODS.more, { key, after: last.sha }).then(
-      (page) => {
-        if (stateRef.current?.key !== key) return;
-        loadingMore.current = false;
-        setRows((prev) => appendPage(prev, page.rows));
-        setMore(page.more);
-      },
-      () => {
-        if (stateRef.current?.key !== key) return;
-        loadingMore.current = false;
-        setMore(false);
-      },
-    );
-  }, []);
+  // ---- reading what a row unfolds ------------------------------------------------
 
   const unfold = useCallback(
     (row: HistoryRow) => {

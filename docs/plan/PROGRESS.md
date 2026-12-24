@@ -3738,3 +3738,16 @@ POST-P14es ✅ 2026-12-24 (branch `repository-menu`, on POST-P14er; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (these run and passed, the suites not run): **Unit** `viewSettings.test.ts` (new), `historyViewOptions.test.ts` (new: the menu, the labels with names on and off), `historyManifest.test.ts` (the title buttons, each with an icon), `historyRows.test.ts`. **Playwright** `history.spec.ts` (the menu at the title bar's end with the keyboard in it, the tick, the host told, the icon and its hover).
+
+POST-P14et ✅ 2026-12-24 (branch `repository-menu`, on POST-P14es; not pushed): **Merge Commits, off, in the History panel.** The owner asked to show only non-merge commits. Offered as lettered options, the owner chose **Q3 (a)**: the merge rows go, the commits they brought in take the merge's place, and the branch's own commits still never mix with its base's.
+
+- **Setting** `geet.branchHistory.showMergeCommits` (boolean, on), *Merge Commits* above *Tag Names* in View Options.
+- **The list** (`src/history/flatList.ts`, new, pure; `readFlat`/`moreFlat` in historyReader.ts): `git log --no-merges --topo-order` in two parts, the branch's own (`tip ^base`), then what it shares, from where they meet (`merge-base --all`). The shared part is read a stretch of the main line at a time (`X ^X~100`, `--ignore-missing` for a shorter history), since topological order makes git read a history whole before its first line. The revisions are fixed as commits when the list is first read (`FlatPlan`, kept with the answer), and a page goes on from a cursor (`next`) that is checked on its way back.
+- **Not pushed** is said by each row (`unpushed`), as those commits need not come first: not on the upstream nor the base, or on no remote.
+- **The divider** has no age in a flat list (the first commit below may be one a merge brought in), and its hover says nothing of the merges hidden. The incoming commits leave merges out too.
+- **The list keeps its place by its rows** when it is read again (`keptIndex`, and the Log's `scrollAnchor`): the row the keyboard is on, and the scrolling. Before, it kept their numbers, so a new commit moved both one row down.
+- **docs:** FEATURES §4, D56, docs/settings.md regenerated, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `flatList.test.ts` (new), `historyReader.test.ts` against real git (the place of a merge's commits, the base merged into the branch, no base, no commit in common, what is not pushed, and a 490-commit history page by page against git's own order), `historyRows.test.ts`, `historyViewOptions.test.ts`, `viewSettings.test.ts`, `pathspecCallSites.test.ts`, `settingsDoc.test.ts`. **Playwright** `history.spec.ts` (merges off, an empty page in between, the focused row kept).

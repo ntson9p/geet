@@ -12,6 +12,9 @@
  *   ── Branched from main · 3d ▾ ──                    (where its own commits end)
  *   ▸   Merge pull request #41        Ana   3d
  *       Loading more…                                  (more as it is scrolled)
+ *
+ * With View Options ▸ Merge Commits off (POST-P14et) the host's rows are a flat
+ * list: no merge has a row, and the commits it brought in are in its place.
  */
 import type {
   CommitFileDto,
@@ -68,8 +71,10 @@ export type HistoryRow =
       readonly base: string;
       readonly own: number;
       readonly auto: boolean;
-      /** When the branch left its base: the first commit below's date. */
+      /** When the branch left its base: the first commit below's date. Not told in a flat list. */
       readonly date?: number;
+      /** Merge commits are left out, so of them the divider says nothing. */
+      readonly flat?: true;
     }
   | { readonly kind: 'loading'; readonly id: string; readonly depth: number; readonly parent?: string }
   | { readonly kind: 'notice'; readonly id: string; readonly depth: number; readonly text: string; readonly parent?: string }
@@ -116,7 +121,7 @@ export function buildRows(input: RowsInput): HistoryRow[] {
       action: state.incoming.action,
       expanded,
     });
-    if (expanded) pushLoaded(out, input, input.incoming, INCOMING_ID, 1, 'Nothing to bring in');
+    if (expanded) pushLoaded(out, input, input.incoming, INCOMING_ID, 1, state.flat === true ? 'Only merge commits, which are hidden' : 'Nothing to bring in');
   }
 
   // Before the first commit that is on the base too. A base with no commit in
@@ -124,7 +129,7 @@ export function buildRows(input: RowsInput): HistoryRow[] {
   const own = state.base?.own;
   input.rows.forEach((commit, i) => {
     if (own === i) out.push(divider(state, commit.date));
-    pushCommit(out, input, commit, 0, i < state.unpushed, undefined);
+    pushCommit(out, input, commit, 0, state.flat === true ? commit.unpushed === true : i < state.unpushed, undefined);
   });
   if (input.more) out.push({ kind: 'more', id: MORE_ID, depth: 0 });
   else if (input.rows.length === 0) out.push({ kind: 'notice', id: 'empty', depth: 0, text: 'No commits' });
@@ -140,7 +145,10 @@ function divider(state: HistoryStateDto, date: number | undefined): HistoryRow {
     base: base.name,
     own: base.own,
     auto: base.auto,
-    ...(date !== undefined ? { date } : {}),
+    // In a flat list the first commit below may be one a merge brought in, long
+    // after or before the branch left: its date says nothing.
+    ...(date !== undefined && state.flat !== true ? { date } : {}),
+    ...(state.flat === true ? { flat: true } : {}),
   };
 }
 
@@ -303,7 +311,9 @@ export function dividerTitle(row: Extract<HistoryRow, { kind: 'divider' }>, labe
   const what =
     row.own > 0
       ? `The ${plural(row.own, 'commit', 'commits')} above ${row.own === 1 ? 'is' : 'are'} on '${label}' only; the ones below are on '${row.base}' too.`
-      : `Every commit of '${label}' is on '${row.base}' too.`;
+      : row.flat === true
+        ? `All the commits listed are on '${row.base}' too.`
+        : `Every commit of '${label}' is on '${row.base}' too.`;
   const how = row.auto ? `'${row.base}' was worked out from where '${label}' was made.` : `'${row.base}' was picked.`;
   return `${what}\n${how}\nClick to compare with another branch.`;
 }
@@ -389,6 +399,24 @@ export function fileParts(file: CommitFileDto): { name: string; dir: string; let
               ? 'Type changed'
               : 'Modified';
   return { name, dir, letter, title: `${file.path}\n${word}` };
+}
+
+/**
+ * Where row `index` of `before` is in `after`, the list read again: itself, or,
+ * gone from it (a merge now hidden, an amended commit), the next row down that
+ * is still there, else the next one up, else the first.
+ */
+export function keptIndex(before: readonly string[], index: number, after: readonly string[]): number {
+  const at = new Map(after.map((id, i) => [id, i]));
+  for (let i = index; i < before.length; i++) {
+    const found = at.get(before[i]!);
+    if (found !== undefined) return found;
+  }
+  for (let i = Math.min(index, before.length) - 1; i >= 0; i--) {
+    const found = at.get(before[i]!);
+    if (found !== undefined) return found;
+  }
+  return 0;
 }
 
 /** Rows loaded so far with the page after them, each commit once. */

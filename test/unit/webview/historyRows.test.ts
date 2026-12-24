@@ -26,6 +26,7 @@ import {
   incomingText,
   isFoldable,
   isMerge,
+  keptIndex,
   longAge,
   MORE_ID,
   parentIndex,
@@ -365,5 +366,49 @@ describe('appendPage', () => {
   it('adds a page after the rows, each commit once', () => {
     const out = appendPage([commit(3), commit(2)], [commit(2), commit(1)]);
     expect(out.map((r) => r.subject)).toEqual(['Commit 3', 'Commit 2', 'Commit 1']);
+  });
+});
+
+describe('merge commits hidden: a flat list (POST-P14et)', () => {
+  const flat = (extra: Partial<HistoryStateDto> = {}): HistoryStateDto => state({ flat: true, ...extra });
+
+  it('takes "not pushed" from each row: the ones not pushed need not come first', () => {
+    const rows = buildRows(input({ state: flat({ unpushed: 0 }), rows: [commit(5), commit(4, { unpushed: true }), commit(3)] }));
+    expect(rows.flatMap((r) => (r.kind === 'commit' ? [r.unpushed] : []))).toEqual([false, true, false]);
+  });
+
+  it('draws the divider after its own commits, without an age, and claims nothing of the merges', () => {
+    const at = (own: number): Extract<HistoryRow, { kind: 'divider' }> => {
+      const rows = buildRows(input({ state: flat({ base: { name: 'main', own, auto: true } }), rows: [commit(5), commit(4), commit(3)] }));
+      expect(rows[own]!.kind).toBe('divider');
+      return rows[own] as Extract<HistoryRow, { kind: 'divider' }>;
+    };
+    expect(at(2).date).toBeUndefined();
+    expect(dividerText(at(2))).toBe('Branched from main');
+    expect(dividerTitle(at(0), 'login')).toContain("All the commits listed are on 'main' too.");
+  });
+
+  it('says why nothing comes in when all that would are merges', () => {
+    const rows = buildRows(
+      input({
+        state: flat({ incoming: { count: 1, from: 'origin/login', action: 'pull' } }),
+        rows: [commit(1)],
+        expanded: new Set([INCOMING_ID]),
+        incoming: { status: 'done', value: { rows: [], more: false } },
+      }),
+    );
+    expect(rows[1]).toMatchObject({ kind: 'notice', text: 'Only merge commits, which are hidden' });
+  });
+});
+
+describe('keptIndex: a row found again when the list is read again', () => {
+  it('follows the row itself', () => {
+    expect(keptIndex(['a', 'b', 'c'], 1, ['new', 'a', 'b', 'c'])).toBe(2);
+  });
+  it('goes to the next one down when it is gone, else the next one up, else the first', () => {
+    expect(keptIndex(['a', 'merge', 'c'], 1, ['a', 'side', 'c'])).toBe(2);
+    expect(keptIndex(['a', 'b', 'merge'], 2, ['a', 'b'])).toBe(1);
+    expect(keptIndex(['a', 'b'], 1, ['x', 'y'])).toBe(0);
+    expect(keptIndex([], 0, ['x'])).toBe(0);
   });
 });

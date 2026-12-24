@@ -12,12 +12,13 @@ const branch = (name: string): HistoryRefDto => ({ name, type: 'branch' });
 const remote = (name: string): HistoryRefDto => ({ name, type: 'remote' });
 
 describe('View Options', () => {
-  it('reads Show · Tag Names, ticked by default', () => {
-    expect(viewOptionItems(DEFAULT_HISTORY_VIEW).map((i) => i.label)).toEqual(['Show', 'Tag Names']);
+  it('reads Show · Merge Commits · Tag Names, ticked by default', () => {
+    expect(viewOptionItems(DEFAULT_HISTORY_VIEW).map((i) => i.label)).toEqual(['Show', 'Merge Commits', 'Tag Names']);
     const ticks = (view = DEFAULT_HISTORY_VIEW) =>
       viewOptionItems(view).flatMap((i) => (i.kind === 'item' ? [i.checked] : []));
-    expect(ticks()).toEqual([true]);
-    expect(ticks({ ...DEFAULT_HISTORY_VIEW, tagNames: false })).toEqual([false]);
+    expect(ticks()).toEqual([true, true]);
+    expect(ticks({ ...DEFAULT_HISTORY_VIEW, tagNames: false })).toEqual([true, false]);
+    expect(ticks({ ...DEFAULT_HISTORY_VIEW, mergeCommits: false })).toEqual([false, true]);
   });
 
   it('every row flips its own option, and nothing else does', () => {

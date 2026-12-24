@@ -754,6 +754,11 @@
       {
         "title": "%geet.config.branchHistory.title%",
         "properties": {
+          "geet.branchHistory.showMergeCommits": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branchHistory.showMergeCommits.description%"
+          },
           "geet.branchHistory.showTagNames": {
             "type": "boolean",
             "default": true,

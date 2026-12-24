@@ -257,6 +257,7 @@
   "geet.config.autofetch.enabled.description": "Periodically run `git fetch` in the background so incoming/outgoing counts stay fresh.",
   "geet.config.autofetch.intervalSeconds.description": "Auto-fetch interval in seconds.",
   "geet.config.branchHistory.title": "Geet History Panel",
+  "geet.config.branchHistory.showMergeCommits.description": "Show merge commits in the side bar's History panel, the commits each one brought in folded under it. When off, merge commits are left out, and the commits they brought in take their place in the list. Toggled from the panel's View Options (the eye button).",
   "geet.config.branchHistory.showTagNames.description": "Show tag names in the side bar's History panel. When off, a commit's tags are drawn as a tag icon without a name, and hovering over it shows their names. Toggled from the panel's View Options (the eye button).",
   "geet.config.localHistory.title": "Geet Local History",
   "geet.config.localHistory.enabled.description": "Record Local History snapshots around destructive git operations (the failsafe for reset --hard, rebase, checkout over dirty files, …).",

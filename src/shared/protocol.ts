@@ -2397,7 +2397,7 @@ export const HISTORY_METHODS = {
   state: 'history/state',
   /** host → webview: what the panel shows moved; the page asks again. */
   evtChanged: 'history/changed',
-  /** webview → host: the rows after the last one (`{ key, after }`) → `HistoryRowsDto`. */
+  /** webview → host: the rows after the last one (`{ key, after, next? }`) → `HistoryRowsDto`. */
   more: 'history/more',
   /** webview → host: the commits a merge brought in (`{ key, sha }`) → `HistoryRowsDto`. */
   merged: 'history/merged',
@@ -2417,11 +2417,16 @@ export const HISTORY_METHODS = {
 
 /** The History panel's View Options (POST-P14es): `geet.branchHistory.*`. */
 export interface HistoryViewDto {
+  /**
+   * `showMergeCommits`: a merge is a row, the commits it brought in under it.
+   * Off (POST-P14et), those commits take its place in the list.
+   */
+  mergeCommits: boolean;
   /** `showTagNames`: a commit's tags are named, or one tag icon whose names are a hover away. */
   tagNames: boolean;
 }
 
-export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { tagNames: true };
+export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { mergeCommits: true, tagNames: true };
 
 /** A branch or tag at a commit, as its row shows it. */
 export interface HistoryRefDto {
@@ -2440,12 +2445,16 @@ export interface HistoryCommitDto {
   readonly date: number;
   /** The other branches and the tags at this commit; the one shown and its upstream are left out. */
   readonly refs?: readonly HistoryRefDto[];
+  /** Not pushed yet, in a flat list; the usual one counts them (`HistoryStateDto.unpushed`). */
+  readonly unpushed?: true;
 }
 
 export interface HistoryRowsDto {
   readonly rows: readonly HistoryCommitDto[];
   /** More come after the last. */
   readonly more: boolean;
+  /** Where they go on from, in a flat list: sent back as it is. */
+  readonly next?: string;
 }
 
 /** What the panel shows: one branch, tag or detached HEAD in one repository. */
@@ -2493,10 +2502,17 @@ export interface HistoryStateDto {
     /** Worked out, not picked by the user. */
     readonly auto: boolean;
   };
-  /** How many of the first rows are not pushed yet. */
+  /** How many of the first rows are not pushed yet; in a flat list each row says so itself. */
   readonly unpushed: number;
   readonly rows: readonly HistoryCommitDto[];
   readonly more: boolean;
+  /**
+   * The rows are not the branch's first parents: merges are left out, and what
+   * they brought in is in their place (POST-P14et).
+   */
+  readonly flat?: true;
+  /** Where more rows go on from, in a flat list. */
+  readonly next?: string;
 }
 
 /** A file's diff, opened from a commit's row. */

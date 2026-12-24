@@ -32,6 +32,7 @@ describe('readHistoryView', () => {
 describe('historyViewWrites', () => {
   it('writes the options a tick changes, to their settings', () => {
     expect(historyViewWrites({ tagNames: false })).toEqual([{ key: 'showTagNames', value: false }]);
+    expect(historyViewWrites({ mergeCommits: false })).toEqual([{ key: 'showMergeCommits', value: false }]);
   });
 
   it('writes nothing for anything else', () => {

@@ -215,7 +215,8 @@ test.describe('POST-P14en History panel', () => {
     const width = page.viewportSize()!.width;
     expect(box.x + box.width).toBeGreaterThan(width - 12);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
-    // The keyboard is in it.
+    // The keyboard is in it, on its first row.
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(menu).toHaveCount(0);
     await expect
@@ -231,6 +232,52 @@ test.describe('POST-P14en History panel', () => {
     await expect(tagNames).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
+  });
+
+  test('Merge Commits off: no merge row, its commits in its place, the divider after them (POST-P14et)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).focus();
+    await title(page, 'history/viewOptions');
+    await page.getByRole('menu', { name: 'View Options' }).getByRole('menuitemcheckbox', { name: 'Merge Commits' }).click();
+    await expect(commitRow(page, 3)).toHaveCount(0);
+    expect((await rowKinds(page)).slice(0, 8)).toEqual([
+      'incoming:incoming',
+      `commit:c:${S(1)}`,
+      `commit:c:${S(2)}`,
+      `commit:c:${S(901)}`,
+      `commit:c:${S(900)}`,
+      `commit:c:${S(4)}`,
+      'divider:divider',
+      `commit:c:${S(5)}`,
+    ]);
+    await expect(row(page, 'divider')).toHaveText('Branched from main');
+    await expect(commitRow(page, 1).locator('.gth-unpushed')).toHaveCount(1);
+    const set = (await posted(page)).find((m) => m.method === 'history/setView');
+    expect(set?.params).toEqual({ mergeCommits: false });
+
+    // Every page of it, though one of them comes back empty.
+    const list = page.locator('.gth-rows');
+    await expect(async () => {
+      await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+      await expect(commitRow(page, 150)).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(row(page, 'more')).toHaveCount(0);
+  });
+
+  test('the row the keyboard is on stays under it when merges are hidden above it (POST-P14et)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 6).focus();
+    await commitRow(page, 5).click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);
+    await page.evaluate(() =>
+      (window as unknown as { __historyChange: (p: unknown) => void }).__historyChange({ view: { mergeCommits: false, tagNames: true } }),
+    );
+    await expect(commitRow(page, 901)).toBeVisible();
+    await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);
+    await expect(commitRow(page, 5)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(commitRow(page, 6)).toBeFocused();
   });
 
   test('several repositories: the top row names this one and picks another', async ({ page }) => {

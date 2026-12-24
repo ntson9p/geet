@@ -1379,6 +1379,10 @@ pushed or not pulled yet?* It is a list, not a graph.
   New Log Tab** (the branch, in a Log tab of its own) and **Refresh**.
 * **View Options** (the eye) opens a menu of ticks, each a setting (`geet.branchHistory.*`), the
   same for every branch and repository:
+  - **Merge Commits** (`geet.branchHistory.showMergeCommits`, on): off, merges have no row, and
+    the commits each one brought in are where it was. The branch's own commits still come first,
+    above the divider; a commit it took in by merging its base is below it, being on the base too.
+    `↑` is on each commit not pushed.
   - **Tag Names** (`geet.branchHistory.showTagNames`, on): off, a commit's tags are one tag icon
     without a name, the names on hover. The Log has its own.
 * **Which branch:** the one checked out (detached HEAD: *HEAD (detached at 1a2b3c4d)*; mid-rebase,

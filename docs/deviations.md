@@ -1780,7 +1780,10 @@ what it shows, a page at a time, so it costs the same on a repository with 200 0
 
 What its rows show is ticked under **View Options**, the eye in its title bar (POST-P14es), as
 the Log's Presentation Settings are. The menu is drawn in the panel, under the button: VS Code
-gives an extension's own menu items no tick.
+gives an extension's own menu items no tick. With **Merge Commits** unticked (POST-P14et) the
+list is no longer the first parents alone: the commits a merge brought in stand where it was
+(`--topo-order`), since leaving them out would drop the work of every merged branch, and git's
+plain `--no-merges` would mix them with the others by date.
 
 **Revisitable:** if the owner wants a graph here after all (VS Code's *Auto* graph was weighed and
 not taken, 2026-12-14), or the Log's Branch filter grows a side-bar form.
