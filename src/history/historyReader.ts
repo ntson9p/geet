@@ -95,17 +95,17 @@ export class HistoryReader {
   async read(target: HistoryTarget, want: number): Promise<HistoryRead> {
     const { repo } = target;
     const tip = revOf(target);
-    const pageRead = this.page(repo, firstParentArgs([tip], want + 1), target.hide);
-    const unpushedRead = this.unpushedOf(target);
-    const base = await this.baseOf(target);
-    const [page, own, unpushed] = await Promise.all([
-      pageRead,
-      base === undefined
-        ? Promise.resolve(undefined)
-        : base.ref.sha === target.ref?.sha
-          ? Promise.resolve(0)
-          : this.count(repo, ['rev-list', '--count', '--first-parent', tip, `^${base.ref.fullName}`, '--']),
-      unpushedRead,
+    const baseRead = this.baseOf(target);
+    const ownRead = baseRead.then((base) => {
+      if (base === undefined) return undefined;
+      if (base.ref.sha === target.ref?.sha) return 0;
+      return this.count(repo, ['rev-list', '--count', '--first-parent', tip, `^${base.ref.fullName}`, '--']);
+    });
+    const [page, base, own, unpushed] = await Promise.all([
+      this.page(repo, firstParentArgs([tip], want + 1), target.hide),
+      baseRead,
+      ownRead,
+      this.unpushedOf(target, ownRead),
     ]);
     const rows = page.slice(0, want);
     return {
@@ -135,7 +135,7 @@ export class HistoryReader {
       apart === undefined
         ? undefined
         : this.flatPage(target, filter, [tip], { not: [apart], count: want + 1, skip: 0 }, token),
-      this.unpushedShas(target, tip, apart),
+      this.unpushedShas(target, tip, base?.ref.sha),
     ]);
     const plan: FlatPlan = {
       tip,
@@ -426,19 +426,27 @@ export class HistoryReader {
    * How many of the first rows are not pushed: not on the upstream, or, for a
    * branch with none, on no remote at all. None for a remote branch, a tag or a
    * detached HEAD, and none in a repository with no remote.
+   *
+   * After a rebase onto a newer main, main's commits are not on the branch's
+   * upstream either, but they are on origin/main: past the branch's `own`
+   * commits only those on no remote count (POST-P14ex, as `unpushedShas` has
+   * it). Down the first parents each of these sets is the first rows, so the
+   * longer one is both.
    */
-  private async unpushedOf(target: HistoryTarget): Promise<number> {
+  private async unpushedOf(target: HistoryTarget, ownRead: Promise<number | undefined>): Promise<number> {
     const { repo, ref } = target;
     if (ref?.type !== 'head') return 0;
+    const firstNotOn = (...refs: string[]): Promise<number | undefined> =>
+      this.count(repo, ['rev-list', '--count', '--first-parent', ref.fullName, '--not', ...refs, '--']);
     const upstream = upstreamRef(target);
-    if (upstream !== undefined) {
-      if (ref.ahead === 0) return 0;
-      return (await this.count(repo, ['rev-list', '--count', '--first-parent', ref.fullName, `^${upstream.fullName}`, '--'])) ?? 0;
+    if (upstream === undefined) {
+      if (!repo.model.snapshot.refs.some((r) => r.type === 'remote')) return 0;
+      return (await firstNotOn('--remotes')) ?? 0;
     }
-    if (!repo.model.snapshot.refs.some((r) => r.type === 'remote')) return 0;
-    return (
-      (await this.count(repo, ['rev-list', '--count', '--first-parent', ref.fullName, '--not', '--remotes', '--'])) ?? 0
-    );
+    if (ref.ahead === 0) return 0;
+    const [ahead = 0, own] = await Promise.all([firstNotOn(upstream.fullName), ownRead]);
+    if (own === undefined || own >= ahead) return ahead;
+    return Math.max(own, (await firstNotOn('--remotes')) ?? 0);
   }
 
   /**

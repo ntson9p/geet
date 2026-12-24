@@ -51,6 +51,9 @@ pre-release convention (odd minor = pre-release).
 - **`\d` is a digit in the Log's regular expressions** (`.*` beside the text field): `JIRA-\d+` found
   nothing, and said nothing was wrong. They are Perl's now, as in the History panel, so
   `(?:…)` and `(?!…)` work too. A git built without them, such as Apple's, gets `\d` spelled out.
+- **The History panel's `↑` stays off commits that are already on `origin/main`.** After a rebase onto
+  a newer `main`, or a fast-forward to it, `main`'s pushed commits had the mark too, as they are not
+  on the branch's own upstream yet. Now the branch's own commits have it, and those on no remote.
 
 ## [0.2.7] — 2026-12-14
 

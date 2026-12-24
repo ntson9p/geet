@@ -3788,3 +3788,14 @@ POST-P14ew ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ev; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint clean.
 
 Testing (these run and passed, the suites not run): `logFilter`, `patterns`, `historyFilter`, `pathspecCallSites`, and against real git `logService.test.ts` (`\d`, a look-ahead, `\b`; a git that refuses `--perl-regexp`, two reads at once; an expression that is none) and `historyReader.test.ts`.
+
+POST-P14ex ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ew; not pushed): **The History panel's `↑` stays off `main`'s pushed commits after a rebase.** The last of the three.
+
+- **Cause:** a row was *not pushed* when it was not on the branch's upstream. Rebased onto a newer `main`, the branch has `main`'s new commits, and `origin/login` has not, until the next push; but they are on `origin/main`.
+- **Fix** (`HistoryReader.unpushedOf`): of the branch's own commits, those not on its upstream; of the base's, those on no remote, as the list with merges hidden had it since POST-P14et. Down the first parents each set is the first rows of the list, so one number still says it, the longer of the two. The second question goes to git only when the branch has more commits its upstream lacks than commits of its own; otherwise nothing more is read than before.
+- **Also, with merges hidden or a filter on** (`unpushedShas`): a branch fast-forwarded to its base, so with nothing of its own, had the mark on all of `main`'s new commits.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): **Unit** all of `test/unit/history` and `pathspecCallSites`; `historyReader.test.ts` against real git takes one branch through a push, a rebase onto a pushed `main`, one onto a `main` with a commit not pushed, a force push and a fast-forward, with `main` and with `origin/main` as the base, merges shown and hidden. **A real VS Code 1.146 window,** driven by script, 6 checks for POST-P14ev, ew and ex: the marks after a rebase, `dependabot[bot]` picked from the User list, alone and beside an expression, and `jira-\d+` typed.

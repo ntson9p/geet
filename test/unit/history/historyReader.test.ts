@@ -195,6 +195,59 @@ describe('HistoryReader (real git)', () => {
     expect(onMain.rows[0]!.refs).toEqual([{ name: 'fromMain', type: 'branch' }]);
   }, 60_000);
 
+  // POST-P14ex: main's commits are not on the branch's upstream then, but they are on origin/main.
+  it('after a rebase onto a newer main, only what is on no remote or is the branch’s own is not pushed', async () => {
+    const reader = new HistoryReader();
+    /** The marked rows, the same with main or origin/main as the base, and with merges hidden. */
+    const marks = async (): Promise<string[]> => {
+      refreshRefs();
+      const all = await Promise.all(
+        ['refs/heads/main', 'refs/remotes/origin/main'].flatMap((base) => [
+          reader.read(target('topic', base), 100).then((r) => subjects(r.rows.slice(0, r.unpushed))),
+          reader
+            .readFlat(target('topic', base), 100)
+            .then((r) => subjects(r.rows.filter((row) => row.unpushed === true))),
+        ]),
+      );
+      for (const one of all) expect(one).toEqual(all[0]);
+      return all[0]!;
+    };
+    try {
+      // topic: one commit from before the newest of main, pushed.
+      fixture.git('checkout', '-q', '-b', 'topic', 'main~1');
+      fixture.commit('Topic', { 'src/topic.ts': 't\n' });
+      fixture.git('push', '-q', '-u', 'origin', 'topic');
+      expect(await marks()).toEqual([]);
+
+      fixture.git('rebase', '-q', 'main');
+      expect(await marks()).toEqual(['Topic']);
+      expect(ref('topic').ahead).toBe(2);
+
+      // main has a commit of its own that is not pushed: on no remote, so it counts.
+      fixture.checkout('main');
+      fixture.commit('Main: header', { 'src/header.ts': 'h\n' });
+      fixture.git('rebase', '-q', 'main', 'topic');
+      expect(await marks()).toEqual(['Topic', 'Main: header']);
+
+      // Pushed as it is now, nothing is left.
+      fixture.git('push', '-q', '-f', 'origin', 'topic');
+      expect(await marks()).toEqual([]);
+
+      // Moved on to main with nothing of its own: main's pushed commit has no mark.
+      fixture.git('push', '-q', '-f', 'origin', 'main~2:refs/heads/topic');
+      fixture.git('reset', '-q', '--hard', 'main~1');
+      expect(await marks()).toEqual([]);
+      expect(ref('topic').ahead).toBe(1);
+    } finally {
+      fixture.git('checkout', '-q', '-f', 'main');
+      fixture.git('reset', '-q', '--hard', 'origin/main');
+      fixture.checkout('feature');
+      fixture.git('branch', '-q', '-D', 'topic');
+      fixture.git('push', '-q', 'origin', '--delete', 'topic');
+      refreshRefs();
+    }
+  }, 60_000);
+
   it("lists a commit's files against its first parent, and a root commit's as added", async () => {
     const reader = new HistoryReader();
     expect(await reader.files(handle, shas['Validate']!)).toEqual([{ status: 'M', path: 'src/login.ts' }]);

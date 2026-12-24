@@ -1366,7 +1366,9 @@ pushed or not pulled yet?* It is a list, not a graph.
   `main`, `master`). VS Code takes the last time HEAD came to the branch, so a later switch
   changes its guess.
 * **Not pushed:** an `↑` in place of the commit's icon on the first rows that are not on the
-  upstream, or, for a branch without one, on no remote at all.
+  upstream, or, for a branch without one, on no remote at all. Of the base's commits, there since
+  a rebase onto a newer one or a fast-forward to it, only those on no remote: `main`'s others are
+  on `origin/main`.
 * **Incoming:** a row on top, **2 incoming from origin/login**, when the upstream has commits the
   branch has not (the last fetch's count). It unfolds to them; its **Pull** runs Geet's Pull for
   the branch checked out, **Update** Update Branch for another.
