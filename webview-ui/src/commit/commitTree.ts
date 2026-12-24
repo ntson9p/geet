@@ -59,6 +59,7 @@ import {
   countFiles,
   diffWalk,
   selectedFiles,
+  walk,
   type CheckState,
   type ToggleDelta,
   type TreeNode,
@@ -991,6 +992,40 @@ function sideContext(side: StagingSide | undefined): Record<string, unknown> {
 }
 
 /**
+ * POST-P14eo: the rows Copy Path copies, each its own path, when the files in the
+ * payload do not say it: the selection holds folder rows, or files of another
+ * repository (copying a path is safe across repositories, where the file actions
+ * keep to one). In the list's order, a run per repository. Changelist and
+ * repository rows have no path of a change to copy.
+ */
+function copiedRows(
+  model: CommitTreeModel,
+  selection: ReadonlySet<string>,
+  repoRoot: string,
+): { readonly rowPaths: ReadonlyArray<{ readonly repoRoot: string; readonly paths: readonly string[] }> } | undefined {
+  if (selection.size < 2) return undefined;
+  const runs: Array<{ repoRoot: string; paths: string[] }> = [];
+  let differs = false;
+  walk(model.nodes, (node) => {
+    if (!selection.has(node.path)) return;
+    const file = model.files.get(node.path);
+    const folder = model.folders.get(node.path);
+    const row =
+      file !== undefined
+        ? { repoRoot: file.repoRoot, path: file.relPath }
+        : folder !== undefined
+          ? { repoRoot: folder.repoRoot, path: folder.rel }
+          : undefined;
+    if (row === undefined) return;
+    if (file === undefined || row.repoRoot !== repoRoot) differs = true;
+    const last = runs[runs.length - 1];
+    if (last?.repoRoot === row.repoRoot) last.paths.push(row.path);
+    else runs.push({ repoRoot: row.repoRoot, paths: [row.path] });
+  });
+  return differs ? { rowPaths: runs } : undefined;
+}
+
+/**
  * POST-P14bf: the native context payload for a folder row: the files under it,
  * which IntelliJ's actions act on when a folder node is selected (until
  * P14-T2a folder rows carried nothing, and VS Code showed its own Cut, Copy and
@@ -1022,6 +1057,7 @@ export function folderRowContext(
     // Add to .gitignore wants every file new; Add to VCS, any.
     fileUnversioned: refs.every((r) => r.change.kind === 'untracked'),
     folderHasUnversioned: refs.some((r) => r.change.kind === 'untracked'),
+    ...(selection.has(node.path) ? copiedRows(model, selection, folder.repoRoot) : undefined),
     // POST-P14bq: Reveal shows the folder itself, whatever is selected. With
     // every file under it gone, so most likely is the folder.
     ...(folderGoneFromDisk(model, node) ? { folderDeleted: true } : {}),
@@ -1139,6 +1175,7 @@ export function fileRowContext(
     // working untouched; the clicked row is always the one it names.
     relPath: ref.relPath,
     relPaths: paths.map((f) => f.relPath),
+    ...(selection.has(nodePath) ? copiedRows(model, selection, ref.repoRoot) : undefined),
     // Gates `Add to VCS` and `Add to .gitignore`: both are meaningless on a
     // file git already tracks, and a mixed selection would half-apply.
     fileUnversioned: paths.every((f) => f.change.kind === 'untracked'),

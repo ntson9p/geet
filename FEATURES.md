@@ -730,8 +730,8 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
   `workbench.colorCustomizations` changes it, and transparent hides the lines.
 * **Context menus:** right-click a changelist row for Commit / Set Active / New / Rename /
   Delete / Shelve, or a file row for Add to VCS / Open Changes / Open File / Reveal in File
-  Explorer / Move to Another Changelist / Roll Back / Add to .gitignore (P14-T2a). These were the
-  changelists tree view's menus; they moved here with it. As in IntelliJ, an action on a row acts
+  Explorer / Copy Path / Copy Relative Path / Move to Another Changelist / Roll Back / Add to
+  .gitignore (P14-T2a). These were the changelists tree view's menus; they moved here with it. As in IntelliJ, an action on a row acts
   on every file beneath it:
   - **Reveal in File Explorer** (**Reveal in Finder** on macOS, **Open Containing Folder** on
     Linux, VS Code's own names for it) opens the system's file manager on a file row's folder
@@ -756,6 +756,11 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
     open in the window (a repository whose root is above the folder opened) says so. It shows the
     row clicked, not the rest of a selection, and no key is bound, as in VS Code.
     ([D41](docs/deviations.md#d41--the-commit-windows-rows-open-the-file-manager))
+  - **Copy Path** · **Copy Relative Path** (POST-P14eo), on file and folder rows, a deleted
+    file's too: VS Code's Explorer items, as the Log's Changed Files have them. They copy every
+    row selected, each its own path, one a line, across repositories. A relative path is the one
+    below the workspace folder, with the separator VS Code's
+    `explorer.copyRelativePathSeparator` setting names.
   - **Unversioned Files** (the row, a repository's share of it, or its row under a repository)
     has **Add to VCS**, into the default list, and **Move to Another Changelist…**, and none of
     a changelist's own actions: it is not one.

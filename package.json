@@ -1215,6 +1215,14 @@
         "category": "Geet"
       },
       {
+        "command": "geet.commit.copyPath",
+        "title": "%geet.command.commit.copyPath.title%"
+      },
+      {
+        "command": "geet.commit.copyRelativePath",
+        "title": "%geet.command.commit.copyRelativePath.title%"
+      },
+      {
         "command": "geet.add",
         "title": "%geet.command.add.title%",
         "category": "Geet",
@@ -2668,6 +2676,14 @@
           "when": "false"
         },
         {
+          "command": "geet.commit.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "geet.commit.copyRelativePath",
+          "when": "false"
+        },
+        {
           "command": "geet.commit.fromMessageBox",
           "when": "false"
         },
@@ -3986,6 +4002,16 @@
           "group": "1_open@4"
         },
         {
+          "command": "geet.commit.copyPath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile'",
+          "group": "1_path@1"
+        },
+        {
+          "command": "geet.commit.copyRelativePath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile'",
+          "group": "1_path@2"
+        },
+        {
           "command": "geet.changelist.moveTo",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && geet.paradigm == changelists && !fileConflicted",
           "group": "2_file@1"
@@ -4034,6 +4060,16 @@
           "command": "geet.revealFolderInExplorer",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted",
           "group": "1_open@3"
+        },
+        {
+          "command": "geet.commit.copyPath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder'",
+          "group": "1_path@1"
+        },
+        {
+          "command": "geet.commit.copyRelativePath",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder'",
+          "group": "1_path@2"
         },
         {
           "command": "geet.changelist.moveTo",

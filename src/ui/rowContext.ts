@@ -4,6 +4,9 @@
  * a row standing for one repository passes `{ repoRoot }` (the Commit window's
  * repository rows do). Free of `vscode`, so it is unit-tested.
  */
+import { insideRepo } from './revealTarget';
+
+/** The repository a row stands for. */
 export function repoRootOf(arg: unknown): string | undefined {
   if (typeof arg !== 'object' || arg === null || Array.isArray(arg)) return undefined;
   const root = (arg as { repoRoot?: unknown }).repoRoot;
@@ -50,4 +53,48 @@ export function folderOf(args: readonly unknown[]): string | undefined {
     if (clean.length > 0 && !clean.split('/').includes('..')) return clean;
   }
   return undefined;
+}
+
+/** A row Copy Path copies: a file or a folder, repository-relative with `/` separators. */
+export interface CopiedRow {
+  readonly repoRoot: string;
+  readonly relPath: string;
+}
+
+/**
+ * POST-P14eo: the rows Copy Path and Copy Relative Path copy, among the
+ * arguments a Commit-window row's menu passes, in the order the list shows them.
+ * `rowPaths` names them when the selection holds more than one repository's
+ * files (folder rows, other repositories): each row's own path. Without it, a
+ * folder row is its folder, and a file row the files selected with it
+ * (`relPaths`). A file shown twice (staged and not) is copied once; a path that
+ * would leave its repository, never.
+ */
+export function copiedRowsOf(args: readonly unknown[]): CopiedRow[] {
+  for (const arg of args) {
+    if (typeof arg !== 'object' || arg === null || Array.isArray(arg)) continue;
+    const c = arg as { repoRoot?: unknown; relPath?: unknown; relPaths?: unknown; folder?: unknown; rowPaths?: unknown };
+    if (typeof c.repoRoot !== 'string' || c.repoRoot.length === 0) continue;
+    const runs: Array<{ repoRoot?: unknown; paths?: unknown }> = Array.isArray(c.rowPaths)
+      ? c.rowPaths.filter((r): r is object => typeof r === 'object' && r !== null)
+      : [
+          {
+            repoRoot: c.repoRoot,
+            paths: typeof c.folder === 'string' ? [c.folder] : Array.isArray(c.relPaths) ? c.relPaths : [c.relPath],
+          },
+        ];
+    const out: CopiedRow[] = [];
+    const seen = new Set<string>();
+    for (const { repoRoot, paths } of runs) {
+      if (typeof repoRoot !== 'string' || repoRoot.length === 0 || !Array.isArray(paths)) continue;
+      for (const raw of paths) {
+        const relPath = typeof raw === 'string' ? insideRepo(raw) : undefined;
+        if (relPath === undefined || seen.has(`${repoRoot}\0${relPath}`)) continue;
+        seen.add(`${repoRoot}\0${relPath}`);
+        out.push({ repoRoot, relPath });
+      }
+    }
+    if (out.length > 0) return out;
+  }
+  return [];
 }

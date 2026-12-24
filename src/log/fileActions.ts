@@ -36,6 +36,7 @@ import { SNAPSHOT_LABELS } from '../localHistory/hooks';
 import { changeRevs } from '../shared/changeRevs';
 import type { CommitFileDto } from '../shared/protocol';
 import { confirmModal } from '../ui/confirm';
+import { copyPaths } from '../ui/copyPaths';
 import { filesCount } from '../ui/counts';
 import { showInfo } from '../ui/notices';
 import { notifySuccess } from '../ui/notify';
@@ -44,11 +45,8 @@ import {
   diffPathSlices,
   fileMenuArgsOf,
   filesActedOn,
-  joinCopiedPaths,
   LOG_FILE_COMMANDS,
   paneOrder,
-  relativePathText,
-  relativeWithin,
   restoreGroups,
   shortRev,
   showDiffWalk,
@@ -219,44 +217,14 @@ export function registerLogFileActions(
   // ---- Copy Path · Copy Relative Path ----------------------------------------
 
   // VS Code's Explorer items: each row's own path, one a line.
-  register(LOG_FILE_COMMANDS.copyPath, async (arg) => {
+  const copy = async (arg: unknown, as: 'path' | 'relativePath'): Promise<void> => {
     const args = fileMenuArgsOf(arg);
     const repo = args !== undefined ? core.getRepo(args.repoRoot) : undefined;
     if (!args || !repo) return;
-    const lines = args.rowPaths.map((p) => fullPath(repo, p));
-    await vscode.env.clipboard.writeText(joinCopiedPaths(lines, process.platform));
-  });
-  register(LOG_FILE_COMMANDS.copyRelativePath, async (arg) => {
-    const args = fileMenuArgsOf(arg);
-    const repo = args !== undefined ? core.getRepo(args.repoRoot) : undefined;
-    if (!args || !repo) return;
-    const setting = vscode.workspace.getConfiguration('explorer').get('copyRelativePathSeparator');
-    const lines = args.rowPaths.map((p) =>
-      relativePathText(relativeToWorkspace(fullPath(repo, p)), setting, process.platform),
-    );
-    await vscode.env.clipboard.writeText(joinCopiedPaths(lines, process.platform));
-  });
-
-  /**
-   * The path below its workspace folder, as VS Code's Explorer copies it. A
-   * repository's root is its real path; a workspace folder opened through a
-   * link or a Windows 8.3 short name spells the same folder otherwise, and
-   * VS Code then gives the full path back: the folders' real paths answer.
-   */
-  function relativeToWorkspace(full: string): string {
-    const viaVsCode = vscode.workspace.asRelativePath(vscode.Uri.file(full), false);
-    if (!path.isAbsolute(viaVsCode)) return viaVsCode;
-    const real: string[] = [];
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
-      if (folder.uri.scheme !== 'file') continue;
-      try {
-        real.push(fs.realpathSync.native(folder.uri.fsPath));
-      } catch {
-        // A folder gone from the disk holds nothing.
-      }
-    }
-    return relativeWithin(full, real, path) ?? viaVsCode;
-  }
+    await copyPaths(args.rowPaths.map((p) => fullPath(repo, p)), as);
+  };
+  register(LOG_FILE_COMMANDS.copyPath, (arg) => copy(arg, 'path'));
+  register(LOG_FILE_COMMANDS.copyRelativePath, (arg) => copy(arg, 'relativePath'));
 
   // ---- Cherry-Pick · Revert · Get · Create Patch -----------------------------
 

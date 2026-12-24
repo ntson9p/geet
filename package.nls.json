@@ -46,6 +46,8 @@
   "geet.command.revealFileInOS.linux.title": "Open Containing Folder",
   "geet.command.revealInExplorer.title": "Reveal in Explorer View",
   "geet.command.revealFolderInExplorer.title": "Reveal Folder in Explorer View",
+  "geet.command.commit.copyPath.title": "Copy Path",
+  "geet.command.commit.copyRelativePath.title": "Copy Relative Path",
   "geet.command.add.title": "Stage Changes",
   "geet.command.addToVcs.title": "Add to VCS",
   "geet.command.gitignoreAdd.title": "Add to .gitignore",

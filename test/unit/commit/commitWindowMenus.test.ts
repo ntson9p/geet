@@ -107,6 +107,8 @@ describe('the Commit window menus (POST-P14bf)', () => {
       'Add to VCS',
       'Open Changes',
       'Reveal in Explorer View',
+      'Copy Path',
+      'Copy Relative Path',
       'Move to Another Changelist…',
       'Roll Back…',
       'Add to .gitignore',
@@ -115,6 +117,8 @@ describe('the Commit window menus (POST-P14bf)', () => {
     expect(shown('commitFolder', { ...folder, folderHasUnversioned: false, fileUnversioned: false })).toEqual([
       'Open Changes',
       'Reveal in Explorer View',
+      'Copy Path',
+      'Copy Relative Path',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
@@ -123,6 +127,8 @@ describe('the Commit window menus (POST-P14bf)', () => {
       'Add to VCS',
       'Open Changes',
       'Reveal in Explorer View',
+      'Copy Path',
+      'Copy Relative Path',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
@@ -371,6 +377,8 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
       'Open File',
       'Reveal in File Explorer',
       'Reveal in Explorer View',
+      'Copy Path',
+      'Copy Relative Path',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
@@ -378,6 +386,8 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
       'Open Changes',
       'Reveal in Finder',
       'Reveal in Explorer View',
+      'Copy Path',
+      'Copy Relative Path',
       'Move to Another Changelist…',
       'Roll Back…',
     ]);
@@ -520,6 +530,48 @@ describe('Reveal in Explorer View (POST-P14dq)', () => {
     for (const command of ['geet.revealInExplorer', 'geet.revealFolderInExplorer']) {
       expect(palette.find((e) => e.command === command)?.when).toBe('false');
       expect(keys.some((k) => k.command === command)).toBe(false);
+    }
+  });
+});
+
+/** POST-P14eo: VS Code's Explorer items on the Commit window's rows. */
+describe('Copy Path and Copy Relative Path (POST-P14eo)', () => {
+  const COPY = ['Copy Path', 'Copy Relative Path'];
+  const local = { ...base, isWindows: true, 'geet.canRevealInOS': true };
+
+  it('are a group of their own after the Reveal items, on file and folder rows', () => {
+    for (const section of ['commitFile', 'commitFolder']) {
+      const titles = shown(section, { ...local, webviewSection: section });
+      const at = titles.indexOf('Reveal in Explorer View');
+      expect(titles.slice(at + 1, at + 3)).toEqual(COPY);
+      const groups = menu(section)
+        .filter((m) => m.command.startsWith('geet.commit.copy'))
+        .map((m) => m.group);
+      expect(groups).toEqual(['1_path@1', '1_path@2']);
+    }
+  });
+
+  it('are on every kind of row: deleted, new, conflicted, staged, and in a remote window', () => {
+    const file = { ...local, webviewSection: 'commitFile' };
+    const kinds: ReadonlyArray<Record<string, string | boolean>> = [
+      { fileDeleted: true },
+      { fileUnversioned: true },
+      { fileConflicted: true },
+      { 'geet.paradigm': 'staging', stagingSide: 'staged' },
+      { 'geet.canRevealInOS': false },
+    ];
+    for (const keys of kinds) {
+      expect(shown('commitFile', { ...file, ...keys })).toEqual(expect.arrayContaining(COPY));
+    }
+    expect(shown('commitFolder', { ...local, webviewSection: 'commitFolder', folderDeleted: true })).toEqual(
+      expect.arrayContaining(COPY),
+    );
+  });
+
+  it('keep out of the Command Palette: they need a row', () => {
+    const palette = manifest.contributes.menus['commandPalette'] ?? [];
+    for (const command of ['geet.commit.copyPath', 'geet.commit.copyRelativePath']) {
+      expect(palette.find((e) => e.command === command)?.when).toBe('false');
     }
   });
 });

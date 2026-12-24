@@ -346,6 +346,40 @@ suite('P1 core SCM', () => {
     }
   });
 
+  test('POST-P14eo: Copy Path and Copy Relative Path copy each selected row’s own path, one a line', async function () {
+    this.timeout(30_000);
+    const core = await activateGeet();
+    const root = core.repoForPath(repoRoot)!.root;
+    const eol = process.platform === 'win32' ? '\r\n' : '\n';
+    const sep = process.platform === 'win32' ? '\\' : '/';
+    const copied = async (command: string, payload: Record<string, unknown>): Promise<string> => {
+      await vscode.env.clipboard.writeText('');
+      await vscode.commands.executeCommand(command, payload);
+      return vscode.env.clipboard.readText();
+    };
+    // Two files selected, one of them not on disk (a deleted file has a path too).
+    const files = {
+      webviewSection: 'commitFile',
+      repoRoot,
+      relPath: 'copy-me/gone.txt',
+      relPaths: ['copy-me/a.txt', 'copy-me/gone.txt'],
+      fileDeleted: true,
+    };
+    assert.strictEqual(
+      await copied('geet.commit.copyPath', files),
+      [path.join(root, 'copy-me', 'a.txt'), path.join(root, 'copy-me', 'gone.txt')].join(eol),
+    );
+    assert.strictEqual(
+      await copied('geet.commit.copyRelativePath', files),
+      [`copy-me${sep}a.txt`, `copy-me${sep}gone.txt`].join(eol),
+    );
+    // A folder row: its folder, not the first file it also carries.
+    const folder = { webviewSection: 'commitFolder', repoRoot, relPath: 'copy-me/a.txt', relPaths: ['copy-me/a.txt'], folder: 'copy-me' };
+    assert.strictEqual(await copied('geet.commit.copyPath', folder), path.join(root, 'copy-me'));
+    // Out of the repository: nothing is copied.
+    assert.strictEqual(await copied('geet.commit.copyPath', { repoRoot, relPath: '../outside.txt' }), '');
+  });
+
   test('POST-P14dq: Reveal in Explorer View shows the row, and a deleted row the folder it was in', async function () {
     this.timeout(60_000);
     const core = await activateGeet();

@@ -96,7 +96,7 @@ export function revealTargetOf(args: readonly unknown[]): RevealTarget | undefin
 }
 
 /** A repository-relative path cleaned to `/` separators, or undefined when it is empty or would leave the repository. */
-function insideRepo(raw: string): string | undefined {
+export function insideRepo(raw: string): string | undefined {
   const clean = raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');
   if (clean.length === 0 || /^[A-Za-z]:/u.test(clean)) return undefined;
   return clean.split('/').includes('..') ? undefined : clean;

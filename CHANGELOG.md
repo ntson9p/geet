@@ -6,6 +6,12 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Added
+
+- **Copy Path and Copy Relative Path in the Commit window:** right-click a changed file or folder,
+  as in VS Code's Explorer. With several rows selected, every path is copied, one a line. Deleted
+  files have them too.
+
 ## [0.2.7] — 2026-12-14
 
 ### Added — the History panel
