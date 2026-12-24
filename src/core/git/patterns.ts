@@ -38,7 +38,25 @@ export function extendedPattern(pattern: string): string {
   return out;
 }
 
+/** An expression to look for in the messages, for a git with Perl's or without. */
+export function expressionArgs(pattern: string, perl: boolean): string[] {
+  return perl
+    ? ['--perl-regexp', `--grep=${pattern}`]
+    : ['--extended-regexp', `--grep=${extendedPattern(pattern)}`];
+}
+
 /** Whether git has no Perl regular expressions. */
 export function lacksPerl(stderr: string): boolean {
   return /cannot use Perl-compatible regexes/iu.test(stderr);
+}
+
+/**
+ * Why git would not look for a regular expression, in its words, or undefined
+ * for another failure: `fatal: command line, 'a(': missing closing parenthesis`.
+ */
+export function expressionRefusal(stderr: string): string | undefined {
+  const line = /^fatal: command line, (.*)$/mu.exec(stderr)?.[1];
+  if (line === undefined) return undefined;
+  const why = line.slice(line.lastIndexOf("': ") + 1).replace(/^:?\s*/u, '').trim();
+  return why.length > 0 ? why : 'not a regular expression';
 }

@@ -8,6 +8,7 @@ import {
   hidesCommit,
   isRevisionRange,
   isUnfiltered,
+  listedFilter,
   missingFromBatchCheck,
   namedRevisions,
   parseRangeCounts,
@@ -383,5 +384,35 @@ describe('a Branch selection another repository lacks', () => {
     const all: LogFilter = { sort: 'date', refs: 'ALL' };
     expect(withoutMissingRefs(head, ['x'])).toBe(head);
     expect(withoutMissingRefs(all, ['x'])).toBe(all);
+  });
+});
+
+// POST-P14ey: half an expression is typed on the way to every whole one.
+describe('listedFilter', () => {
+  const half = { q: 'jira-(', regex: true, matchCase: false };
+  const good = { q: 'jira', regex: true, matchCase: false };
+  const asked: LogFilter = { sort: 'date', refs: 'HEAD', authors: ['Ana'], text: half };
+
+  it('is the filter asked for when git can read it', () => {
+    expect(listedFilter(asked, false, { sort: 'topo', text: good })).toBe(asked);
+  });
+
+  it('has the last text git could read otherwise, and the rest as asked', () => {
+    expect(listedFilter(asked, true, { sort: 'topo', refs: 'ALL', text: good })).toEqual({ ...asked, text: good });
+    expect(asked.text).toBe(half);
+  });
+
+  it('has no text when there was none before', () => {
+    const { text: _half, ...rest } = asked;
+    expect(listedFilter(asked, true, { sort: 'date', refs: 'HEAD' })).toEqual(rest);
+    expect(listedFilter(asked, true, undefined)).toEqual(rest);
+  });
+
+  it('is the same list while only the refused text is typed on', () => {
+    const before: LogFilter = { ...asked, text: good };
+    expect(filterKey(listedFilter(asked, true, before))).toBe(filterKey(before));
+    const plain: LogFilter = { ...asked, text: { q: 'a(', regex: false, matchCase: false } };
+    const toggled: LogFilter = { ...plain, text: { q: 'a(', regex: true, matchCase: false } };
+    expect(filterKey(listedFilter(toggled, true, plain))).toBe(filterKey(plain));
   });
 });

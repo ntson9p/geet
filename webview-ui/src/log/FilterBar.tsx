@@ -220,6 +220,8 @@ export interface FilterBarProps {
    * ticked in `Branch ▾`, marked, so they can be unticked.
    */
   missingRefs?: readonly string[];
+  /** Why the text is no regular expression git can read, as the Commits header says it. */
+  refused?: string;
 }
 
 const HASH_RE = /^[0-9a-f]{7,40}$/i;
@@ -257,6 +259,7 @@ export function FilterBar({
   onPresentationChange,
   searchInputRef,
   missingRefs,
+  refused,
 }: FilterBarProps) {
   const text = filter.text ?? { q: '', regex: false, matchCase: false };
   const compact = presentation.filterChips === 'compact';
@@ -401,6 +404,8 @@ export function FilterBar({
         className="gt-input gt-log-search"
         placeholder="Text or hash"
         aria-label="Search commit messages"
+        aria-invalid={refused !== undefined}
+        title={refused}
         value={textDraft}
         onChange={(e) => {
           const q = e.currentTarget.value;

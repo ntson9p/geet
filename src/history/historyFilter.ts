@@ -10,7 +10,7 @@
  *
  * Its regular expressions are Perl's where git has them: see `patterns.ts`.
  */
-import { escapePattern, extendedPattern } from '../core/git/patterns';
+import { escapePattern, expressionRefusal, extendedPattern } from '../core/git/patterns';
 import type { HistoryAuthorDto, HistoryFilterDto } from '../shared/protocol';
 import { HISTORY_FIELDS } from './historyModel';
 
@@ -93,16 +93,9 @@ export function filteredCountArgs(revs: readonly string[], o: Omit<FilteredArgs,
   ];
 }
 
-/**
- * Why git would not search for a regular expression, in its words, or undefined
- * for another failure: `fatal: command line, 'a(': missing closing parenthesis`.
- */
+/** Why git would not search for the filter's regular expression, or undefined for another failure. */
 export function refusalOf(stderr: string, filter: HistoryFilterDto): string | undefined {
-  if (!filter.regex) return undefined;
-  const line = /^fatal: command line, (.*)$/mu.exec(stderr)?.[1];
-  if (line === undefined) return undefined;
-  const why = line.slice(line.lastIndexOf("': ") + 1).replace(/^:?\s*/u, '').trim();
-  return why.length > 0 ? why : 'not a regular expression';
+  return filter.regex ? expressionRefusal(stderr) : undefined;
 }
 
 /**

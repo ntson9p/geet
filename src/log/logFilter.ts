@@ -4,7 +4,7 @@
  * funnels through this one shape so filters always intersect.
  */
 
-import { escapePattern, extendedPattern } from '../core/git/patterns';
+import { escapePattern, expressionArgs } from '../core/git/patterns';
 
 export interface LogFilter {
   /** Branch/ref selection: explicit refs, all refs, or HEAD's history. */
@@ -88,6 +88,20 @@ export function filterKey(f: LogFilter): string {
     fp: f.firstParent === true,
     nm: f.noMerges === true,
   });
+}
+
+/**
+ * The filter the list is read with: the one asked for, or, while git cannot
+ * read its expression, that one with the last text git could (`before`, what
+ * the list was read with until now). Half an expression leaves the list as it
+ * is, and the other filters go on working beside it.
+ */
+export function listedFilter(asked: LogFilter, refused: boolean, before: LogFilter | undefined): LogFilter {
+  if (!refused) return asked;
+  const listed: LogFilter = { ...asked };
+  if (before?.text !== undefined) listed.text = before.text;
+  else delete listed.text;
+  return listed;
 }
 
 /**
@@ -223,7 +237,6 @@ export function buildLogArgs(
   // One kind of pattern for the authors and the text alike, said even without
   // a text: left to git it is an expression, and `dependabot[bot]` finds nobody.
   const text = f.text !== undefined && f.text.q.length > 0 ? f.text : undefined;
-  const perl = opts.perl !== false;
   const authors = f.authors ?? [];
   for (const author of authors) {
     args.push(`--author=${text?.regex === true ? escapePattern(author) : author}`);
@@ -231,12 +244,12 @@ export function buildLogArgs(
   if (f.dateRange?.from !== undefined) args.push(`--since=${f.dateRange.from}`);
   if (f.dateRange?.to !== undefined) args.push(`--until=${f.dateRange.to}`);
 
+  if (text?.regex === true) args.push(...expressionArgs(text.q, opts.perl !== false));
+  else if (text !== undefined || authors.length > 0) args.push('--fixed-strings');
   if (text !== undefined) {
-    args.push(`--grep=${text.regex && !perl ? extendedPattern(text.q) : text.q}`);
+    if (!text.regex) args.push(`--grep=${text.q}`);
     if (!text.matchCase) args.push('-i');
   }
-  if (text?.regex === true) args.push(perl ? '--perl-regexp' : '--extended-regexp');
-  else if (text !== undefined || authors.length > 0) args.push('--fixed-strings');
 
   args.push(`--skip=${page.skip}`, `--max-count=${page.maxCount}`);
 

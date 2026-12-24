@@ -1129,7 +1129,8 @@ docked bottom, tabs `Log | Console`").
   pointer get no label.
 * **Filter row, §2A order:** `Branch or tag` combo (datalist over every ref) · `Text or hash`
   with `.*` regex (Perl's where git has them, so `\d` is a digit) and `Cc` match-case toggles
-  (a hash navigates instead of grepping) · four
+  (a hash navigates instead of grepping; an expression git cannot read says why in the Commits
+  header, and the list stays as the last text git could read had it) · four
   **multi-select dropdowns with search**: `Branch ▾`, `User ▾` (`Me` + author
   autocomplete; a name is looked for as it is written, `dependabot[bot]` too),
   `Date ▾` (presets + from/until), `Paths ▾` (see below). In `Branch ▾`,

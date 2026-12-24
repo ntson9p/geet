@@ -28,6 +28,7 @@ import {
   type LogDiffOnScreenDto,
   type LogRangeCountsDto,
   type LogFilterDto,
+  type LogFilterStateDto,
   type LogInitDto,
   type LogPageDto,
   type LogPresentationDto,
@@ -327,6 +328,8 @@ export function LogTab({
   // with DEFAULT_FILTER or the sort dropdown reads wrong for that one frame.
   const filter = init?.filter ?? { sort: 'date' as const, refs: 'HEAD' as const };
   const compared = comparedRefs(filter);
+  /** Why git cannot read the text's expression, said under the field; the list stays as it was. */
+  const refused = init?.refused !== undefined ? `Invalid expression: ${init.refused}` : undefined;
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   // The loaded commits as shas and their rows, for the selection rules.
@@ -667,6 +670,13 @@ export function LogTab({
       pageRef.current = { next: 0, loading: false, eof: false };
       requestPage(0);
     });
+    // An expression git cannot read, or one put right again: the rows on show
+    // are still the right ones, so only what the bar says of the text changes.
+    const offFilter = rpc.onEvent(LOG_METHODS.evtFilter, (params) => {
+      if (!isFor(params, tabId)) return;
+      const { filter: asked, refused: why } = params as LogFilterStateDto;
+      setInit((prev) => (prev ? { ...prev, filter: asked, refused: why } : prev));
+    });
     const offReveal = rpc.onEvent(LOG_METHODS.evtReveal, (params) => {
       if (!isFor(params, tabId)) return;
       const { sha } = params as { sha: string };
@@ -708,6 +718,7 @@ export function LogTab({
     return () => {
       offRows();
       offReset();
+      offFilter();
       offReveal();
       offFocusFilter();
       offRoots();
@@ -1154,6 +1165,7 @@ export function LogTab({
         onPresentationChange={changePresentation}
         searchInputRef={searchInputRef}
         missingRefs={missingRefs}
+        refused={refused}
       />
       {compared !== undefined ? (
         <CompareStrip
@@ -1164,7 +1176,9 @@ export function LogTab({
       ) : null}
       {/* P10-T2: async loads announced to screen readers. */}
       <div className="gt-visually-hidden" aria-live="polite" data-testid="log-status">
-        {loading ? 'Loading commits…' : `${rows.length} commits loaded${eof ? ', end of history' : ''}`}
+        {loading
+          ? 'Loading commits…'
+          : (refused ?? `${rows.length} commits loaded${eof ? ', end of history' : ''}`)}
       </div>
       <Shell
         layout={layout}
@@ -1226,6 +1240,14 @@ export function LogTab({
           />
         }
         toolbars={{
+          // Under the text field, in the header's own height: the rows do not
+          // move while an expression is typed.
+          commits:
+            refused !== undefined ? (
+              <span className="gt-log-refused" title={refused} data-testid="log-refused">
+                {refused}
+              </span>
+            ) : null,
           files: (
             <>
               <span className="gt-pane-count gt-muted">{changedFilesLabel(changed)}</span>

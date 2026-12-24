@@ -1502,6 +1502,19 @@ export interface LogInitDto {
    * clearing the panes and jumping to the newest commit.
    */
   preserve?: boolean;
+  /**
+   * Why git cannot read the filter's regular expression, in its words. The rows
+   * are then those of the last text it could read. Absent when it can.
+   */
+  refused?: string;
+}
+
+/** A tab's filter changed and its rows did not: `LogInitDto.filter` and `refused`, anew. */
+export interface LogFilterStateDto {
+  filter: LogFilterDto;
+  refused?: string;
+  /** The Log tab this is for; absent means the main tab. */
+  logTab?: string;
 }
 
 /** One Log tab in the Git tool window's strip. */
@@ -1756,6 +1769,11 @@ export const LOG_METHODS = {
   /** host → webview events */
   evtRows: 'log/rows',
   evtReset: 'log/reset',
+  /**
+   * The tab's text became an expression git cannot read, or stopped being one:
+   * the rows on show are still the right ones (`LogFilterStateDto`, POST-P14ey).
+   */
+  evtFilter: 'log/filterChanged',
   evtReveal: 'log/reveal',
   /** A diff opened from the pane moved to another of its files: `{ logTab, sha, path }`. */
   evtDiffFile: 'log/diffFile',
