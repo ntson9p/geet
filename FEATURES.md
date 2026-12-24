@@ -1128,7 +1128,8 @@ docked bottom, tabs `Log | Console`").
   `feature/x` is no longer taken for a remote branch, and `refs/stash` and a remote's `HEAD`
   pointer get no label.
 * **Filter row, §2A order:** `Branch or tag` combo (datalist over every ref) · `Text or hash`
-  with `.*` regex and `Cc` match-case toggles (a hash navigates instead of grepping) · four
+  with `.*` regex (Perl's where git has them, so `\d` is a digit) and `Cc` match-case toggles
+  (a hash navigates instead of grepping) · four
   **multi-select dropdowns with search**: `Branch ▾`, `User ▾` (`Me` + author
   autocomplete; a name is looked for as it is written, `dependabot[bot]` too),
   `Date ▾` (presets + from/until), `Paths ▾` (see below). In `Branch ▾`,

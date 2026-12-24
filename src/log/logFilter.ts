@@ -4,7 +4,7 @@
  * funnels through this one shape so filters always intersect.
  */
 
-import { escapePattern } from '../core/git/patterns';
+import { escapePattern, extendedPattern } from '../core/git/patterns';
 
 export interface LogFilter {
   /** Branch/ref selection: explicit refs, all refs, or HEAD's history. */
@@ -198,7 +198,11 @@ export function buildLogArgs(
   f: LogFilter,
   format: string,
   page: LogPage,
-  opts: { readonly headExists?: boolean } = {},
+  opts: {
+    readonly headExists?: boolean;
+    /** False for a git without Perl's regular expressions (`patterns.ts`). */
+    readonly perl?: boolean;
+  } = {},
 ): string[] {
   // Full ref names: only they tell a local `feature/x` from a remote branch.
   const args = ['log', `--format=${format}`, '--parents', '--decorate=full'];
@@ -219,6 +223,7 @@ export function buildLogArgs(
   // One kind of pattern for the authors and the text alike, said even without
   // a text: left to git it is an expression, and `dependabot[bot]` finds nobody.
   const text = f.text !== undefined && f.text.q.length > 0 ? f.text : undefined;
+  const perl = opts.perl !== false;
   const authors = f.authors ?? [];
   for (const author of authors) {
     args.push(`--author=${text?.regex === true ? escapePattern(author) : author}`);
@@ -227,10 +232,10 @@ export function buildLogArgs(
   if (f.dateRange?.to !== undefined) args.push(`--until=${f.dateRange.to}`);
 
   if (text !== undefined) {
-    args.push(`--grep=${text.q}`);
+    args.push(`--grep=${text.regex && !perl ? extendedPattern(text.q) : text.q}`);
     if (!text.matchCase) args.push('-i');
   }
-  if (text?.regex === true) args.push('--extended-regexp');
+  if (text?.regex === true) args.push(perl ? '--perl-regexp' : '--extended-regexp');
   else if (text !== undefined || authors.length > 0) args.push('--fixed-strings');
 
   args.push(`--skip=${page.skip}`, `--max-count=${page.maxCount}`);

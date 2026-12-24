@@ -48,6 +48,9 @@ pre-release convention (odd minor = pre-release).
 - **The Log's User filter finds authors with brackets or other signs in their name**, such as
   `dependabot[bot]`, which it always answered with *No commits matching filters*. A dot or a plus is
   now only itself too, also beside a regular expression in the text field.
+- **`\d` is a digit in the Log's regular expressions** (`.*` beside the text field): `JIRA-\d+` found
+  nothing, and said nothing was wrong. They are Perl's now, as in the History panel, so
+  `(?:…)` and `(?!…)` work too. A git built without them, such as Apple's, gets `\d` spelled out.
 
 ## [0.2.7] — 2026-12-14
 

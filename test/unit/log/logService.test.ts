@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { makeGitError } from '../../../src/core/git/errors';
 import { createGitExecutor, type GitExecutorImpl } from '../../../src/core/git/executor';
 import { RepositoryModel } from '../../../src/core/model/repositoryModel';
 import { OperationQueue } from '../../../src/core/ops/operationQueue';
@@ -149,6 +150,61 @@ describe('LogService (real git)', () => {
     service.invalidate();
     expect(await found({ authors: [bot] })).toEqual(['Bump vite (#3)']);
   }, 60_000);
+
+  // POST-P14ew.
+  describe('a regular expression in the text field', () => {
+    let handle: RepoHandle;
+    const read = async (service: LogService, q: string): Promise<string[]> =>
+      (
+        await service.getPage({ sort: 'topo', refs: 'HEAD', text: { q, regex: true, matchCase: false } }, 0)
+      ).rows.map((r) => r.subject);
+
+    beforeAll(async () => {
+      const fixture = FixtureRepo.create();
+      handle = await handleFor(fixture);
+      fixture.commit('Start', { 'f.txt': '1\n' });
+      fixture.commit('JIRA-12 login', { 'f.txt': '2\n' });
+      fixture.commit('JIRA-next login', { 'f.txt': '3\n' });
+    }, 60_000);
+
+    it('reads \\d as a digit, and the rest of what Perl has', async () => {
+      const service = new LogService(handle);
+      expect(await read(service, 'jira-\\d+')).toEqual(['JIRA-12 login']);
+      expect(await read(service, 'JIRA-(?!\\d)')).toEqual(['JIRA-next login']);
+      expect(await read(service, '^start$|\\blogin\\b')).toEqual(['JIRA-next login', 'JIRA-12 login', 'Start']);
+    }, 60_000);
+
+    it('asks a git built without them again, once, and finds the same', async () => {
+      const real = await createGitExecutor({});
+      if (!real) throw new Error('git missing');
+      const asked: string[] = [];
+      // The real git, but for what Apple's says to --perl-regexp.
+      const git = Object.create(real) as GitExecutorImpl;
+      git.stream = (repo, args, onFrame, o) => {
+        const kind = args.find((a) => a.endsWith('-regexp'));
+        if (kind !== undefined) asked.push(kind);
+        if (kind !== '--perl-regexp') return real.stream(repo, args, onFrame, o);
+        const stderr = 'fatal: cannot use Perl-compatible regexes when not compiled with USE_LIBPCRE\n';
+        const done = Promise.reject(makeGitError({ args, exitCode: 128, stderr, stdout: '', cwd: repo }));
+        return { done, cancel: () => undefined };
+      };
+      const queue = new OperationQueue(handle.root, git);
+      cleanups.push(() => queue.dispose());
+      const service = new LogService({ ...handle, queue });
+      // Two at once: each finds out for itself.
+      expect(await Promise.all([read(service, 'jira-\\d+'), read(service, '[\\d]{2} login')])).toEqual([
+        ['JIRA-12 login'],
+        ['JIRA-12 login'],
+      ]);
+      expect(asked.filter((k) => k === '--perl-regexp')).toHaveLength(2);
+      expect(await read(service, 'jira-\\D')).toEqual(['JIRA-next login']);
+      expect(asked.filter((k) => k === '--perl-regexp')).toHaveLength(2);
+    }, 60_000);
+
+    it('fails for one that is none, whatever git calls it', async () => {
+      await expect(read(new LogService(handle), 'a(')).rejects.toThrow(/missing|Unmatched/u);
+    }, 60_000);
+  });
 
   it('details of a rename commit expose the R pair', async () => {
     const fixture = FixtureRepo.create();

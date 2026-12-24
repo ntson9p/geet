@@ -4,11 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  extendedPattern,
   filteredArgs,
   filteredCountArgs,
   historyFilterArgs,
-  lacksPerl,
   parseAuthors,
   readHistoryFilter,
   refusalOf,
@@ -79,7 +77,6 @@ describe('historyFilterArgs', () => {
     const args = historyFilterArgs(filter({ text: 'JIRA-\\d+', regex: true }), false);
     expect(args).toContain('--extended-regexp');
     expect(args).toContain('--grep=JIRA-[0-9]+');
-    expect(extendedPattern('[\\d.]+\\D\\.\\\\d')).toBe('[0-9.]+[^0-9]\\.\\\\d');
   });
 });
 
@@ -130,10 +127,6 @@ describe("git's refusals", () => {
   it('is no refusal when git failed for another reason, or no expression was given', () => {
     expect(refusalOf("fatal: bad object x\n", regex)).toBeUndefined();
     expect(refusalOf("fatal: command line, 'a(': x\n", filter({ text: 'a(' }))).toBeUndefined();
-  });
-  it('knows a git without Perl expressions', () => {
-    expect(lacksPerl('fatal: cannot use Perl-compatible regexes when not compiled with USE_LIBPCRE')).toBe(true);
-    expect(lacksPerl("fatal: command line, 'a(': missing closing parenthesis")).toBe(false);
   });
 });
 

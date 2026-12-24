@@ -84,6 +84,20 @@ describe('buildLogArgs', () => {
     expect(a).toContain('--author=bob@x.dev');
   });
 
+  // POST-P14ew: \d in an extended expression is the letter d.
+  it("reads an expression as Perl's, and spells the digits out for a git without those", () => {
+    const text = { q: 'JIRA-\\d+', regex: true, matchCase: true };
+    expect(args({ text })).toContain('--grep=JIRA-\\d+');
+    const without = buildLogArgs({ ...DEFAULT_FILTER, text, authors: ['a[b]'] }, FMT, PAGE, { perl: false });
+    expect(without).toContain('--extended-regexp');
+    expect(without).not.toContain('--perl-regexp');
+    expect(without).toContain('--grep=JIRA-[0-9]+');
+    expect(without).toContain('--author=a\\[b\\]');
+    // Plain words are plain words to every git.
+    const words = { ...DEFAULT_FILTER, text: { ...text, regex: false } };
+    expect(buildLogArgs(words, FMT, PAGE, { perl: false })).toEqual(buildLogArgs(words, FMT, PAGE));
+  });
+
   // POST-P14ev: without a word on the kind of pattern git reads an expression,
   // where [bot] is one letter of b, o and t.
   it('looks for the authors as they are written, beside an expression too', () => {
@@ -120,12 +134,13 @@ describe('buildLogArgs', () => {
     expect(literal).toContain('--fixed-strings');
 
     const rx = args({ text: { q: 'fix(es)?', regex: true, matchCase: true } });
-    expect(rx).toContain('--extended-regexp');
+    expect(rx).toContain('--perl-regexp');
+    expect(rx).toContain('--grep=fix(es)?');
     expect(rx).not.toContain('-i');
 
     // P12-T5 acceptance: EVERY regex/match-case combination.
     const rxNoCase = args({ text: { q: 'x', regex: true, matchCase: false } });
-    expect(rxNoCase).toContain('--extended-regexp');
+    expect(rxNoCase).toContain('--perl-regexp');
     expect(rxNoCase).toContain('-i');
 
     const literalCase = args({ text: { q: 'x', regex: false, matchCase: true } });

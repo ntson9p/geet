@@ -8,11 +8,9 @@
  * know where it is. git's own order (`git log`'s, by date) lets it answer as it
  * finds, where a topological one would read everything first.
  *
- * **Which regular expressions:** Perl's, git permitting. `\d` in an extended
- * one is the letter d, so `JIRA-\d+` found nothing and said nothing. A git built
- * without them (Apple's) says so, and is asked again with `extendedPattern`.
+ * Its regular expressions are Perl's where git has them: see `patterns.ts`.
  */
-import { escapePattern } from '../core/git/patterns';
+import { escapePattern, extendedPattern } from '../core/git/patterns';
 import type { HistoryAuthorDto, HistoryFilterDto } from '../shared/protocol';
 import { HISTORY_FIELDS } from './historyModel';
 
@@ -55,26 +53,6 @@ export function historyFilterArgs(filter: HistoryFilterDto, perl: boolean): stri
   ];
 }
 
-/** A Perl pattern's `\d` and `\D` as an extended one has them. */
-export function extendedPattern(pattern: string): string {
-  let out = '';
-  let inSet = false;
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern[i]!;
-    if (c === '\\' && i + 1 < pattern.length) {
-      const next = pattern[++i]!;
-      if (next === 'd') out += inSet ? '0-9' : '[0-9]';
-      else if (next === 'D' && !inSet) out += '[^0-9]';
-      else out += c + next;
-      continue;
-    }
-    if (c === '[' && !inSet) inSet = true;
-    else if (c === ']' && inSet) inSet = false;
-    out += c;
-  }
-  return out;
-}
-
 export interface FilteredArgs {
   readonly filter: HistoryFilterDto;
   readonly not: readonly string[];
@@ -113,11 +91,6 @@ export function filteredCountArgs(revs: readonly string[], o: Omit<FilteredArgs,
     ...o.not.map((r) => `^${r}`),
     '--',
   ];
-}
-
-/** Whether git has no Perl regular expressions. */
-export function lacksPerl(stderr: string): boolean {
-  return /cannot use Perl-compatible regexes/iu.test(stderr);
 }
 
 /**

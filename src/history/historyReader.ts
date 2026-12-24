@@ -18,6 +18,7 @@ import type { RepoHandle } from '../core/core';
 import type { RefInfo } from '../core/model/refs';
 import { parseNameStatusZ } from '../branches/parsing';
 import type { CancelToken } from '../core/git/executor';
+import { lacksPerl } from '../core/git/patterns';
 import { anyToken } from '../core/util/cancellation';
 import type {
   CommitFileDto,
@@ -27,7 +28,7 @@ import type {
   HistoryRowsDto,
 } from '../shared/protocol';
 import { flatArgs, sharedStart, type FlatArgs, type FlatCursor, type FlatPlan } from './flatList';
-import { filteredArgs, filteredCountArgs, lacksPerl, parseAuthors, refusalOf } from './historyFilter';
+import { filteredArgs, filteredCountArgs, parseAuthors, refusalOf } from './historyFilter';
 import {
   branchNamed,
   createdFrom,
@@ -231,11 +232,12 @@ export class HistoryReader {
     repo: RepoHandle,
     args: (perl: boolean) => string[],
   ): Promise<string | undefined> {
+    const perl = this.perl;
     try {
-      return await this.runOrThrow(repo, 'history filter', args(this.perl), token);
+      return await this.runOrThrow(repo, 'history filter', args(perl), token);
     } catch (err) {
       const words = err instanceof Error ? err.message : String(err);
-      if (this.perl && lacksPerl(words)) {
+      if (perl && lacksPerl(words)) {
         this.perl = false;
         return this.search(filter, token, repo, args);
       }

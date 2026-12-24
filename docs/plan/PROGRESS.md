@@ -3776,3 +3776,15 @@ POST-P14ev ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eu; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint clean.
 
 Testing (these run and passed, the suites not run): `logFilter.test.ts`, `patterns.test.ts` (new), `historyFilter.test.ts`, and `logService.test.ts` against real git: brackets, dots and a plus, alone, beside words, beside an expression, and under `grep.patternType=perl`. The new ones fail on the code before.
+
+POST-P14ew ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ev; not pushed): **`\d` is a digit in the Log's regular expressions.** The second of the three.
+
+- **Cause:** the text field's `.*` asked git for an extended expression, in which `\d` is the letter d. `JIRA-\d+` found nothing, and git had nothing to complain of.
+- **Fix:** `--perl-regexp`, as the History panel's filter has it. A git built without Perl's expressions (Apple's) says so; `LogService.getPage` then asks again with an extended one, `\d` spelled out, and remembers it. `extendedPattern` and `lacksPerl` moved from `historyFilter.ts` to `src/core/git/patterns.ts`, for both.
+- **What changes for an expression that worked:** GNU's `\<` and `\>` (a word's start and end) are plain `<` and `>` in Perl's; `\b` is both, as before.
+- **Also** in `HistoryReader.search`: of two searches under way when git first says it has none, the second failed instead of being asked again.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): `logFilter`, `patterns`, `historyFilter`, `pathspecCallSites`, and against real git `logService.test.ts` (`\d`, a look-ahead, `\b`; a git that refuses `--perl-regexp`, two reads at once; an expression that is none) and `historyReader.test.ts`.
