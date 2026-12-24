@@ -501,6 +501,12 @@ Color palette for the commit graph lanes.
   - `default` — Hue-cycled palette matching the editor theme.
   - `colorBlind` — Okabe–Ito color-blind-safe palette (distinct under deutan, protan and tritan vision).
 
+### `geet.log.showBranchNames`
+
+Show branch names in the commit list. When off, a commit's branches are drawn as a coloured icon without a name, and hovering over it shows their names. Toggled from the log's Presentation Settings menu (the eye button).
+
+- Type: `boolean` · Default: `true`
+
 ### `geet.log.showTagNames`
 
 Show tag names in the commit list. When off, a commit's tags are drawn as a tag icon without a name, and hovering over it shows their names. Toggled from the log's Presentation Settings menu (the eye button).

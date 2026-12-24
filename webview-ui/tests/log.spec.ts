@@ -1848,6 +1848,25 @@ test.describe('P4-T3/T4 log webview', () => {
     ).toHaveAttribute('aria-checked', 'true');
   });
 
+  test('Branch Names off: the branch icon alone, named on hover; the host is told (POST-P14eq)', async ({ page }) => {
+    await openLog(page);
+    // Row 0 of the mock is the branch checked out.
+    const label = commitRow(page).locator('[data-gt-row="0"]').getByTestId('ref-label').first();
+    await expect(label).toHaveText('main');
+    const colors = await label.locator('svg').getAttribute('data-colors');
+
+    await page.getByRole('button', { name: 'Presentation Settings' }).click();
+    const branchNames = page.getByRole('menuitemcheckbox', { name: 'Branch Names' });
+    await expect(branchNames).toHaveAttribute('aria-checked', 'true');
+    await branchNames.click();
+    await expect.poll(() => setPresentationCalls(page)).toEqual([{ showBranchNames: false }]);
+
+    await expect(label).toHaveText('');
+    await expect(label.locator('svg')).toHaveAttribute('data-colors', colors ?? '');
+    await label.hover();
+    await expect(page.getByTestId('refs-tooltip')).toContainText('main');
+  });
+
   test("Presentation Settings ▾ lists IntelliJ's rows after Graph, and opens at the keyboard past the caption", async ({ page }) => {
     await openLog(page);
     await page.getByRole('button', { name: 'Presentation Settings' }).click();
@@ -1856,6 +1875,8 @@ test.describe('P4-T3/T4 log webview', () => {
       // POST-P14bh: Geet's own row, first under Show.
       'Graph',
       'Compact References View',
+      // POST-P14eq: Geet's own, above Tag Names.
+      'Branch Names',
       'Tag Names',
       'References on the Left',
     ]);

@@ -12,31 +12,33 @@ const US = { date: 'M/d/yyyy', time: 'h:mm a', locale: 'en-US' };
 const NOW = new Date(2026, 10, 14, 9, 5).getTime();
 
 describe("presentationItems (IntelliJ's Presentation Settings ▾)", () => {
-  it('reads Show · Graph · Compact References View · Tag Names · References on the Left · Columns ▸ · Date Format ▸', () => {
+  it('reads Show · Graph · Compact References View · Branch Names · Tag Names · References on the Left · Columns ▸ · Date Format ▸', () => {
     const rows = presentationItems(DEFAULT_LOG_PRESENTATION);
     expect(rows.map((r) => r.label)).toEqual([
       'Show',
       // POST-P14bh: Geet's own row, first under Show.
       'Graph',
       'Compact References View',
+      // POST-P14eq: Geet's own, Tag Names for branches.
+      'Branch Names',
       'Tag Names',
       'References on the Left',
       'Columns',
       // POST-P14cg: Geet's own; IntelliJ keeps its date formats in Settings.
       'Date Format',
     ]);
-    const columns = rows[5]!;
+    const columns = rows.find((r) => r.id === 'columns')!;
     expect(columns.kind).toBe('submenu');
     // IntelliJ's own order: Author, Hash, Date.
     expect(columns.kind === 'submenu' ? columns.items.map((i) => i.label) : []).toEqual(['Author', 'Hash', 'Date']);
   });
 
-  it("ticks the defaults: the graph, IntelliJ's compact view, Author and Date, and the year-first dates", () => {
+  it("ticks the defaults: the graph, IntelliJ's compact view, branch names, Author and Date, and the year-first dates", () => {
     const rows = presentationItems(DEFAULT_LOG_PRESENTATION);
     const ticked = rows.flatMap((r) =>
       r.kind === 'item' ? (r.checked ? [r.label] : []) : r.kind === 'submenu' ? r.items.filter((i) => i.checked).map((i) => i.label) : [],
     );
-    expect(ticked).toEqual(['Graph', 'Compact References View', 'Author', 'Date', 'Year First']);
+    expect(ticked).toEqual(['Graph', 'Compact References View', 'Branch Names', 'Author', 'Date', 'Year First']);
   });
 
   describe('Date Format ▸ (POST-P14cg)', () => {
@@ -92,6 +94,8 @@ describe('presentationToggle', () => {
     expect(presentationToggle(p, 'graph')).toEqual({ showGraph: false });
     expect(presentationToggle({ ...p, showGraph: false }, 'graph')).toEqual({ showGraph: true });
     expect(presentationToggle(p, 'compactReferences')).toEqual({ compactReferences: false });
+    expect(presentationToggle(p, 'branchNames')).toEqual({ showBranchNames: false });
+    expect(presentationToggle({ ...p, showBranchNames: false }, 'branchNames')).toEqual({ showBranchNames: true });
     expect(presentationToggle(p, 'tagNames')).toEqual({ showTagNames: true });
     expect(presentationToggle(p, 'referencesOnLeft')).toEqual({ referencesOnLeft: true });
     expect(presentationToggle(p, 'column:author')).toEqual({ showAuthorColumn: false });
@@ -137,7 +141,7 @@ describe('asPresentation (what the view takes from the host)', () => {
   });
 
   it('keeps the default for a setting the answer leaves out, or carries wrongly', () => {
-    // A host from before the Graph toggle and the two choices: nothing vanishes.
+    // A host from before the Graph and Branch Names toggles and the two choices: nothing vanishes.
     const old = { showTagNames: true, showTags: true };
     expect(asPresentation(old)).toEqual({ ...DEFAULT_LOG_PRESENTATION, showTagNames: true });
     const odd = { ...DEFAULT_LOG_PRESENTATION, showGraph: 'no', dateFormat: 'DD.MM.YYYY', filterChips: 1 };

@@ -150,6 +150,7 @@
   "geet.config.log.graphPalette.description": "Color palette for the commit graph lanes.",
   "geet.config.log.graphPalette.default": "Hue-cycled palette matching the editor theme.",
   "geet.config.log.graphPalette.colorBlind": "Okabe–Ito color-blind-safe palette (distinct under deutan, protan and tritan vision).",
+  "geet.config.log.showBranchNames.description": "Show branch names in the commit list. When off, a commit's branches are drawn as a coloured icon without a name, and hovering over it shows their names. Toggled from the log's Presentation Settings menu (the eye button).",
   "geet.config.log.showTagNames.description": "Show tag names in the commit list. When off, a commit's tags are drawn as a tag icon without a name, and hovering over it shows their names. Toggled from the log's Presentation Settings menu (the eye button).",
   "geet.config.log.compactReferences.description": "Compact References View: draw a commit's branches and tags as one label, named after the first, with one colour per kind in its icon. When off, each branch gets its own label. Toggled from the log's Presentation Settings menu (the eye button).",
   "geet.config.log.referencesOnLeft.description": "References on the Left: draw a commit's branch and tag labels before its message instead of at the end of the message column. Toggled from the log's Presentation Settings menu (the eye button).",

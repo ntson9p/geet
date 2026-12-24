@@ -635,6 +635,11 @@
             "default": "default",
             "description": "%geet.config.log.graphPalette.description%"
           },
+          "geet.log.showBranchNames": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.log.showBranchNames.description%"
+          },
           "geet.log.showTagNames": {
             "type": "boolean",
             "default": false,

@@ -10,6 +10,10 @@
  *   label, named after the first.
  * - Off: each branch its own label; a commit's tags share one.
  * - **Tag Names**: whether a label of tags alone carries the first tag's name.
+ * - **Branch Names** (Geet's own, POST-P14eq): whether a label carries a branch's
+ *   name. Off, the icon alone says where the branches are, by its colours, and
+ *   the hover which; with Tag Names on, a branch's label is named after its tag.
+ *   `Detached HEAD` stays: it is a warning, not a name.
  */
 import type { RefChipDto } from '../../../src/shared/protocol';
 
@@ -109,11 +113,18 @@ function trackedGroup(local: LabelRef, remotes: readonly LabelRef[], repo: RepoR
   return undefined;
 }
 
+/** The presentation settings that shape the labels. */
+export interface LabelOptions {
+  readonly compact: boolean;
+  readonly showBranchNames: boolean;
+  readonly showTagNames: boolean;
+}
+
 /** `GitRefManager.groupForTable`. */
 export function groupRefs(
   chips: readonly RefChipDto[],
   repo: RepoRefs,
-  opts: { readonly compact: boolean; readonly showTagNames: boolean },
+  opts: LabelOptions,
 ): RefGroup[] {
   if (chips.length === 0) return [];
   // HEAD is its own ref in IntelliJ. Geet's rows say so as `isHeadTarget`
@@ -147,7 +158,7 @@ export function groupRefs(
     ...tracked,
   ];
 
-  const groups = buildGroups(refGroups, grouped, opts.compact, opts.showTagNames);
+  const groups = buildGroups(refGroups, grouped, opts);
   if (headRefs.length === 0) return groups;
   if (detached) return [{ name: DETACHED_HEAD, refs: headRefs, detached: true }, ...groups];
   if (groups.length === 0) return [{ name: '', refs: headRefs }];
@@ -155,26 +166,26 @@ export function groupRefs(
   return [{ ...first!, refs: [...headRefs, ...first!.refs] }, ...rest];
 }
 
-/** `SimpleRefGroup.buildGroups`. */
+/** `SimpleRefGroup.buildGroups`, and which names it may show. */
 function buildGroups(
   refGroups: readonly RefGroup[],
   grouped: ReadonlyMap<RefKind, readonly LabelRef[]>,
-  compact: boolean,
-  showTagNames: boolean,
+  { compact, showBranchNames, showTagNames }: LabelOptions,
 ): RefGroup[] {
   const remaining = [...grouped.values()].flat();
-  if (remaining.length === 0) return [...refGroups];
+  // The groups made so far are the current branch's and the tracked pairs'.
+  const branches = showBranchNames ? refGroups : refGroups.map((g) => ({ ...g, name: '' }));
+  if (remaining.length === 0) return [...branches];
   if (compact) {
-    if (refGroups.length === 0) {
-      const first = remaining[0]!;
-      return [{ name: isBranch(first.kind) || showTagNames ? first.name : '', refs: remaining }];
-    }
-    return [{ name: refGroups[0]!.name, refs: [...refGroups.flatMap((g) => g.refs), ...remaining] }];
+    // Named after the first group, else the first ref of a kind that is named.
+    const first = showBranchNames ? refGroups[0]?.name : undefined;
+    const named = remaining.find((r) => (isBranch(r.kind) ? showBranchNames : showTagNames));
+    return [{ name: first ?? named?.name ?? '', refs: [...refGroups.flatMap((g) => g.refs), ...remaining] }];
   }
-  const result = [...refGroups];
+  const result = [...branches];
   for (const [kind, refs] of grouped) {
     if (refs.length === 0) continue;
-    if (isBranch(kind)) result.push(...refs.map((ref) => ({ name: ref.name, refs: [ref] })));
+    if (isBranch(kind)) result.push(...refs.map((ref) => ({ name: showBranchNames ? ref.name : '', refs: [ref] })));
     else result.push({ name: showTagNames ? refs[0]!.name : '', refs: [...refs] });
   }
   return result;

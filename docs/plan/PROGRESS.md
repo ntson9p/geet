@@ -3704,3 +3704,13 @@ POST-P14ep ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eo; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (written, not run): **Unit** `scm/nearestFolder.test.ts` (new, on disk), `commitWindowMenus.test.ts` (each system's item on deleted rows, remote windows, palette), `logFileMenu.test.ts`. **Integration** phase01 (a deleted file, its folder gone too, a folder row whose folder is still there, a row gone since).
+
+POST-P14eq ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ep; not pushed): **Branch Names in the Log's Presentation Settings.** The owner could hide tag names in the graph but not branch names. Offered as lettered options, the owner chose **Q1 (a)**: off, the coloured icon stays and the name shows on hover, as Tag Names does, rather than nothing at all.
+
+- **Setting** `geet.log.showBranchNames` (boolean, on; IDE-wide, as Tag Names): `showBranchNames` in `LogPresentationDto`, `PRESENTATION_SETTINGS` and the eye menu's `TOGGLES`, its row above Tag Names. docs/settings.md regenerated.
+- **Labels** (`refLabels.ts`, `LabelOptions`): off, every label keeps its refs, colours and place and loses its branch name, so nothing moves in or out of the graph. In Compact References View a label holding a branch and a tag is named after the first tag when Tag Names is on. *Detached HEAD* stays.
+- **docs:** FEATURES §4, gap analysis §3.4, parity audit, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (written, not run): **Unit** `refLabels.test.ts` (the icon alone with its refs and colours, a tracked pair, a remote branch, the same labels as with names, the tag's name, Detached HEAD), `presentationMenu.test.ts`, `log/presentation.test.ts` (the setting, its default, scope and patch). **Playwright** `log.spec.ts` (the menu's row, the host told, the icon and its hover; the rows in order).

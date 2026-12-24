@@ -1160,12 +1160,15 @@ docked bottom, tabs `Log | Console`").
 * Right toolbar: refresh · **Presentation Settings** (eye) · **Go to Hash/Branch/Tag** ·
   Show Details (folds the right column) · Highlight my commits.
 * **Presentation Settings ▾ · Show**, IntelliJ's rows in IntelliJ's order and defaults, all
-  IDE-wide settings, after one of Geet's own:
+  IDE-wide settings, with two of Geet's own (**Graph** and **Branch Names**):
   - **Graph** (`geet.log.showGraph`, on): the coloured lanes and commit dots. Off, the
     rows are the message, its labels and the columns alone, the message at the row's edge.
   - **Compact References View** (`geet.log.compactReferences`, on): all of a commit's
     refs in one label, named after the first; off, each branch is its own label and the tags
     share one.
+  - **Branch Names** (`geet.log.showBranchNames`, on): off, branches are their coloured icon
+    without a name, the names on hover; a label with a tag too is named after the tag when Tag
+    Names is on. *Detached HEAD* stays, being a warning.
   - **Tag Names** (`geet.log.showTagNames`, off): a label of tags alone carries the first
     tag's name; off, it is the tag icon without a name.
   - **References on the Left** (`geet.log.referencesOnLeft`, off): labels before the

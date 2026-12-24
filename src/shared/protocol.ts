@@ -1373,6 +1373,11 @@ export interface LogRootDto {
  */
 export interface LogPresentationDto {
   /**
+   * `geet.log.showBranchNames` (POST-P14eq): a commit's branches are named, or
+   * their icon alone, whose names are a hover away.
+   */
+  showBranchNames: boolean;
+  /**
    * `geet.log.showTagNames`: a commit's tags are named chips, or one tag icon
    * whose names are a hover away.
    */
@@ -1452,6 +1457,7 @@ export type LogPresentationToggle = {
  * and the compact filter dropdowns (D39).
  */
 export const DEFAULT_LOG_PRESENTATION: LogPresentationDto = {
+  showBranchNames: true,
   showTagNames: false,
   showTags: true,
   compactReferences: true,

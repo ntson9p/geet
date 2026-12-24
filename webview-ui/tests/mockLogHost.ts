@@ -75,6 +75,7 @@ export const mockLogHostScript = `
   const presentation = () =>
     (window.__mockPresentation = Object.assign(
       {
+        showBranchNames: true,
         showTagNames: false,
         showTags: true,
         compactReferences: true,

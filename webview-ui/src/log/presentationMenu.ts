@@ -2,7 +2,8 @@
  * The Commits pane's `Presentation Settings ▾` (the eye), in IntelliJ's order:
  * `Show` · Compact References View · Tag Names · References on the Left ·
  * Columns ▸ Author · Hash · Date — after Geet's own `Graph`, which IntelliJ
- * has no row for, and before Geet's own `Date Format ▸` (POST-P14cg), which
+ * has no row for, with Geet's own `Branch Names` (POST-P14eq) above Tag Names,
+ * and before Geet's own `Date Format ▸` (POST-P14cg), which
  * IntelliJ keeps in its Settings (Appearance & Behavior › System Settings ›
  * Date Formats). IntelliJ's other rows — Root Names, Long Edges, Commit
  * Timestamp and the Highlight group — are left out: a checkbox that changes
@@ -45,6 +46,7 @@ export type PresentationRow =
 const TOGGLES: Readonly<Record<string, LogPresentationToggle>> = {
   graph: 'showGraph',
   compactReferences: 'compactReferences',
+  branchNames: 'showBranchNames',
   tagNames: 'showTagNames',
   referencesOnLeft: 'referencesOnLeft',
   'column:author': 'showAuthorColumn',
@@ -96,6 +98,8 @@ export function presentationItems(
     // POST-P14bh: the lanes and dots. Off, the rows are the message and the columns.
     { kind: 'item', id: 'graph', label: 'Graph', checked: p.showGraph },
     { kind: 'item', id: 'compactReferences', label: 'Compact References View', checked: p.compactReferences },
+    // POST-P14eq: IntelliJ always names branches; this is Tag Names for them.
+    { kind: 'item', id: 'branchNames', label: 'Branch Names', checked: p.showBranchNames },
     { kind: 'item', id: 'tagNames', label: 'Tag Names', checked: p.showTagNames },
     { kind: 'item', id: 'referencesOnLeft', label: 'References on the Left', checked: p.referencesOnLeft },
     {

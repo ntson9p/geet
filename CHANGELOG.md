@@ -16,6 +16,10 @@ pre-release convention (odd minor = pre-release).
   nearest one above still on disk. It is beside **Reveal Folder in Explorer View**, which deleted
   files already had. The reveal key (`Shift+Alt+R`) on a deleted file shows that folder too,
   where it only said the file was gone.
+- **Branch Names** in the Log's Presentation Settings (the eye), above **Tag Names**: untick it to
+  leave the branches' coloured icon alone, their names a hover away. With **Tag Names** ticked, a
+  commit with a branch and a tag is then named after the tag. The setting is
+  `geet.log.showBranchNames`.
 
 ## [0.2.7] — 2026-12-14
 

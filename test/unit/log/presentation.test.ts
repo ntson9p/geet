@@ -45,12 +45,14 @@ describe('writeScope (Presentation Settings / Branches Pane Settings toggles)', 
       'showDateColumn',
       'showHashColumn',
       'showGraph',
+      'showBranchNames',
     ] as const) {
       expect(PRESENTATION_SETTINGS[name].scope).toBe('global');
     }
   });
 
   it('names each setting by its full id', () => {
+    expect(settingId('showBranchNames')).toBe('geet.log.showBranchNames');
     expect(settingId('showTagNames')).toBe('geet.log.showTagNames');
     expect(settingId('showHashColumn')).toBe('geet.log.columns.hash');
     expect(settingId('showTags')).toBe('geet.branches.showTags');
@@ -62,6 +64,7 @@ describe('writeScope (Presentation Settings / Branches Pane Settings toggles)', 
   it('lists every setting a view draws from, so a change to any reaches it', () => {
     const ids = presentationSettingIds();
     for (const id of [
+      'geet.log.showBranchNames',
       'geet.log.showTagNames',
       'geet.branches.showTags',
       'geet.log.columns.date',
@@ -142,8 +145,9 @@ describe('presentationPatch', () => {
     });
   });
 
-  it('passes the Graph toggle', () => {
+  it('passes the Graph and Branch Names toggles', () => {
     expect(presentationPatch({ showGraph: false })).toEqual({ showGraph: false });
+    expect(presentationPatch({ showBranchNames: false })).toEqual({ showBranchNames: false });
   });
 
   it('passes a date format the setting offers: Presentation Settings ▸ Date Format (POST-P14cg)', () => {
@@ -223,6 +227,8 @@ describe('the settings behind them', () => {
 
   it("defaults to IntelliJ's own (`VcsLogApplicationSettings`, the default columns), and the graph shown", () => {
     expect(DEFAULT_LOG_PRESENTATION).toEqual({
+      // Geet's own (POST-P14eq): IntelliJ always names branches.
+      showBranchNames: true,
       showTagNames: false,
       showTags: true,
       compactReferences: true,

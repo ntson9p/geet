@@ -894,7 +894,8 @@ export function LogTab({
 
   /** The row's ref labels, grouped and fitted as IntelliJ's are. */
   const labelsFor = (row: LogRowDto): RefLabel[] => {
-    const groups = groupRefs(row.refs, repo, { compact, showTagNames: presentation.showTagNames });
+    const { showBranchNames, showTagNames } = presentation;
+    const groups = groupRefs(row.refs, repo, { compact, showBranchNames, showTagNames });
     if (groups.length === 0) return [];
     const column = Math.max(0, subjectWidth - graphWidth);
     const budget = labelsBudget(column, measure.text(row.subject), compact, leftAligned);
