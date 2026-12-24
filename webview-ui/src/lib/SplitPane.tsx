@@ -21,6 +21,12 @@ export interface SplitPaneProps {
   minSecond?: number;
   /** Double-clicking the separator returns here. Defaults to the initial ratio. */
   defaultRatio?: number;
+  /**
+   * `second` is put away and `first` takes all the room (POST-P14er). Both stay
+   * mounted: `first` keeps its scroll and its keyboard, `second` comes back as
+   * it was, at the same ratio.
+   */
+  secondHidden?: boolean;
   ariaLabel: string;
   className?: string;
 }
@@ -36,6 +42,7 @@ export function SplitPane({
   minFirst = 80,
   minSecond = 80,
   defaultRatio,
+  secondHidden = false,
   ariaLabel,
   className,
 }: SplitPaneProps) {
@@ -105,7 +112,8 @@ export function SplitPane({
     e.preventDefault();
   };
 
-  const firstPct = `${(ratio * 100).toFixed(3)}%`;
+  const firstPct = secondHidden ? '100%' : `${(ratio * 100).toFixed(3)}%`;
+  const put = secondHidden ? { display: 'none' } : undefined;
   return (
     <div
       ref={hostRef}
@@ -123,6 +131,7 @@ export function SplitPane({
         aria-valuemax={100}
         tabIndex={0}
         className="gt-split-sash"
+        style={put}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -130,7 +139,9 @@ export function SplitPane({
         onDoubleClick={() => onRatioChange(clampToPixels(initialRatio.current))}
         onKeyDown={onKeyDown}
       />
-      <div className="gt-split-pane gt-split-rest">{second}</div>
+      <div className="gt-split-pane gt-split-rest" style={put}>
+        {second}
+      </div>
     </div>
   );
 }

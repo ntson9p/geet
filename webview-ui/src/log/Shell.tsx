@@ -9,30 +9,14 @@
  * into the pane body, and the collapse chevron folds the pane to a slim bar
  * (IntelliJ's behaviour) without unmounting anything — collapsed panes keep
  * their state because they merely hide.
+ *
+ * Show Details (the toolbar's button) hides the whole right column and gives
+ * the commits its width (POST-P14er). It stays mounted, so it comes back as it
+ * was, and the commit list beside it never moves.
  */
 import { useCallback, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { SplitPane } from '../lib/SplitPane';
-
-export type PaneId = 'branches' | 'commits' | 'files' | 'details';
-
-export interface ShellLayout {
-  /** Fraction for [Branches|Commits] vs the right column. */
-  outer: number;
-  /** Fraction for Branches inside the left pair. */
-  left: number;
-  /** Fraction for Changed Files inside the right column. */
-  right: number;
-  collapsed: Partial<Record<PaneId, boolean>>;
-}
-
-export const DEFAULT_LAYOUT: ShellLayout = {
-  outer: 0.68,
-  // POST-QA: at 0.22 the Branches pane was ~150px, the icon rail and two
-  // scrollbars left its names three letters (`bu…`, `HEA…`).
-  left: 0.28,
-  right: 0.55,
-  collapsed: {},
-};
+import { DEFAULT_LAYOUT, type PaneId, type ShellLayout } from './shellLayout';
 
 const PANE_ORDER: PaneId[] = ['branches', 'commits', 'files', 'details'];
 const PANE_TITLES: Record<PaneId, string> = {
@@ -68,10 +52,15 @@ export function Shell({ layout, onLayoutChange, branches, commits, files, detail
     if (e.key === 'Tab') {
       e.preventDefault();
       const at = PANE_ORDER.indexOf(id);
-      const next = PANE_ORDER[(at + (e.shiftKey ? -1 : 1) + PANE_ORDER.length) % PANE_ORDER.length];
-      hostRef.current
-        ?.querySelector<HTMLElement>(`[data-pane-header="${next}"]`)
-        ?.focus();
+      const n = PANE_ORDER.length;
+      for (let step = 1; step < n; step++) {
+        const next = PANE_ORDER[(at + (e.shiftKey ? -step : step) + n) % n];
+        const header = hostRef.current?.querySelector<HTMLElement>(`[data-pane-header="${next}"]`);
+        // A folded pane has no header, and a hidden column's cannot take the keyboard.
+        if (header == null || header.getClientRects().length === 0) continue;
+        header.focus();
+        return;
+      }
       return;
     }
     if (e.key === 'Enter' || e.key === 'ArrowDown') {
@@ -199,6 +188,7 @@ export function Shell({ layout, onLayoutChange, branches, commits, files, detail
         minSecond={200}
         first={leftPair}
         second={rightColumn}
+        secondHidden={layout.rightHidden}
       />
     </div>
   );

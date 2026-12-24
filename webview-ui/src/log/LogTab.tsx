@@ -86,7 +86,15 @@ import {
 } from './refLabels';
 import { RefLabels } from './RefLabelsView';
 import { scrollAnchor, type ScrollAnchor } from './scrollAnchor';
-import { DEFAULT_LAYOUT, Shell, type ShellLayout } from './Shell';
+import { Shell } from './Shell';
+import {
+  DEFAULT_LAYOUT,
+  NEW_TAB_LAYOUT,
+  restoreLayout,
+  toggleDetails,
+  type SavedLayout,
+  type ShellLayout,
+} from './shellLayout';
 import { useTextMeasure } from './useTextMeasure';
 
 /**
@@ -108,15 +116,12 @@ const MAX_DETAILS = 50;
 /** A Refresh whose rows never come (a host gone quiet) stops turning after this. */
 const REFRESH_SPIN_MAX_MS = 30_000;
 
-/** A new Log tab opens with the Branches pane folded to its strip, as IntelliJ's do. */
-export const NEW_TAB_LAYOUT: ShellLayout = { ...DEFAULT_LAYOUT, collapsed: { branches: true } };
-
 /** What one tab keeps in the webview's state across a reload. */
 export interface LogTabUiState {
   /** The commit to land on again. */
   focusSha?: string;
-  /** P12-T1: pane ratios + collapse flags, restored exactly. */
-  layout?: ShellLayout;
+  /** P12-T1: pane ratios + collapse flags, restored exactly (`restoreLayout`). */
+  layout?: SavedLayout;
   /** Columns whose border was dragged, and to what width; the rest fit their content. */
   columnWidths?: ColumnWidths;
   /**
@@ -218,7 +223,7 @@ export function LogTab({
   // P12-T1: this tab's layout, persisted with its focus. A tab opened by `+` or
   // a command starts with the Branches pane folded, as IntelliJ's new tabs do.
   const [layout, setLayout] = useState<ShellLayout>(
-    () => saved.layout ?? (tabId === MAIN_LOG_TAB ? DEFAULT_LAYOUT : NEW_TAB_LAYOUT),
+    () => restoreLayout(saved.layout, tabId === MAIN_LOG_TAB ? DEFAULT_LAYOUT : NEW_TAB_LAYOUT),
   );
   // P12-T3: the Changed Files pane's own data (single commit or aggregate).
   const [changed, setChanged] = useState<LogChangedFilesDto | undefined>(undefined);
@@ -1140,16 +1145,8 @@ export function LogTab({
         currentRoot={init.repoRoot}
         onSetRoot={(root) => void send(LOG_METHODS.setRoot, { root })}
         rootColor={(colorIdx) => laneColor(colorIdx, dark, init.graphPalette ?? 'default')}
-        showDetails={layout.collapsed.files !== true || layout.collapsed.details !== true}
-        onToggleDetails={() =>
-          setLayout((prev) => {
-            const hidden = prev.collapsed.files === true && prev.collapsed.details === true;
-            return {
-              ...prev,
-              collapsed: { ...prev.collapsed, files: !hidden, details: !hidden },
-            };
-          })
-        }
+        showDetails={!layout.rightHidden}
+        onToggleDetails={() => setLayout(toggleDetails)}
         highlightMine={highlightMine}
         onToggleHighlightMine={() => onHighlightMineChange(!highlightMine)}
         canHighlightMine={branchesData?.myName !== undefined}

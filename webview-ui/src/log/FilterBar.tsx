@@ -828,6 +828,7 @@ export function FilterBar({
       <ToolbarButton label="Go to Hash/Branch/Tag" icon="arrow-right" onClick={() => onGoToRef()} />
       <ToolbarButton
         label="Show Details"
+        title="Show Details: Changed Files and Commit Details"
         icon="layout-sidebar-right"
         toggled={showDetails}
         onClick={onToggleDetails}

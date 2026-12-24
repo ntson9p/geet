@@ -3713,4 +3713,16 @@ POST-P14eq ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ep; not pushed):
 
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
-Testing (written, not run): **Unit** `refLabels.test.ts` (the icon alone with its refs and colours, a tracked pair, a remote branch, the same labels as with names, the tag's name, Detached HEAD), `presentationMenu.test.ts`, `log/presentation.test.ts` (the setting, its default, scope and patch). **Playwright** `log.spec.ts` (the menu's row, the host told, the icon and its hover; the rows in order).
+Testing (these run and passed, the suites not run): **Unit** `refLabels.test.ts` (the icon alone with its refs and colours, a tracked pair, a remote branch, the same labels as with names, the tag's name, Detached HEAD), `presentationMenu.test.ts`, `log/presentation.test.ts` (the setting, its default, scope and patch). **Playwright** `log.spec.ts` (the menu's row, the host told, the icon and its hover; the rows in order).
+
+POST-P14er ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eq; not pushed): **Show Details hides the Log's right column.** The owner found no way to hide Changed Files and Commit Details. The toolbar's Show Details was meant for it, but it folded the two panes to bars and left their column at least 200 px wide. Offered as lettered options, the owner chose **Q2 (a)**: the button hides the whole column, a second click brings it back as it was, rather than a strip at the right edge.
+
+- **Layout** (`webview-ui/src/log/shellLayout.ts`, new, pure; moved out of `Shell.tsx` and `LogTab.tsx`): `rightHidden`, `toggleDetails`, and `restoreLayout`: a layout saved before with both panes folded, which is what the button did, comes back with the column hidden and both panes unfolded for when it returns.
+- **`SplitPane`** `secondHidden`: the second pane and the sash are put away and the first takes all the room; both stay mounted, so the commit list keeps its scroll and selection, and the column its folds, scroll and selected file.
+- **Tab** between the pane headers skips a folded pane and a hidden column (it stopped at a folded one).
+- **The button's hover** names the two panes: *Show Details: Changed Files and Commit Details*. Its name is unchanged (`ToolbarButton` `title`).
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]` (Changed).
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `shellLayout.test.ts` (new: the toggle, folds kept, an older layout read). **Playwright** `log.spec.ts`: the column hidden, the commits at the window's edge with their scroll and selection, the column back at its width with its file selected; after a reload; Tab with the column hidden; the other P12-T1 layout tests.

@@ -1109,7 +1109,7 @@ test.describe('P4-T3/T4 log webview', () => {
     ).toBeGreaterThanOrEqual(2);
   });
 
-  test('P12-T5: saved filters apply and save; Show Details folds the right column', async ({ page }) => {
+  test('P12-T5: saved filters apply and save', async ({ page }) => {
     await openLog(page);
     await page.getByRole('button', { name: 'Saved filters' }).click();
     await page.getByRole('menuitem', { name: 'mine only' }).click();
@@ -1127,12 +1127,61 @@ test.describe('P4-T3/T4 log webview', () => {
     await expect
       .poll(async () => (await posted(page)).some((m) => m.method === 'log/savePreset'))
       .toBe(true);
+  });
 
-    await page.getByRole('button', { name: 'Show Details' }).click();
-    await expect(page.getByTestId('pane-files-collapsed')).toBeVisible();
-    await expect(page.getByTestId('pane-details-collapsed')).toBeVisible();
-    await page.getByRole('button', { name: 'Show Details' }).click();
+  test('Show Details hides the whole right column and brings it back as it was (POST-P14er)', async ({ page }) => {
+    await openLog(page);
+    const button = page.getByRole('button', { name: 'Show Details' });
+    const sash = page.getByRole('separator', { name: 'Log panes' });
+    const files = page.getByTestId('changed-files');
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+    const top = () => page.getByTestId('log-rows').locator('.gt-virtual-list').evaluate((el) => el.scrollTop);
+
+    // Something in each pane to keep: a scrolled list, a commit, a file of it.
+    await page.getByTestId('log-rows').locator('.gt-virtual-list').evaluate((el) => (el.scrollTop = 200));
+    await commitRow(page).locator('[data-gt-row="12"]').click();
+    await files.getByText('app.ts').click();
+    await expect(files.locator('[aria-selected="true"]')).toContainText('app.ts');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(button).toHaveAttribute('title', 'Show Details: Changed Files and Commit Details');
+    const wide = (await box('pane-commits')).width;
+    const details = await box('pane-details');
+    const scrolled = await top();
+
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('pane-files')).toBeHidden();
+    await expect(page.getByTestId('pane-details')).toBeHidden();
+    await expect(page.getByTestId('pane-files-collapsed')).toHaveCount(0);
+    await expect(sash).toBeHidden();
+    // The commits reach the window's right edge, where they were scrolled to.
+    const shell = await box('log-shell');
+    const commits = await box('pane-commits');
+    expect(commits.x + commits.width).toBeCloseTo(shell.x + shell.width, 0);
+    expect(await top()).toBe(scrolled);
+    await expect(commitRow(page).locator('[data-gt-row="12"]')).toHaveAttribute('aria-selected', 'true');
+
+    await button.click();
     await expect(page.getByTestId('pane-details')).toBeVisible();
+    expect((await box('pane-commits')).width).toBeCloseTo(wide, 0);
+    expect(await box('pane-details')).toEqual(details);
+    expect(await top()).toBe(scrolled);
+    await expect(files.locator('[aria-selected="true"]')).toContainText('app.ts');
+  });
+
+  test('a hidden right column survives a reload, and Tab stays on the panes on show (POST-P14er)', async ({ page }) => {
+    await openLog(page);
+    await page.getByRole('button', { name: 'Show Details' }).click();
+    await page.reload();
+    await expect(page.getByTestId('log-row-0')).toBeVisible();
+    await expect(page.getByTestId('pane-files')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Show Details' })).toHaveAttribute('aria-pressed', 'false');
+
+    await page.locator('[data-pane-header="commits"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-pane-header="branches"]')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('[data-pane-header="commits"]')).toBeFocused();
   });
 
   test('P12-T5: Highlight my commits marks my rows only', async ({ page }) => {

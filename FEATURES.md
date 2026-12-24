@@ -1158,7 +1158,10 @@ docked bottom, tabs `Log | Console`").
   tip. A dot on the button marks anything but By Commit Date with no option ticked. Each tab
   keeps its own; Reset all filters keeps the sort and First Parent and drops No Merges.
 * Right toolbar: refresh · **Presentation Settings** (eye) · **Go to Hash/Branch/Tag** ·
-  Show Details (folds the right column) · Highlight my commits.
+  **Show Details** · Highlight my commits. **Show Details** hides the right column, Changed
+  Files and Commit Details, and the commits take its width; clicked again, it comes back as it
+  was: its width, its folds, the file selected. Each tab keeps its own, across a reload too. To
+  fold one of the two panes, use the chevron in its header.
 * **Presentation Settings ▾ · Show**, IntelliJ's rows in IntelliJ's order and defaults, all
   IDE-wide settings, with two of Geet's own (**Graph** and **Branch Names**):
   - **Graph** (`geet.log.showGraph`, on): the coloured lanes and commit dots. Off, the

@@ -21,6 +21,12 @@ pre-release convention (odd minor = pre-release).
   commit with a branch and a tag is then named after the tag. The setting is
   `geet.log.showBranchNames`.
 
+### Changed
+
+- **Show Details in the Log's toolbar hides the whole right column**, Changed Files and Commit
+  Details, and the commits take its width. Click it again and the column comes back as it was. It
+  used to fold the two panes to bars and leave their column standing. Each Log tab keeps its own.
+
 ## [0.2.7] — 2026-12-14
 
 ### Added — the History panel
