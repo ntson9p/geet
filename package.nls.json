@@ -513,6 +513,7 @@
   "geet.merge.deletedBorder.description": "Merge editor: the dotted edges of a deleted block once it is dealt with, and its mark in the scrollbar.",
   "geet.merge.conflictBorder.description": "Merge editor: the dotted edges of a conflict once it is dealt with, and its mark in the scrollbar.",
   "geet.view.branchHistory.name": "History",
+  "geet.command.branchHistory.filter.title": "Filter Commits",
   "geet.command.branchHistory.viewOptions.title": "View Options",
   "geet.command.branchHistory.refresh.title": "Refresh History",
   "geet.command.branchHistory.showInLog.title": "Show in New Log Tab",

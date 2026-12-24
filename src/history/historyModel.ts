@@ -33,8 +33,10 @@ export const HISTORY_MAX_WANT = 2000;
 /** Most commits listed under a merge, or as incoming; the Log shows the rest. */
 export const HISTORY_NESTED_MAX = 200;
 
-/** 7 fields: H P an ae at D s, then the record separator. */
-export const HISTORY_FORMAT = '%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s%x1e';
+/** 7 fields: H P an ae at D s. */
+export const HISTORY_FIELDS = '%H%x00%P%x00%an%x00%ae%x00%at%x00%D%x00%s';
+/** The fields, then the record separator. */
+export const HISTORY_FORMAT = `${HISTORY_FIELDS}%x1e`;
 
 /**
  * `git log` for `count` commits along the first parents of `revs` (and none
@@ -62,9 +64,14 @@ export function firstParentArgs(
 
 /**
  * The rows of `firstParentArgs`' output. `hide` holds the short names the row
- * should not repeat: the branch shown and its upstream.
+ * should not repeat: the branch shown and its upstream. `withBody`: the rest of
+ * each message follows its subject (`filteredArgs`).
  */
-export function parseHistoryRows(stdout: string, hide: ReadonlySet<string> = new Set()): HistoryCommitDto[] {
+export function parseHistoryRows(
+  stdout: string,
+  hide: ReadonlySet<string> = new Set(),
+  withBody = false,
+): HistoryCommitDto[] {
   const rows: HistoryCommitDto[] = [];
   for (const frame of stdout.split('\x1e')) {
     const record = frame.replace(/^\r?\n/u, '');
@@ -75,14 +82,16 @@ export function parseHistoryRows(stdout: string, hide: ReadonlySet<string> = new
     if (!/^[0-9a-f]{40,64}$/u.test(sha)) continue;
     const date = Number.parseInt(f[4]!, 10);
     const refs = refsOf(f[5]!, hide);
+    const body = withBody ? bodyOf(f.slice(7).join('\0')) : undefined;
     rows.push({
       sha,
       parents: f[1]!.length > 0 ? f[1]!.split(' ') : [],
       author: f[2]!,
       authorEmail: f[3]!,
       date: Number.isFinite(date) ? date : 0,
-      subject: f.slice(6).join('\0').replace(/\r?\n$/u, ''),
+      subject: (withBody ? f[6]! : f.slice(6).join('\0')).replace(/\r?\n$/u, ''),
       ...(refs.length > 0 ? { refs } : {}),
+      ...(body !== undefined ? { body } : {}),
     });
   }
   return rows;
@@ -97,6 +106,15 @@ function refsOf(raw: string, hide: ReadonlySet<string>): HistoryRefDto[] {
   }
   // Tags first: a release is what a reader looks for; then branches, as git lists them.
   return [...out.filter((r) => r.type === 'tag'), ...out.filter((r) => r.type !== 'tag')];
+}
+
+/** How much of a message the page is given to show where it matched. */
+const BODY_MAX = 4000;
+
+/** A message's body as the page gets it; none for an empty one. */
+function bodyOf(raw: string): string | undefined {
+  const body = raw.trim().slice(0, BODY_MAX);
+  return body.length > 0 ? body : undefined;
 }
 
 /** `rev-list --count`'s answer, or undefined. */

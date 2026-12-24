@@ -401,6 +401,28 @@ describe('merge commits hidden: a flat list (POST-P14et)', () => {
   });
 });
 
+describe('the commits a filter found (POST-P14eu)', () => {
+  const found = (own: number): HistoryStateDto => state({ flat: true, filtered: true, base: { name: 'main', own, auto: true } });
+
+  it('are parted by "Also in main": the branch did not leave its base there', () => {
+    const rows = buildRows(input({ state: found(1), rows: [commit(9), commit(2)] }));
+    expect(rows.map((r) => r.kind)).toEqual(['commit', 'divider', 'commit']);
+    const at = rows[1] as Extract<HistoryRow, { kind: 'divider' }>;
+    expect(dividerText(at)).toBe('Also in main');
+    expect(dividerTitle(at, 'login')).toContain("The 1 commit above is on 'login' only; the ones below are on 'main' too.");
+    const none = buildRows(input({ state: found(0), rows: [commit(2)] }))[0] as Extract<HistoryRow, { kind: 'divider' }>;
+    expect(dividerTitle(none, 'login')).toContain("The commits found are all on 'main' too.");
+  });
+
+  it('or a line that says none does', () => {
+    expect(buildRows(input({ state: found(0), noMatch: 'No commits match' }))).toMatchObject([{ kind: 'notice', text: 'No commits match' }]);
+  });
+
+  it('say on hover which line of the message matched', () => {
+    expect(commitTitle(commit(1), NOW, false, false, 'The token expired').split('\n').slice(0, 3)).toEqual(['Commit 1', '', 'The token expired']);
+  });
+});
+
 describe('keptIndex: a row found again when the list is read again', () => {
   it('follows the row itself', () => {
     expect(keptIndex(['a', 'b', 'c'], 1, ['new', 'a', 'b', 'c'])).toBe(2);

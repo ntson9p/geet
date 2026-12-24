@@ -11,12 +11,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RepoHandle } from '../../../src/core/core';
 import { createGitExecutor } from '../../../src/core/git/executor';
 import { FOR_EACH_REF_FORMAT, FOR_EACH_REF_PATTERNS, parseForEachRef } from '../../../src/core/git/parsers/refs';
+import type { HistoryFilterDto } from '../../../src/shared/protocol';
 import type { RefInfo } from '../../../src/core/model/refs';
 import { RepositoryModel } from '../../../src/core/model/repositoryModel';
 import { OperationQueue } from '../../../src/core/ops/operationQueue';
 import type { FlatCursor, FlatPlan } from '../../../src/history/flatList';
 import { hiddenNames } from '../../../src/history/historyModel';
-import { HistoryReader, upstreamRef, type HistoryTarget } from '../../../src/history/historyReader';
+import { FilterRefused, HistoryReader, upstreamRef, type HistoryTarget } from '../../../src/history/historyReader';
 import { FixtureRepo } from '../../fixtures/fixtureRepo';
 
 const cleanups: Array<() => void> = [];
@@ -271,6 +272,60 @@ describe('HistoryReader (real git)', () => {
     expect(subjects(incoming.rows)).toEqual(['Teammate']);
   }, 60_000);
 
+  // ---- POST-P14eu: the filter ----------------------------------------------------
+
+  const find = async (extra: Partial<HistoryFilterDto>, t = target('feature')) => {
+    const read = await new HistoryReader().readFlat(t, 100, { text: '', regex: false, matchCase: false, authors: [], ...extra });
+    return { subjects: subjects(read.rows), own: read.base?.own, rows: read.rows };
+  };
+
+  it('finds words anywhere in the branch, inside merges too, its own commits first', async () => {
+    expect((await find({ text: 'login' })).subjects).toEqual(['Login tests', 'Login form']);
+    expect((await find({ text: 'login', matchCase: true })).subjects).toEqual([]);
+    expect((await find({ text: 'remember' })).subjects).toEqual(['Remember me']);
+    const both = await find({ text: 'in' });
+    expect(both.subjects).toEqual(['Log in with Enter', 'Login tests', 'Login form', 'Add index']);
+    expect(both.own).toBe(3);
+    expect(both.rows.map((r) => r.unpushed === true)).toEqual([true, false, false, false]);
+  }, 60_000);
+
+  it('a merge that matches is found, unless merges are hidden', async () => {
+    expect((await find({ text: 'merge side' })).subjects).toEqual(['Merge side']);
+    expect((await find({ text: 'merge side' }, { ...target('feature'), noMerges: true })).subjects).toEqual([]);
+  }, 60_000);
+
+  it('reads a regular expression, digits and all, and says why one is none', async () => {
+    expect((await find({ text: '^Log(in)? \\w+', regex: true })).subjects).toEqual(['Log in with Enter', 'Login tests', 'Login form']);
+    expect((await find({ text: '^Log.*(', regex: false })).subjects).toEqual([]);
+    await expect(find({ text: 'a(', regex: true })).rejects.toThrow(FilterRefused);
+    await expect(find({ text: 'a(', regex: true })).rejects.toThrow(/parenthesis|Unmatched/u);
+  }, 60_000);
+
+  it('finds by author, brackets in the name and all, and by both together; the body tells why', async () => {
+    fixture.git('branch', 'people', shas['Add index']!);
+    fixture.checkout('people');
+    const by = (who: string, ...messages: string[]): void => {
+      fixture.git('commit', '-q', '--allow-empty', `--author=${who}`, ...messages.flatMap((m) => ['-m', m]));
+    };
+    by('dependabot[bot] <49+dependabot[bot]@users.example.invalid>', 'Bump lodash (#3)', 'Fixes JIRA-77.');
+    by('Ana <ana@example.invalid>', 'Tidy');
+    by('Ana <ana@home.invalid>', 'Bump again');
+    fixture.checkout('feature');
+    refreshRefs();
+    const people = target('people', 'refs/heads/main');
+    const authors = await new HistoryReader().authors(people);
+    const named = (name: string) => authors.find((a) => a.name === name)!;
+    expect(named('Ana')).toMatchObject({ emails: expect.arrayContaining(['ana@example.invalid', 'ana@home.invalid']) as unknown, commits: 2 });
+    expect((await find({ authors: [named('dependabot[bot]')] }, people)).subjects).toEqual(['Bump lodash (#3)']);
+    expect((await find({ authors: [named('Ana')] }, people)).subjects.sort()).toEqual(['Bump again', 'Tidy']);
+    expect((await find({ authors: [named('Ana')], text: 'bump' }, people)).subjects).toEqual(['Bump again']);
+    const jira = await find({ authors: [named('Ana'), named('dependabot[bot]')], text: 'jira-\\d+', regex: true }, people);
+    expect(jira.subjects).toEqual(['Bump lodash (#3)']);
+    expect(jira.rows[0]!.body).toBe('Fixes JIRA-77.');
+    fixture.git('branch', '-D', 'people');
+    refreshRefs();
+  }, 60_000);
+
   it('forgets what it knew of a branch that is gone', async () => {
     const reader = new HistoryReader();
     expect((await reader.read(target('fromMain'), 100)).base?.ref.name).toBe('main');
@@ -375,6 +430,25 @@ describe('HistoryReader, merges hidden, page after page (real git)', () => {
     const { all, sizes } = await pages(bigTarget('trunk'), 100);
     expect(all).toEqual(gitSays('trunk'));
     expect(sizes[0]).toBe(100);
+  }, 60_000);
+
+  it('finds page after page, counting its own even past the first (POST-P14eu)', async () => {
+    const t = { ...bigTarget('topic', 'refs/heads/trunk'), noMerges: false };
+    const filter: HistoryFilterDto = { text: '1', regex: false, matchCase: false, authors: [] };
+    const reader = new HistoryReader();
+    const first = await reader.readFlat(t, 40, filter);
+    const all = subjects(first.rows);
+    let at = first.flat!.next;
+    for (let i = 0; at !== undefined && i < 30; i++) {
+      const page = await reader.moreFlat(t, first.flat!.plan, at);
+      all.push(...subjects(page.rows));
+      at = page.next;
+    }
+    const says = (...revs: string[]): string[] =>
+      big.git('log', '--fixed-strings', '--grep=1', '--format=%s', ...revs, '--').trim().split('\n');
+    expect(first.rows.length).toBe(40);
+    expect(first.base?.own).toBe(says('topic', '^trunk').length);
+    expect(all).toEqual([...says('topic', '^trunk'), ...says(big.git('merge-base', 'topic', 'trunk').trim())]);
   }, 60_000);
 
   it("lists the branch's own first, then what it shares, whatever was loaded before", async () => {

@@ -1375,8 +1375,26 @@ pushed or not pulled yet?* It is a list, not a graph.
 * **Its right-click menu is the Log's commit menu for one commit** (above), in the same groups,
   with **Show in Log** first, which reveals the commit in the Log. What needs several commits or
   the Log's own list (Compare Versions, Revert/Drop/Squash Commits, Go to Child/Parent) is not
-  there. Each item acts in the panel's repository. The title bar has **View Options**, **Show in
-  New Log Tab** (the branch, in a Log tab of its own) and **Refresh**.
+  there. Each item acts in the panel's repository. The title bar has **Filter Commits**, **View
+  Options**, **Show in New Log Tab** (the branch, in a Log tab of its own) and **Refresh**.
+* **Filter Commits** (POST-P14eu; the funnel, `Ctrl+F` in the panel, or a letter typed in its list)
+  shows one field over the list, for the words of a message and for its authors:
+  - **Words** are looked for in the whole message, as they are and whatever their case; `Aa` minds
+    it, `.*` reads them as a regular expression (Perl's where git has them, so `\d` is a digit).
+    The search runs a moment after the typing stops, at once on `Enter`. What matched is marked; when
+    the subject does not match, the line of the message that does follows it, and is in the hover.
+    An expression git refuses says why under the field, and the list stays as it was.
+  - **Authors:** `@`, or the person's button, lists who committed to this branch, you first, then by
+    how many commits; what follows the `@` narrows the list by name or address. Tick one or more:
+    each stands under the field with its **✕**. Someone who committed with several addresses under
+    one name is one entry (`.mailmap` is followed). An `@` that names nobody, as in
+    `@angular/core`, is searched for as text.
+  - Words **and** authors both have to match; of several authors, any one.
+  - **The whole branch is searched,** inside merges too, in git's order (by date), the branch's own
+    commits first; the divider then reads *Also in main*. The commits found are counted beside the
+    authors (*12 found*, *100+ found* while there are more to scroll to).
+  - The filter stays over a refresh and over another branch. `Escape` closes it: the list is back
+    where it was, or, once you went to a commit found, on that commit among its neighbours.
 * **View Options** (the eye) opens a menu of ticks, each a setting (`geet.branchHistory.*`), the
   same for every branch and repository:
   - **Merge Commits** (`geet.branchHistory.showMergeCommits`, on): off, merges have no row, and

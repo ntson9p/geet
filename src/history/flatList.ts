@@ -20,7 +20,11 @@
  * the base; the shared part is read in stretches of the main line, a hundred
  * first parents each (`X ^X~100`), with everything their merges brought in.
  * Each commit is in one stretch, the one where it first reached the main line.
+ *
+ * A filter's list (POST-P14eu, `historyFilter.ts`) has the same two parts. Its
+ * order is git's own, which needs no stretches: the shared part is one.
  */
+import type { HistoryFilterDto } from '../shared/protocol';
 import { HISTORY_FORMAT } from './historyModel';
 
 /** Where a list reads from, fixed when it is first read: its later pages are of the same commits. */
@@ -36,6 +40,8 @@ export interface FlatPlan {
   readonly shared: readonly string[];
   /** The commits not pushed yet. */
   readonly unpushed: ReadonlySet<string>;
+  /** Only the commits that match. */
+  readonly filter?: HistoryFilterDto;
 }
 
 /** Where a page goes on from. */
@@ -52,8 +58,9 @@ export type FlatCursor =
     };
 
 /** The shared part from its start; none when there is none. */
-export function sharedStart(plan: Pick<FlatPlan, 'shared'>): FlatCursor | undefined {
-  return plan.shared.length > 0 ? { part: 'shared', from: plan.shared, skip: 0 } : undefined;
+export function sharedStart(plan: Pick<FlatPlan, 'shared' | 'filter'>): FlatCursor | undefined {
+  if (plan.shared.length === 0) return undefined;
+  return { part: 'shared', from: plan.shared, ...(plan.filter !== undefined ? { to: null } : {}), skip: 0 };
 }
 
 export interface FlatArgs {

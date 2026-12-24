@@ -15,6 +15,7 @@
  *
  * With View Options ▸ Merge Commits off (POST-P14et) the host's rows are a flat
  * list: no merge has a row, and the commits it brought in are in its place.
+ * With a filter on (POST-P14eu) they are the commits that match.
  */
 import type {
   CommitFileDto,
@@ -75,6 +76,8 @@ export type HistoryRow =
       readonly date?: number;
       /** Merge commits are left out, so of them the divider says nothing. */
       readonly flat?: true;
+      /** It parts the commits a filter found. */
+      readonly filtered?: true;
     }
   | { readonly kind: 'loading'; readonly id: string; readonly depth: number; readonly parent?: string }
   | { readonly kind: 'notice'; readonly id: string; readonly depth: number; readonly text: string; readonly parent?: string }
@@ -98,6 +101,8 @@ export interface RowsInput {
   /** Each commit's files, by its sha. */
   readonly files: ReadonlyMap<string, Loaded<readonly CommitFileDto[]>>;
   readonly incoming: Loaded<HistoryRowsDto> | undefined;
+  /** What the list says when a filter finds nothing. */
+  readonly noMatch?: string;
 }
 
 export function isMerge(commit: HistoryCommitDto): boolean {
@@ -132,7 +137,7 @@ export function buildRows(input: RowsInput): HistoryRow[] {
     pushCommit(out, input, commit, 0, state.flat === true ? commit.unpushed === true : i < state.unpushed, undefined);
   });
   if (input.more) out.push({ kind: 'more', id: MORE_ID, depth: 0 });
-  else if (input.rows.length === 0) out.push({ kind: 'notice', id: 'empty', depth: 0, text: 'No commits' });
+  else if (input.rows.length === 0) out.push({ kind: 'notice', id: 'empty', depth: 0, text: state.filtered === true ? (input.noMatch ?? 'No commits match') : 'No commits' });
   return out;
 }
 
@@ -149,6 +154,7 @@ function divider(state: HistoryStateDto, date: number | undefined): HistoryRow {
     // after or before the branch left: its date says nothing.
     ...(date !== undefined && state.flat !== true ? { date } : {}),
     ...(state.flat === true ? { flat: true } : {}),
+    ...(state.filtered === true ? { filtered: true } : {}),
   };
 }
 
@@ -301,15 +307,22 @@ export function incomingText(count: number, from: string): string {
   return `${count} incoming from ${from}`;
 }
 
-/** The divider's words: `Branched from main`, or `All in main` for a branch with nothing of its own. */
+/**
+ * The divider's words: `Branched from main`, or `All in main` for a branch with
+ * nothing of its own. Among the commits a filter found, `Also in main`: the
+ * branch did not leave its base right there.
+ */
 export function dividerText(row: Extract<HistoryRow, { kind: 'divider' }>): string {
+  if (row.filtered === true) return `Also in ${row.base}`;
   return row.own > 0 ? `Branched from ${row.base}` : `All in ${row.base}`;
 }
 
 /** The divider's hover: what is above it and below it, and that a click picks another base. */
 export function dividerTitle(row: Extract<HistoryRow, { kind: 'divider' }>, label: string): string {
   const what =
-    row.own > 0
+    row.filtered === true && row.own === 0
+      ? `The commits found are all on '${row.base}' too.`
+      : row.own > 0
       ? `The ${plural(row.own, 'commit', 'commits')} above ${row.own === 1 ? 'is' : 'are'} on '${label}' only; the ones below are on '${row.base}' too.`
       : row.flat === true
         ? `All the commits listed are on '${row.base}' too.`
@@ -351,10 +364,17 @@ export function refChips(
   return { chips: all.slice(0, CHIPS_SHOWN), rest: all.slice(CHIPS_SHOWN).map((c) => c.title) };
 }
 
-/** A commit row's hover. */
-export function commitTitle(commit: HistoryCommitDto, now: number, unpushed: boolean, isHead: boolean): string {
+/** A commit row's hover; `found` is the line of its message that a filter matched. */
+export function commitTitle(
+  commit: HistoryCommitDto,
+  now: number,
+  unpushed: boolean,
+  isHead: boolean,
+  found?: string,
+): string {
   const lines = [
     commit.subject,
+    ...(found !== undefined ? ['', found] : []),
     '',
     `${commit.author} <${commit.authorEmail}>`,
     `${longAge(now, commit.date)}, ${new Date(commit.date * 1000).toLocaleString()}`,

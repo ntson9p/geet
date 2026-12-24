@@ -1785,5 +1785,10 @@ list is no longer the first parents alone: the commits a merge brought in stand 
 (`--topo-order`), since leaving them out would drop the work of every merged branch, and git's
 plain `--no-merges` would mix them with the others by date.
 
+**Filter Commits** (POST-P14eu) also leaves the first parents: it searches everything the branch
+has, inside merges too, since a commit is searched for because one does not know where it is.
+IntelliJ's Log has a field for text and a menu for users; here one field does both, `@` listing the
+authors, as `@` lists the repositories in the Branches panel's filter.
+
 **Revisitable:** if the owner wants a graph here after all (VS Code's *Auto* graph was weighed and
 not taken, 2026-12-14), or the Log's Branch filter grows a side-bar form.

@@ -51,4 +51,9 @@ describe('sharedStart', () => {
     expect(sharedStart({ shared: [A] })).toEqual({ part: 'shared', from: [A], skip: 0 });
     expect(sharedStart({ shared: [] })).toBeUndefined();
   });
+
+  it('is one stretch to the end of the history with a filter, whose order needs no other (POST-P14eu)', () => {
+    const filter = { text: 'fix', regex: false, matchCase: false, authors: [] };
+    expect(sharedStart({ shared: [A], filter })).toEqual({ part: 'shared', from: [A], to: null, skip: 0 });
+  });
 });

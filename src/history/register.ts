@@ -21,6 +21,7 @@ export function registerHistory(
     vscode.window.registerWebviewViewProvider(HistoryViewProvider.viewType, provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
+    vscode.commands.registerCommand('geet.branchHistory.filter', () => provider.showFilter()),
     vscode.commands.registerCommand('geet.branchHistory.viewOptions', () => provider.showViewOptions()),
     vscode.commands.registerCommand('geet.branchHistory.refresh', () => provider.changed()),
     vscode.commands.registerCommand('geet.branchHistory.showInLog', () => provider.showInLog()),

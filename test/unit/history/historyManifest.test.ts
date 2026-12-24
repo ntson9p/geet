@@ -69,12 +69,13 @@ describe('the History view', () => {
     expect(view.icon).toBe('$(history)');
   });
 
-  it('has its title buttons: View Options, Show in New Log Tab, then Refresh', () => {
+  it('has its title buttons: Filter Commits, View Options, Show in New Log Tab, then Refresh', () => {
     const title = manifest.contributes.menus['view/title']!.filter((m) => m.when === `view == ${VIEW}`);
     expect(title.map((m) => [m.command, m.group])).toEqual([
-      ['geet.branchHistory.viewOptions', 'navigation@1'],
-      ['geet.branchHistory.showInLog', 'navigation@2'],
-      ['geet.branchHistory.refresh', 'navigation@3'],
+      ['geet.branchHistory.filter', 'navigation@1'],
+      ['geet.branchHistory.viewOptions', 'navigation@2'],
+      ['geet.branchHistory.showInLog', 'navigation@3'],
+      ['geet.branchHistory.refresh', 'navigation@4'],
     ]);
     // Buttons are icons: a command without one would show as words.
     for (const m of title) {
@@ -85,6 +86,7 @@ describe('the History view', () => {
   it('keeps its own commands out of the Command Palette, and titles each', () => {
     const palette = manifest.contributes.menus['commandPalette']!;
     for (const id of [
+      'geet.branchHistory.filter',
       'geet.branchHistory.viewOptions',
       'geet.branchHistory.refresh',
       'geet.branchHistory.showInLog',

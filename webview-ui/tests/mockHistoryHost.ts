@@ -11,6 +11,10 @@
  *   its place, and a page goes on from `next` (`at:<row>`), the first one empty,
  *   as a run of merges that brought nothing in is.
  *
+ * A filter finds commits by their subject (or, row 9, its body: `Refs TOKEN-9`)
+ * and author, the merge's own two included; `a(` as a regular expression is
+ * refused; the authors are Ana (you), Bo and `dependabot[bot]`.
+ *
  * Opt-ins, set before the page loads:
  * - `window.__mockHistory` — fields laid over the state (`multiRepo`,
  *   `following`, `message`, …); `null` takes a field away (`incoming: null`);
@@ -37,11 +41,22 @@ export const mockHistoryHostScript = `
     return commit(n, 'Commit ' + n, n === total ? [] : [S(n + 1)], k === 6 ? { refs: [{ name: 'v1.0', type: 'tag' }] } : undefined);
   });
   const side = () => [commit(901, 'Side work', [S(900)]), commit(900, 'Side start', [S(4)], { refs: [{ name: 'side', type: 'branch' }] })];
+  const AUTHORS = [
+    { name: 'Ana', emails: ['dev@example.invalid'], commits: 75, me: true },
+    { name: 'Bo', emails: ['dev@example.invalid'], commits: 74 },
+    { name: 'dependabot[bot]', emails: ['bot@example.invalid'], commits: 1 },
+  ];
+  const foundBy = (f, all) => {
+    const re = f.text ? new RegExp(f.regex ? f.text : f.text.replace(/[.*+?^$()|[\\]{}\\\\]/g, '\\\\$&'), f.matchCase ? '' : 'i') : /(?:)/;
+    return all.flatMap((r) => (r.parents.length > 1 ? [r, ...side()] : [r]))
+      .map((r) => (f.text && r.sha === S(9) ? Object.assign({}, r, { body: 'Why it was done.\\nRefs TOKEN-9' }) : r))
+      .filter((r) => (re.test(r.subject) || re.test(r.body || '')) && (f.authors.length === 0 || f.authors.some((a) => a.name === r.author)));
+  };
   const flatOf = (all) => all.flatMap((r) => (r.parents.length > 1 ? side() : [r]));
   let overrides = Object.assign({}, window.__mockHistory || {});
   let seq = 0;
   const SUBJECT = '/work/web\\u0000refs/heads/feature/login';
-  const stateFor = (want) => {
+  const stateFor = (want, filter) => {
     const all = rowsOf();
     const n = Math.max(100, want || 0);
     const base = {
@@ -59,7 +74,18 @@ export const mockHistoryHostScript = `
     };
     const s = Object.assign(base, overrides);
     s.key = s.subject + '\\u0000' + (++seq);
-    if (s.view.mergeCommits) {
+    if (filter) {
+      delete s.incoming;
+      Object.assign(s, { flat: true, filtered: true, unpushed: 0, rows: [], more: false });
+      if (filter.regex && filter.text === 'a(') s.refused = 'missing closing parenthesis';
+      else {
+        const found = foundBy(filter, all);
+        s.rows = found.slice(0, n);
+        s.more = found.length > n;
+        if (s.more) s.next = 'at:' + n;
+        if (s.base) s.base = Object.assign({}, s.base, { own: found.filter((r) => r.date >= NOW - 4 * 3600 || r.sha === S(900) || r.sha === S(901)).length });
+      }
+    } else if (s.view.mergeCommits) {
       s.rows = all.slice(0, n);
       s.more = all.length > n;
     } else {
@@ -83,7 +109,7 @@ export const mockHistoryHostScript = `
       const p = msg.params || {};
       switch (msg.method) {
         case 'history/state':
-          res(stateFor(p.want));
+          res(stateFor(p.want, p.filter));
           break;
         case 'history/more': {
           const all = rowsOf();
@@ -100,6 +126,9 @@ export const mockHistoryHostScript = `
           res({ rows: page, more: at !== -1 && at + 101 < all.length });
           break;
         }
+        case 'history/authors':
+          res(AUTHORS);
+          break;
         case 'history/merged':
           res({ rows: side(), more: false });
           break;

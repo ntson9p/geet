@@ -20,6 +20,16 @@ pre-release convention (odd minor = pre-release).
   leave the branches' coloured icon alone, their names a hover away. With **Tag Names** ticked, a
   commit with a branch and a tag is then named after the tag. The setting is
   `geet.log.showBranchNames`.
+- **Filter Commits in the History panel**: the funnel in its title bar, `Ctrl+F` (`Cmd+F`) in the
+  panel, or just start typing in its list.
+  - **By text**: the words are looked for in the whole commit message, whatever their case; `.*`
+    reads them as a regular expression, `Aa` minds the case. What matched is highlighted; when it is
+    not in the subject, the row shows the line of the message it is in.
+  - **By author**: type `@`, or click the person's button, and tick one or more from the list, you
+    first. Text and authors together find the commits that match both.
+  - The whole branch is searched, the commits inside merges too, and the panel says how many were
+    found. `Escape` closes the filter: the list goes back to where it was, or, if you went to a
+    commit you found, shows it among the commits around it.
 - **View Options in the History panel** (the eye in its title bar):
   - **Merge Commits**: untick it and the panel lists only the commits that are no merges. The
     commits a merge brought in take its place in the list, and the divider still shows where the

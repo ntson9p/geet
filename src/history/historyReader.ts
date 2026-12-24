@@ -11,13 +11,23 @@
  * from the tip to where the branch meets its base or its upstream.
  *
  * With merge commits hidden the list is another one (`readFlat`, POST-P14et):
- * `flatList.ts` says how it is put together.
+ * `flatList.ts` says how it is put together. With a filter on it is that one
+ * too, of the commits that match (POST-P14eu, `historyFilter.ts`).
  */
 import type { RepoHandle } from '../core/core';
 import type { RefInfo } from '../core/model/refs';
 import { parseNameStatusZ } from '../branches/parsing';
-import type { CommitFileDto, HistoryCommitDto, HistoryRowsDto } from '../shared/protocol';
-import { flatArgs, sharedStart, type FlatCursor, type FlatPlan } from './flatList';
+import type { CancelToken } from '../core/git/executor';
+import { anyToken } from '../core/util/cancellation';
+import type {
+  CommitFileDto,
+  HistoryAuthorDto,
+  HistoryCommitDto,
+  HistoryFilterDto,
+  HistoryRowsDto,
+} from '../shared/protocol';
+import { flatArgs, sharedStart, type FlatArgs, type FlatCursor, type FlatPlan } from './flatList';
+import { filteredArgs, filteredCountArgs, lacksPerl, parseAuthors, refusalOf } from './historyFilter';
 import {
   branchNamed,
   createdFrom,
@@ -57,6 +67,9 @@ export interface HistoryRead {
   readonly flat?: { readonly plan: FlatPlan; readonly next?: FlatCursor };
 }
 
+/** git would not search for the filter's regular expression; the message says why. */
+export class FilterRefused extends Error {}
+
 /** Most stretches of the main line read for one page: a run of merges that brought nothing shows no row. */
 const STRETCHES_A_PAGE = 5;
 
@@ -72,6 +85,10 @@ export class HistoryReader {
    * dropped with `forget`.
    */
   private readonly createdFromCache = new Map<string, Promise<string | undefined>>();
+  /** Who committed, per repository, as of the commit last asked about. */
+  private readonly authorsCache = new Map<string, { readonly tip: string; readonly read: Promise<HistoryAuthorDto[]> }>();
+  /** This git has Perl regular expressions, until it says it does not. */
+  private perl = true;
 
   /** The rows from the tip, `want` of them, with the base and the counts. */
   async read(target: HistoryTarget, want: number): Promise<HistoryRead> {
@@ -98,15 +115,17 @@ export class HistoryReader {
     };
   }
 
-  // ---- merge commits hidden (POST-P14et) ------------------------------------
+  // ---- merge commits hidden (POST-P14et), or a filter on (POST-P14eu) ----------
 
   /**
-   * The rows from the tip with merges hidden, `want` of them, and what the next
-   * pages need. The own commits are read while git looks for where the branch
-   * meets its base; what it shares follows, a stretch at a time.
+   * The rows from the tip with merges hidden, or the ones `filter` finds, `want`
+   * of them, and what the next pages need. The own commits are read while git
+   * looks for where the branch meets its base; what it shares follows, a stretch
+   * at a time. Rejects with `FilterRefused` for a regular expression git cannot
+   * read. `token` gives up a search another one replaced.
    */
-  async readFlat(target: HistoryTarget, want: number): Promise<HistoryRead> {
-    const { repo, hide } = target;
+  async readFlat(target: HistoryTarget, want: number, filter?: HistoryFilterDto, token?: CancelToken): Promise<HistoryRead> {
+    const { repo } = target;
     const tip = target.ref?.sha ?? repo.model.snapshot.headSha ?? 'HEAD';
     const base = await this.baseOf(target);
     const apart = base !== undefined && base.ref.sha !== tip ? base.ref.sha : undefined;
@@ -114,19 +133,23 @@ export class HistoryReader {
       apart === undefined ? [tip] : this.meet(repo, tip, apart),
       apart === undefined
         ? undefined
-        : this.page(repo, flatArgs([tip], { not: [apart], count: want + 1, skip: 0 }), hide),
+        : this.flatPage(target, filter, [tip], { not: [apart], count: want + 1, skip: 0 }, token),
       this.unpushedShas(target, tip, apart),
     ]);
-    const plan: FlatPlan = { tip, ...(apart !== undefined ? { base: apart } : {}), shared, unpushed };
+    const plan: FlatPlan = {
+      tip,
+      ...(apart !== undefined ? { base: apart } : {}),
+      shared,
+      unpushed,
+      ...(filter !== undefined ? { filter } : {}),
+    };
     const first = own?.slice(0, want).map((row) => marked(plan, row)) ?? [];
     const ownLeft = own !== undefined && own.length > want;
     const [rest, ownCount] = await Promise.all([
       ownLeft
         ? { rows: [], next: { part: 'own', skip: want } satisfies FlatCursor }
-        : this.flatRows(target, plan, sharedStart(plan), want - first.length),
-      ownLeft
-        ? this.count(repo, ['rev-list', '--count', '--no-merges', tip, `^${apart}`, '--'])
-        : Promise.resolve(first.length),
+        : this.flatRows(target, plan, sharedStart(plan), want - first.length, token),
+      ownLeft ? this.countOwn(target, plan, token) : Promise.resolve(first.length),
     ]);
     return {
       rows: [...first, ...rest.rows],
@@ -140,8 +163,86 @@ export class HistoryReader {
   }
 
   /** The page of a flat list that goes on from `at`. */
-  async moreFlat(target: HistoryTarget, plan: FlatPlan, at: FlatCursor): Promise<{ rows: HistoryCommitDto[]; next?: FlatCursor }> {
-    return this.flatRows(target, plan, at, HISTORY_PAGE);
+  async moreFlat(
+    target: HistoryTarget,
+    plan: FlatPlan,
+    at: FlatCursor,
+    token?: CancelToken,
+  ): Promise<{ rows: HistoryCommitDto[]; next?: FlatCursor }> {
+    return this.flatRows(target, plan, at, HISTORY_PAGE, token);
+  }
+
+  /** Who committed to what is shown, you first; kept until its tip moves. */
+  authors(target: HistoryTarget): Promise<HistoryAuthorDto[]> {
+    const { repo } = target;
+    const tip = target.ref?.sha ?? repo.model.snapshot.headSha ?? 'HEAD';
+    const kept = this.authorsCache.get(repo.root);
+    if (kept?.tip === tip) return kept.read;
+    const setting = (name: string): Promise<string | undefined> =>
+      this.run(repo, `read ${name}`, ['config', '--get', name]);
+    const read = Promise.all([
+      this.runOrThrow(repo, 'history authors', ['shortlog', '-s', '-n', '-e', tip, '--']),
+      setting('user.name'),
+      setting('user.email'),
+    ]).then(([out, name, email]) =>
+      parseAuthors(out, { ...(name !== undefined ? { name } : {}), ...(email !== undefined ? { email } : {}) }),
+    );
+    this.authorsCache.set(repo.root, { tip, read });
+    read.catch(() => {
+      if (this.authorsCache.get(repo.root)?.read === read) this.authorsCache.delete(repo.root);
+    });
+    return read;
+  }
+
+  /** One read of a flat list: every commit that is no merge, or the ones the filter finds. */
+  private async flatPage(
+    target: HistoryTarget,
+    filter: HistoryFilterDto | undefined,
+    revs: readonly string[],
+    args: FlatArgs,
+    token: CancelToken | undefined,
+  ): Promise<HistoryCommitDto[]> {
+    const { repo, hide } = target;
+    if (filter === undefined) return this.page(repo, flatArgs(revs, args), hide);
+    const out = await this.search(filter, token, repo, (perl) =>
+      filteredArgs(revs, { filter, not: args.not, count: args.count, skip: args.skip, noMerges: target.noMerges === true, perl }),
+    );
+    return out === undefined ? [] : parseHistoryRows(out, hide, filter.text.length > 0);
+  }
+
+  /** How many commits the branch has of its own, when a page does not hold them all. */
+  private async countOwn(target: HistoryTarget, plan: FlatPlan, token: CancelToken | undefined): Promise<number | undefined> {
+    const { repo } = target;
+    const { filter, tip } = plan;
+    const not = plan.base !== undefined ? [plan.base] : [];
+    if (filter === undefined) {
+      return this.count(repo, ['rev-list', '--count', '--no-merges', tip, ...not.map((r) => `^${r}`), '--']);
+    }
+    const out = await this.search(filter, token, repo, (perl) =>
+      filteredCountArgs([tip], { filter, not, noMerges: target.noMerges === true, perl }),
+    );
+    return out === undefined ? undefined : shaLines(out).length;
+  }
+
+  /** A filtered read: undefined when it failed or was given up, `FilterRefused` for a pattern git cannot read. */
+  private async search(
+    filter: HistoryFilterDto,
+    token: CancelToken | undefined,
+    repo: RepoHandle,
+    args: (perl: boolean) => string[],
+  ): Promise<string | undefined> {
+    try {
+      return await this.runOrThrow(repo, 'history filter', args(this.perl), token);
+    } catch (err) {
+      const words = err instanceof Error ? err.message : String(err);
+      if (this.perl && lacksPerl(words)) {
+        this.perl = false;
+        return this.search(filter, token, repo, args);
+      }
+      const refusal = refusalOf(words, filter);
+      if (refusal !== undefined) throw new FilterRefused(refusal);
+      return undefined;
+    }
   }
 
   private async flatRows(
@@ -149,11 +250,12 @@ export class HistoryReader {
     plan: FlatPlan,
     from: FlatCursor | undefined,
     count: number,
+    token: CancelToken | undefined,
   ): Promise<{ rows: HistoryCommitDto[]; next?: FlatCursor }> {
     const rows: HistoryCommitDto[] = [];
     let at = from;
     for (let i = 0; at !== undefined && rows.length < count && i < STRETCHES_A_PAGE; i++) {
-      const read: { rows: HistoryCommitDto[]; next?: FlatCursor } = await this.stretch(target, plan, at, count - rows.length);
+      const read: { rows: HistoryCommitDto[]; next?: FlatCursor } = await this.stretch(target, plan, at, count - rows.length, token);
       rows.push(...read.rows);
       at = read.next;
     }
@@ -166,18 +268,20 @@ export class HistoryReader {
     plan: FlatPlan,
     at: FlatCursor,
     count: number,
+    token: CancelToken | undefined,
   ): Promise<{ rows: HistoryCommitDto[]; next?: FlatCursor }> {
-    const { repo, hide } = target;
+    const read = (revs: readonly string[], args: FlatArgs): Promise<HistoryCommitDto[]> =>
+      this.flatPage(target, plan.filter, revs, args, token);
     const cut = (page: HistoryCommitDto[], more: FlatCursor, after: FlatCursor | undefined) => {
       const next = page.length > count ? more : after;
       return { rows: page.slice(0, count), ...(next !== undefined ? { next } : {}) };
     };
     if (at.part === 'own') {
-      const page = await this.page(
-        repo,
-        flatArgs([plan.tip], { not: plan.base !== undefined ? [plan.base] : [], count: count + 1, skip: at.skip }),
-        hide,
-      );
+      const page = await read([plan.tip], {
+        not: plan.base !== undefined ? [plan.base] : [],
+        count: count + 1,
+        skip: at.skip,
+      });
       return cut(page, { part: 'own', skip: at.skip + count }, sharedStart(plan));
     }
     const { from, to: known, skip } = at;
@@ -186,8 +290,8 @@ export class HistoryReader {
     const length = Math.max(count, HISTORY_PAGE);
     const not = known === undefined ? [`${main}~${length}`] : known === null ? [] : [known];
     const [page, to] = await Promise.all([
-      this.page(repo, flatArgs(from, { not, count: count + 1, skip, ignoreMissing: known === undefined }), hide),
-      known !== undefined ? known : this.firstParentAt(repo, main, length),
+      read(from, { not, count: count + 1, skip, ignoreMissing: known === undefined }),
+      known !== undefined ? known : this.firstParentAt(target.repo, main, length),
     ]);
     return cut(page, { part: 'shared', from, to, skip: skip + count }, to === null ? undefined : { part: 'shared', from: [to], skip: 0 });
   }
@@ -370,12 +474,23 @@ export class HistoryReader {
    * git's output. A reflog git has no entries for is an empty answer, not a
    * failure: a branch made by a clone, or with `core.logAllRefUpdates` off.
    */
-  private async runOrThrow(repo: RepoHandle, label: string, args: string[]): Promise<string> {
+  private async runOrThrow(repo: RepoHandle, label: string, args: string[], giveUp?: CancelToken): Promise<string> {
     const res = await repo.queue.enqueue({
       label,
       kind: 'read',
-      run: (git, token) =>
-        git.exec(repo.root, args, { structured: true, noOptionalLocks: true, allowNonZeroExit: true, token }),
+      run: async (git, queued) => {
+        const both = giveUp !== undefined ? anyToken(queued, giveUp) : undefined;
+        try {
+          return await git.exec(repo.root, args, {
+            structured: true,
+            noOptionalLocks: true,
+            allowNonZeroExit: true,
+            token: both?.token ?? queued,
+          });
+        } finally {
+          both?.dispose();
+        }
+      },
     });
     if (res.exitCode === 0) return res.stdout;
     if (args[1] === '-g') return '';

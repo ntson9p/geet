@@ -1672,6 +1672,12 @@
         "category": "Geet"
       },
       {
+        "command": "geet.branchHistory.filter",
+        "title": "%geet.command.branchHistory.filter.title%",
+        "category": "Geet",
+        "icon": "$(filter)"
+      },
+      {
         "command": "geet.branchHistory.viewOptions",
         "title": "%geet.command.branchHistory.viewOptions.title%",
         "category": "Geet",
@@ -3245,6 +3251,10 @@
           "when": "geet.merge.connectedEditorActive"
         },
         {
+          "command": "geet.branchHistory.filter",
+          "when": "false"
+        },
+        {
           "command": "geet.branchHistory.viewOptions",
           "when": "false"
         },
@@ -3460,19 +3470,24 @@
           "group": "navigation@3"
         },
         {
-          "command": "geet.branchHistory.viewOptions",
+          "command": "geet.branchHistory.filter",
           "when": "view == geet.branchHistory",
           "group": "navigation@1"
         },
         {
-          "command": "geet.branchHistory.showInLog",
+          "command": "geet.branchHistory.viewOptions",
           "when": "view == geet.branchHistory",
           "group": "navigation@2"
         },
         {
-          "command": "geet.branchHistory.refresh",
+          "command": "geet.branchHistory.showInLog",
           "when": "view == geet.branchHistory",
           "group": "navigation@3"
+        },
+        {
+          "command": "geet.branchHistory.refresh",
+          "when": "view == geet.branchHistory",
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [

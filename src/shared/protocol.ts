@@ -2391,8 +2391,8 @@ export interface MergeEditorTokenThemeDto {
  */
 export const HISTORY_METHODS = {
   /**
-   * webview → host: what to show (`{ want }`, how many rows the page has
-   * loaded, so a refresh keeps them) → `HistoryStateDto`.
+   * webview → host: what to show (`{ want, filter? }`: how many rows the page
+   * has loaded, so a refresh keeps them, and its filter) → `HistoryStateDto`.
    */
   state: 'history/state',
   /** host → webview: what the panel shows moved; the page asks again. */
@@ -2407,8 +2407,12 @@ export const HISTORY_METHODS = {
   files: 'history/files',
   /** webview → host: a file's diff (`HistoryOpenFileDto`). */
   openFile: 'history/openFile',
+  /** webview → host: who committed to what is shown (`{ key }`) → `HistoryAuthorDto[]`. */
+  authors: 'history/authors',
   /** webview → host: a gesture (`{ run }`, a `HistoryRunDto`). */
   run: 'history/run',
+  /** host → webview: the title bar's Filter Commits was clicked; the page shows its filter. */
+  evtFilter: 'history/showFilter',
   /** host → webview: the title bar's View Options was clicked; the page opens its menu. */
   evtViewOptions: 'history/viewOptions',
   /** webview → host: View Options changed (a `Partial<HistoryViewDto>`): the settings are written. */
@@ -2427,6 +2431,26 @@ export interface HistoryViewDto {
 }
 
 export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { mergeCommits: true, tagNames: true };
+
+/**
+ * The History panel's filter (POST-P14eu): commits whose message has `text`, by
+ * any of `authors`; both, when both are given.
+ */
+export interface HistoryFilterDto {
+  readonly text: string;
+  readonly regex: boolean;
+  readonly matchCase: boolean;
+  readonly authors: ReadonlyArray<Pick<HistoryAuthorDto, 'name' | 'emails'>>;
+}
+
+/** Someone who committed: one name, and every address they used with it. */
+export interface HistoryAuthorDto {
+  readonly name: string;
+  readonly emails: readonly string[];
+  readonly commits: number;
+  /** `user.email`, or `user.name`, is theirs. */
+  readonly me?: true;
+}
 
 /** A branch or tag at a commit, as its row shows it. */
 export interface HistoryRefDto {
@@ -2447,6 +2471,8 @@ export interface HistoryCommitDto {
   readonly refs?: readonly HistoryRefDto[];
   /** Not pushed yet, in a flat list; the usual one counts them (`HistoryStateDto.unpushed`). */
   readonly unpushed?: true;
+  /** The rest of the message, while its words are searched: the page shows the line that matched. */
+  readonly body?: string;
 }
 
 export interface HistoryRowsDto {
@@ -2508,9 +2534,13 @@ export interface HistoryStateDto {
   readonly more: boolean;
   /**
    * The rows are not the branch's first parents: merges are left out, and what
-   * they brought in is in their place (POST-P14et).
+   * they brought in is in their place (POST-P14et), or a filter is on.
    */
   readonly flat?: true;
+  /** The rows are the ones the filter found (POST-P14eu). */
+  readonly filtered?: true;
+  /** git would not search for the filter's regular expression, and why. No rows then. */
+  readonly refused?: string;
   /** Where more rows go on from, in a flat list. */
   readonly next?: string;
 }
