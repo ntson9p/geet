@@ -84,6 +84,28 @@ describe('buildLogArgs', () => {
     expect(a).toContain('--author=bob@x.dev');
   });
 
+  // POST-P14ev: without a word on the kind of pattern git reads an expression,
+  // where [bot] is one letter of b, o and t.
+  it('looks for the authors as they are written, beside an expression too', () => {
+    const bot = 'dependabot[bot] <49+dependabot[bot]@users.invalid>';
+    const alone = args({ authors: [bot] });
+    expect(alone).toContain(`--author=${bot}`);
+    expect(alone).toContain('--fixed-strings');
+    expect(alone).not.toContain('-i');
+
+    const words = args({ authors: [bot], text: { q: 'bump', regex: false, matchCase: false } });
+    expect(words).toContain(`--author=${bot}`);
+    expect(words.filter((a) => a === '--fixed-strings')).toHaveLength(1);
+
+    const expression = args({ authors: [bot], text: { q: 'bump|raise', regex: true, matchCase: false } });
+    expect(expression).toContain('--author=dependabot\\[bot\\] <49\\+dependabot\\[bot\\]@users\\.invalid>');
+    expect(expression).not.toContain('--fixed-strings');
+
+    // An empty text is none: its regex switch says nothing about the authors.
+    expect(args({ authors: [bot], text: { q: '', regex: true, matchCase: false } })).toEqual(alone);
+    expect(args({})).not.toContain('--fixed-strings');
+  });
+
   it('date range maps to --since/--until', () => {
     const a = args({ dateRange: { from: '2026-01-01', to: '2026-02-01' } });
     expect(a).toContain('--since=2026-01-01');

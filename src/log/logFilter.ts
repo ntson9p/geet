@@ -4,6 +4,8 @@
  * funnels through this one shape so filters always intersect.
  */
 
+import { escapePattern } from '../core/git/patterns';
+
 export interface LogFilter {
   /** Branch/ref selection: explicit refs, all refs, or HEAD's history. */
   refs?: string[] | 'ALL' | 'HEAD';
@@ -214,17 +216,22 @@ export function buildLogArgs(
   }
   // refs === 'HEAD' or undefined → default HEAD history, no extra arg.
 
-  for (const author of f.authors ?? []) {
-    args.push(`--author=${author}`);
+  // One kind of pattern for the authors and the text alike, said even without
+  // a text: left to git it is an expression, and `dependabot[bot]` finds nobody.
+  const text = f.text !== undefined && f.text.q.length > 0 ? f.text : undefined;
+  const authors = f.authors ?? [];
+  for (const author of authors) {
+    args.push(`--author=${text?.regex === true ? escapePattern(author) : author}`);
   }
   if (f.dateRange?.from !== undefined) args.push(`--since=${f.dateRange.from}`);
   if (f.dateRange?.to !== undefined) args.push(`--until=${f.dateRange.to}`);
 
-  if (f.text && f.text.q.length > 0) {
-    args.push(`--grep=${f.text.q}`);
-    if (!f.text.matchCase) args.push('-i');
-    args.push(f.text.regex ? '--extended-regexp' : '--fixed-strings');
+  if (text !== undefined) {
+    args.push(`--grep=${text.q}`);
+    if (!text.matchCase) args.push('-i');
   }
+  if (text?.regex === true) args.push('--extended-regexp');
+  else if (text !== undefined || authors.length > 0) args.push('--fixed-strings');
 
   args.push(`--skip=${page.skip}`, `--max-count=${page.maxCount}`);
 

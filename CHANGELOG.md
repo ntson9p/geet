@@ -43,6 +43,12 @@ pre-release convention (odd minor = pre-release).
   Details, and the commits take its width. Click it again and the column comes back as it was. It
   used to fold the two panes to bars and leave their column standing. Each Log tab keeps its own.
 
+### Fixed
+
+- **The Log's User filter finds authors with brackets or other signs in their name**, such as
+  `dependabot[bot]`, which it always answered with *No commits matching filters*. A dot or a plus is
+  now only itself too, also beside a regular expression in the text field.
+
 ## [0.2.7] — 2026-12-14
 
 ### Added — the History panel

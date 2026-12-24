@@ -6,6 +6,7 @@ import { createGitExecutor, type GitExecutorImpl } from '../../../src/core/git/e
 import { RepositoryModel } from '../../../src/core/model/repositoryModel';
 import { OperationQueue } from '../../../src/core/ops/operationQueue';
 import type { RepoHandle } from '../../../src/core/core';
+import type { LogFilter } from '../../../src/log/logFilter';
 import { LogService, PAGE_SIZE } from '../../../src/log/logService';
 import { branchy, FixtureRepo } from '../../fixtures/fixtureRepo';
 
@@ -117,6 +118,36 @@ describe('LogService (real git)', () => {
     const typed = await service.getPage({ sort: 'topo', refs: ['side..main'] }, 0);
     expect(typed.missingRefs).toBeUndefined();
     expect(typed.rows.map((r) => r.subject)).toEqual(['third', 'second']);
+  }, 60_000);
+
+  // POST-P14ev: picked from the User list, so taken as written.
+  it('finds the commits of an author with brackets, dots and a plus in the name', async () => {
+    const fixture = FixtureRepo.create();
+    const handle = await handleFor(fixture);
+    const by = (author: string, message: string): string =>
+      fixture.git('commit', '-q', '--allow-empty', `--author=${author}`, '-m', message);
+    const bot = 'dependabot[bot] <49+dependabot[bot]@users.example.invalid>';
+    by(bot, 'Bump vite (#3)');
+    by('A.B (x) <a.b@example.invalid>', 'Login page');
+    by('AxB (x) <axb@example.invalid>', 'Raise the limit');
+    const service = new LogService(handle);
+    const found = async (extra: Partial<LogFilter>): Promise<string[]> =>
+      (await service.getPage({ sort: 'date', refs: 'HEAD', ...extra }, 0)).rows.map((r) => r.subject);
+
+    // What is picked is what the list offers.
+    expect(await service.getAuthors()).toContain(bot);
+    expect(await found({ authors: [bot] })).toEqual(['Bump vite (#3)']);
+    expect(await found({ authors: ['a.b@example.invalid'] })).toEqual(['Login page']);
+    expect(await found({ authors: [bot], text: { q: 'vite (#', regex: false, matchCase: false } })).toEqual([
+      'Bump vite (#3)',
+    ]);
+    const either = { q: '^(bump|raise) ', regex: true, matchCase: false };
+    expect(await found({ authors: [bot, 'A.B (x) <a.b@example.invalid>'], text: either })).toEqual(['Bump vite (#3)']);
+
+    // The user's own choice of patterns for `git log` changes nothing here.
+    fixture.git('config', 'grep.patternType', 'perl');
+    service.invalidate();
+    expect(await found({ authors: [bot] })).toEqual(['Bump vite (#3)']);
   }, 60_000);
 
   it('details of a rename commit expose the R pair', async () => {

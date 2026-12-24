@@ -3766,3 +3766,13 @@ POST-P14eu ✅ 2026-12-24 (branch `repository-menu`, on POST-P14et; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint clean.
 
 Testing (these run and passed, the suites not run): **Unit** `historyFilter.test.ts`, `historyFilterModel.test.ts` (new), `historyReader.test.ts` against real git (words, expressions, authors with brackets and two addresses, both together, merges, page after page), `flatList`, `historyRows`, `historyManifest`, `repoPickerModel`, `pathspecCallSites`, `test/unit/docs`. **Playwright** `history.spec.ts` (all 24) and the Branches panel's 107 for the moved `@`. **A real VS Code 1.146 window,** driven by script, 20 checks for POST-P14es, et and eu (the title buttons hand the keyboard over, `Ctrl+F` opens nothing of VS Code's, a click on the panel's bar closes the author list without folding the panel, the ticks are written as settings) and 3 for the Log's POST-P14eq and er. It showed a second focus ring in the field, from VS Code's own sheet, which the mock does not have.
+
+POST-P14ev ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eu; not pushed): **The Log's User filter finds `dependabot[bot]`.** Found while building POST-P14eu; the owner asked for this fix and the next two.
+
+- **Cause:** `git log --author=…` without a word on the kind of pattern is a regular expression, in which `[bot]` is one letter of b, o and t. So an author with brackets, picked from the filter's own list, had no commits. With `grep.patternType=perl` in the user's git config, `A.B (x)` had none either.
+- **Fix** (`buildLogArgs`): `--fixed-strings` whenever there are authors and no expression; beside an expression in the text field the authors are escaped (`escapePattern`, new in `src/core/git/patterns.ts`, shared with the History panel's filter). Authors only ever come from the list or `user.email`, so nobody could have typed an expression there.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed, the suites not run): `logFilter.test.ts`, `patterns.test.ts` (new), `historyFilter.test.ts`, and `logService.test.ts` against real git: brackets, dots and a plus, alone, beside words, beside an expression, and under `grep.patternType=perl`. The new ones fail on the code before.

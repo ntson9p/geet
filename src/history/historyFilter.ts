@@ -12,6 +12,7 @@
  * one is the letter d, so `JIRA-\d+` found nothing and said nothing. A git built
  * without them (Apple's) says so, and is asked again with `extendedPattern`.
  */
+import { escapePattern } from '../core/git/patterns';
 import type { HistoryAuthorDto, HistoryFilterDto } from '../shared/protocol';
 import { HISTORY_FIELDS } from './historyModel';
 
@@ -44,7 +45,7 @@ function clean(s: string): string {
 export function historyFilterArgs(filter: HistoryFilterDto, perl: boolean): string[] {
   const { text, regex, matchCase, authors } = filter;
   // One kind of pattern for the words and the authors alike.
-  const literal = (s: string): string => (regex ? s.replace(/[\\^$.|?*+()[\]{}]/gu, '\\$&') : s);
+  const literal = (s: string): string => (regex ? escapePattern(s) : s);
   return [
     '--use-mailmap',
     regex ? (perl ? '--perl-regexp' : '--extended-regexp') : '--fixed-strings',

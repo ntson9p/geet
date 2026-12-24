@@ -1130,7 +1130,8 @@ docked bottom, tabs `Log | Console`").
 * **Filter row, §2A order:** `Branch or tag` combo (datalist over every ref) · `Text or hash`
   with `.*` regex and `Cc` match-case toggles (a hash navigates instead of grepping) · four
   **multi-select dropdowns with search**: `Branch ▾`, `User ▾` (`Me` + author
-  autocomplete), `Date ▾` (presets + from/until), `Paths ▾` (see below). In `Branch ▾`,
+  autocomplete; a name is looked for as it is written, `dependabot[bot]` too),
+  `Date ▾` (presets + from/until), `Paths ▾` (see below). In `Branch ▾`,
   **`HEAD (Current)` and `All branches` are radio buttons** in a block of their own above
   the list, ruled off from it and not scrolled away with it: each is the whole Branch
   filter on its own, never one of several ticked. Below them, the refs are checkboxes,
