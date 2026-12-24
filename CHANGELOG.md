@@ -58,6 +58,9 @@ pre-release convention (odd minor = pre-release).
 - **The History panel's `↑` stays off commits that are already on `origin/main`.** After a rebase onto
   a newer `main`, or a fast-forward to it, `main`'s pushed commits had the mark too, as they are not
   on the branch's own upstream yet. Now the branch's own commits have it, and those on no remote.
+- **Rebase: Continue, Skip Current Commit and Abort are in the Command Palette** for a repository that
+  was already in the middle of a rebase when VS Code opened. They were missing until the rebase took
+  another step.
 
 ## [0.2.7] — 2026-12-14
 

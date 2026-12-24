@@ -3813,3 +3813,14 @@ POST-P14ey ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ex; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint clean.
 
 Testing (these run and passed, the suites not run): **Unit** `expressionCheck.test.ts` (new, real git in a repository with no commit), `patterns`, `logFilter`, `logTabs`, `historyFilter`, `pathspecCallSites`, `logService`. **Playwright** `log.spec.ts` (all 136, two of them new). **A real VS Code 1.146 window,** driven by script, 8 checks: half an expression typed after a whole one keeps the list and the selected commit, made whole it is looked for, a user picked beside it is applied, a new tab opened with it has a list and the reason. **Integration,** the suites Log roots, P2, P4 (one new test), P12 and POST-P14eb only: 59 passed, 2 failed for reasons of their own. P4's *commit actions* needs the commits P1 leaves behind, and P1 was not run; POST-P14eb's *Copy Path* read an empty clipboard, which the session did not have (P4's clipboard test probes for one, and skipped itself).
+
+POST-P14ez ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ey; not pushed): **The palette offers Continue, Skip and Abort for a rebase VS Code opened in the middle of.** Open since the branches popup work; the owner asked for it before 0.2.8.
+
+- **Cause:** a repository's state is read before it is announced, so its `RebaseStateMonitor` is rebasing from its constructor on, and fires before `attach` (`src/rewrite/register.ts`) has subscribed. `geet.rebase.active`, which the four palette items wait for, was only set at the next event: a step, or the end. The Repositories banner and the status bar read the state itself and were right.
+- **Fix** (`RebaseMonitors`, new, `src/rewrite/rebase/rebaseMonitors.ts`): it holds the monitors and answers when a repository joins and when one leaves, not only when a monitor speaks. The key is set when the answer changes.
+- **Also:** a repository closed in the middle of a rebase left the four items behind; they go with it.
+- **docs:** CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint clean.
+
+Testing (these run and passed): `rebaseMonitors.test.ts` (new). **A real VS Code 1.146 window,** driven by script, opened on a repository stopped on a conflict: Continue, Skip Current Commit and Abort are in the palette, Abort ends the rebase, and the three are gone after it. The same script on the code before: none of them.
