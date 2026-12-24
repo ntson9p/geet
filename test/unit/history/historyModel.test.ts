@@ -20,6 +20,7 @@ import {
   parseReflog,
   resolveBase,
   switchedFrom,
+  trackingOf,
 } from '../../../src/history/historyModel';
 
 const sha = (n: number): string => n.toString(16).padStart(40, '0');
@@ -128,6 +129,38 @@ describe('parseHistoryRows', () => {
     expect(rows[0]!.refs).toEqual([
       { name: 'feature/x', type: 'branch' },
       { name: 'origin/feature/x', type: 'remote' },
+    ]);
+  });
+
+  it('makes one label of a branch and its remote copy, in the place of the branch (POST-P14fb)', () => {
+    const tracking = trackingOf([
+      local('login', { upstream: 'origin/login' }),
+      local('work', { upstream: 'origin/main' }),
+      local('alone'),
+      remote('origin/login'),
+      remote('origin/main'),
+      remote('fork/login'),
+    ]);
+    const refs =
+      'refs/remotes/origin/main, refs/remotes/origin/login, refs/remotes/fork/login, tag: refs/tags/v1.0, ' +
+      'refs/heads/work, refs/heads/login, refs/heads/alone';
+    const rows = parseHistoryRows(`${record({ sha: sha(1), refs, subject: 's' })}\x1e`, new Set(), tracking);
+    expect(rows[0]!.refs).toEqual([
+      { name: 'v1.0', type: 'tag' },
+      { name: 'fork/login', type: 'remote' },
+      { name: 'work', type: 'branch', tracked: { remote: 'origin', name: 'origin/main' } },
+      { name: 'login', type: 'branch', tracked: { remote: 'origin', name: 'origin/login' } },
+      { name: 'alone', type: 'branch' },
+    ]);
+  });
+
+  it('never pairs a branch with one the row leaves out, nor with a tag of its name', () => {
+    const tracking = trackingOf([local('work', { upstream: 'origin/login' }), remote('origin/login')]);
+    const refs = 'refs/remotes/origin/login, refs/heads/work, tag: refs/tags/origin/work';
+    const rows = parseHistoryRows(`${record({ sha: sha(1), refs, subject: 's' })}\x1e`, new Set(['login', 'origin/login']), tracking);
+    expect(rows[0]!.refs).toEqual([
+      { name: 'origin/work', type: 'tag' },
+      { name: 'work', type: 'branch' },
     ]);
   });
 

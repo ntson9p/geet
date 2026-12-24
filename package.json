@@ -759,6 +759,11 @@
             "default": true,
             "description": "%geet.config.branchHistory.showMergeCommits.description%"
           },
+          "geet.branchHistory.showBranchNames": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branchHistory.showBranchNames.description%"
+          },
           "geet.branchHistory.showTagNames": {
             "type": "boolean",
             "default": true,

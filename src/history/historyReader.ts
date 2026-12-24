@@ -43,6 +43,7 @@ import {
   REFLOG_FORMAT,
   resolveBase,
   switchedFrom,
+  trackingOf,
 } from './historyModel';
 import { mainBranchOf } from '../branches/panelState';
 
@@ -208,7 +209,7 @@ export class HistoryReader {
     const out = await this.search(filter, token, repo, (perl) =>
       filteredArgs(revs, { filter, not: args.not, count: args.count, skip: args.skip, noMerges: target.noMerges === true, perl }),
     );
-    return out === undefined ? [] : parseHistoryRows(out, hide, filter.text.length > 0);
+    return out === undefined ? [] : parseHistoryRows(out, hide, trackingOf(repo.model.snapshot.refs), filter.text.length > 0);
   }
 
   /** How many commits the branch has of its own, when a page does not hold them all. */
@@ -414,7 +415,7 @@ export class HistoryReader {
 
   private async page(repo: RepoHandle, args: string[], hide: ReadonlySet<string>): Promise<HistoryCommitDto[]> {
     const out = await this.run(repo, 'history', args);
-    return out === undefined ? [] : parseHistoryRows(out, hide);
+    return out === undefined ? [] : parseHistoryRows(out, hide, trackingOf(repo.model.snapshot.refs));
   }
 
   private async count(repo: RepoHandle, args: string[]): Promise<number | undefined> {

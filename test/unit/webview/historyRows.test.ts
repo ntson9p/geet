@@ -345,6 +345,10 @@ describe('words', () => {
       'Commit 1, by Ana, 1 hour ago, branch origin/dev',
     );
     expect(commitAria(commit(2, { parents: [sha(1), sha(9)] }), NOW, false)).toBe('Commit 2, by Ana, 2 hours ago, merge');
+    // One label for a branch and its remote copy; both are named (POST-P14fb).
+    const pair = commit(1, { refs: [{ name: 'dev', type: 'branch', tracked: { remote: 'origin', name: 'origin/dev' } }] });
+    expect(commitAria(pair, NOW, false)).toBe('Commit 1, by Ana, 1 hour ago, branch dev, branch origin/dev');
+    expect(commitTitle(pair, NOW, false, false).endsWith('\ndev, origin/dev')).toBe(true);
   });
 
   it("a file's name, folder and status", () => {

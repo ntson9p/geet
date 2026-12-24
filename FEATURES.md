@@ -1406,8 +1406,14 @@ pushed or not pulled yet?* It is a list, not a graph.
     the commits each one brought in are where it was. The branch's own commits still come first,
     above the divider; a commit it took in by merging its base is below it, being on the base too.
     `↑` is on each commit not pushed.
+  - **Branch Names** (`geet.branchHistory.showBranchNames`, on; POST-P14fb): off, a commit's branches
+    are one branch icon without a name, the names on hover; a cloud when all of them are on a remote.
   - **Tag Names** (`geet.branchHistory.showTagNames`, on): off, a commit's tags are one tag icon
-    without a name, the names on hover. The Log has its own.
+    without a name, the names on hover. The Log has its own of both.
+* **Labels:** a commit's tags and other branches. A branch and the remote one it tracks, at the same
+  commit, are one label, `origin & login`, as in the Log (POST-P14fb). The first two names are shown
+  and the rest counted (*+2*); an icon alone takes no name's place. A label's hover says what each one
+  is: *Local branch*, *Remote branch* or *Tag*.
 * **Which branch:** the one checked out (detached HEAD: *HEAD (detached at 1a2b3c4d)*; mid-rebase,
   *HEAD (Rebasing x)*). A branch's card opened in the Branches panel (its chevron, a double-click,
   Enter) shows that branch instead, under a row naming it with **✕** back to the current branch;

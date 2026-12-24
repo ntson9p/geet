@@ -16,6 +16,7 @@
  *   `Detached HEAD` stays: it is a warning, not a name.
  */
 import type { RefChipDto } from '../../../src/shared/protocol';
+import { pairName, trackedAmong, type Tracking } from '../../../src/shared/trackedBranch';
 
 /** IntelliJ's ref types, each with its icon colour (`GitRefManager`). */
 export type RefKind = 'head' | 'local' | 'remote' | 'tag';
@@ -34,11 +35,8 @@ export interface RefGroup {
 }
 
 /** What the row's repository says about its branches; from the Branches data. */
-export interface RepoRefs {
+export interface RepoRefs extends Tracking {
   readonly currentBranch?: string;
-  /** Local branch → the remote branch it tracks (`main` → `origin/main`). */
-  readonly upstreams: ReadonlyMap<string, string>;
-  readonly remotes: readonly string[];
 }
 
 export const NO_REPO_REFS: RepoRefs = { upstreams: new Map(), remotes: [] };
@@ -83,34 +81,12 @@ function rank(ref: LabelRef, currentBranch: string | undefined): number {
 
 const byName = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true });
 
-/** The remote a remote branch belongs to: the longest configured remote that prefixes it. */
-function remoteOf(branch: string, remotes: readonly string[]): string {
-  let best = '';
-  for (const remote of remotes) {
-    if (branch.startsWith(`${remote}/`) && remote.length > best.length) best = remote;
-  }
-  return best.length > 0 ? best : (branch.split('/', 1)[0] ?? branch);
-}
-
-/**
- * The tracked pair for `local`: the remote branch it tracks, or failing that,
- * one named `<remote>/<local>` for a configured remote. IntelliJ names the pair
- * `origin & main`.
- */
+/** The tracked pair for `local`, if its remote branch is among `remotes`: IntelliJ's `origin & main`. */
 function trackedGroup(local: LabelRef, remotes: readonly LabelRef[], repo: RepoRefs): RefGroup | undefined {
-  const upstream = repo.upstreams.get(local.name);
-  if (upstream !== undefined) {
-    const tracked = remotes.find((r) => r.name === upstream);
-    if (tracked !== undefined) {
-      return { name: `${remoteOf(upstream, repo.remotes)} & ${local.name}`, refs: [local, tracked] };
-    }
-  }
-  const candidates = remotes.filter((r) => r.name.endsWith(`/${local.name}`));
-  for (const remote of repo.remotes) {
-    const candidate = candidates.find((r) => r.name === `${remote}/${local.name}`);
-    if (candidate !== undefined) return { name: `${remote} & ${local.name}`, refs: [local, candidate] };
-  }
-  return undefined;
+  const pair = trackedAmong(local.name, remotes.map((r) => r.name), repo);
+  const tracked = pair !== undefined ? remotes.find((r) => r.name === pair.name) : undefined;
+  if (pair === undefined || tracked === undefined) return undefined;
+  return { name: pairName(pair.remote, local.name), refs: [local, tracked] };
 }
 
 /** The presentation settings that shape the labels. */

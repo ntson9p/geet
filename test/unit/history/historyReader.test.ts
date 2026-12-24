@@ -195,6 +195,13 @@ describe('HistoryReader (real git)', () => {
     expect(onMain.rows[0]!.refs).toEqual([{ name: 'fromMain', type: 'branch' }]);
   }, 60_000);
 
+  it('labels a branch and its remote copy as one, in either list (POST-P14fb)', async () => {
+    const one = [{ name: 'main', type: 'branch', tracked: { remote: 'origin', name: 'origin/main' } }];
+    const fromMain = target('fromMain');
+    expect((await new HistoryReader().read(fromMain, 100)).rows[0]!.refs).toEqual(one);
+    expect((await new HistoryReader().readFlat({ ...fromMain, noMerges: true }, 100)).rows[0]!.refs).toEqual(one);
+  }, 60_000);
+
   // POST-P14ex: main's commits are not on the branch's upstream then, but they are on origin/main.
   it('after a rebase onto a newer main, only what is on no remote or is the branch’s own is not pushed', async () => {
     const reader = new HistoryReader();

@@ -616,7 +616,7 @@ export function App() {
         const { commit } = row;
         const isHead = commit.sha === state?.headSha;
         const merge = isMerge(commit);
-        const { chips, rest } = refChips(commit.refs ?? [], view.tagNames);
+        const { chips, rest } = refChips(commit.refs ?? [], view);
         const found = foundLine(commit, matcher);
         return (
           <div
@@ -646,11 +646,11 @@ export function App() {
                     title={c.title}
                   >
                     <Codicon name={c.type === 'tag' ? 'tag' : c.type === 'remote' ? 'cloud' : 'git-branch'} />
-                    {c.text}
+                    {c.text.length > 0 ? <span className="gth-chip-name">{c.text}</span> : null}
                   </span>
                 ))}
                 {rest.length > 0 ? (
-                  <span className="gth-chip" title={rest.join('\n')}>
+                  <span className="gth-chip gth-chip-more" title={rest.join('\n')}>
                     +{rest.length}
                   </span>
                 ) : null}

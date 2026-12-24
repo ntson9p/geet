@@ -5,6 +5,8 @@
  * - `feature/login` in `web`, 2 incoming from `origin/feature/login`, the
  *   first row not pushed, its base `main` 4 rows down;
  * - row 2 (`Commit 3`) a merge that brought in `Side work` and `Side start`;
+ * - row 7 (`Commit 7`) has the tag `v1.0`, row 8 the branch `old-login` and its
+ *   copy on origin;
  * - every commit changed `src/login.ts` and added `docs/notes.md`;
  * - a page is 100 rows; `history/more` reads on from the row named;
  * - with `view.mergeCommits` off the list is flat: the merge's two commits are in
@@ -18,7 +20,8 @@
  * Opt-ins, set before the page loads:
  * - `window.__mockHistory` — fields laid over the state (`multiRepo`,
  *   `following`, `message`, …); `null` takes a field away (`incoming: null`);
- * - `window.__mockHistoryTotal` — how many commits the branch has (150).
+ * - `window.__mockHistoryTotal` — how many commits the branch has (150);
+ * - `window.__mockHistorySubjects` — another subject for a row, by its number.
  *
  * `window.__historyChange(patch, total?)` lays `patch` over the state, as the
  * host's own change would, and says so (`history/changed`). A `subject` in it
@@ -35,10 +38,11 @@ export const mockHistoryHostScript = `
     authorEmail: 'dev@example.invalid', date: NOW - n * 3600,
   }, extra || {});
   let total = window.__mockHistoryTotal || 150;
+  const PAIR = [{ name: 'old-login', type: 'branch', tracked: { remote: 'origin', name: 'origin/old-login' } }];
   const rowsOf = () => Array.from({ length: total }, (_, k) => {
     const n = k + 1;
     if (k === 2) return commit(n, 'Merge branch side', [S(n + 1), S(900)]);
-    return commit(n, 'Commit ' + n, n === total ? [] : [S(n + 1)], k === 6 ? { refs: [{ name: 'v1.0', type: 'tag' }] } : undefined);
+    return commit(n, (window.__mockHistorySubjects || {})[n] || 'Commit ' + n, n === total ? [] : [S(n + 1)], k === 6 ? { refs: [{ name: 'v1.0', type: 'tag' }] } : k === 7 ? { refs: PAIR } : undefined);
   });
   const side = () => [commit(901, 'Side work', [S(900)]), commit(900, 'Side start', [S(4)], { refs: [{ name: 'side', type: 'branch' }] })];
   const AUTHORS = [
@@ -62,7 +66,7 @@ export const mockHistoryHostScript = `
     const base = {
       subject: SUBJECT,
       now: NOW,
-      view: { mergeCommits: true, tagNames: true },
+      view: { mergeCommits: true, branchNames: true, tagNames: true },
       repo: { root: '/work/web', label: 'web' },
       multiRepo: false,
       label: 'feature/login',

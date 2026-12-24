@@ -216,7 +216,7 @@ test.describe('POST-P14en History panel', () => {
     expect(box.x + box.width).toBeGreaterThan(width - 12);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     // The keyboard is in it, on its first row.
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await expect(menu).toHaveCount(0);
     await expect
@@ -224,7 +224,7 @@ test.describe('POST-P14en History panel', () => {
       .toEqual([{ tagNames: false }]);
 
     await expect(chip).toHaveText('');
-    await expect(chip).toHaveAttribute('title', 'v1.0');
+    await expect(chip).toHaveAttribute('title', 'Tag: v1.0');
     await expect(chip.locator('.codicon-tag')).toBeVisible();
     await expect(commitRow(page, 7)).toHaveAttribute('aria-label', /tag v1\.0/u);
 
@@ -232,6 +232,50 @@ test.describe('POST-P14en History panel', () => {
     await expect(tagNames).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
+  });
+
+  test('a branch and its remote copy are one label; View Options ▸ Branch Names off leaves the icon (POST-P14fb)', async ({ page }) => {
+    await openHistory(page);
+    const chips = commitRow(page, 8).locator('.gth-chip');
+    const hover = 'Local branch: old-login\nRemote branch: origin/old-login';
+    await expect(chips).toHaveText(['origin & old-login']);
+    await expect(chips).toHaveAttribute('title', hover);
+    await expect(chips.locator('.codicon-git-branch')).toBeVisible();
+
+    await title(page, 'history/viewOptions');
+    const menu = page.getByRole('menu', { name: 'View Options' });
+    await expect(menu.getByRole('menuitemcheckbox')).toHaveText(['Merge Commits', 'Branch Names', 'Tag Names']);
+    await menu.getByRole('menuitemcheckbox', { name: 'Branch Names' }).click();
+    await expect
+      .poll(async () => (await posted(page)).filter((m) => m.method === 'history/setView').map((m) => m.params))
+      .toEqual([{ branchNames: false }]);
+    await expect(chips).toHaveText(['']);
+    await expect(chips).toHaveAttribute('title', hover);
+    await expect(chips.locator('.codicon-git-branch')).toBeVisible();
+    await expect(commitRow(page, 8)).toHaveAttribute('aria-label', /branch old-login, branch origin\/old-login/u);
+    // Tags have their own option.
+    await expect(commitRow(page, 7).locator('.gth-chip-tag')).toHaveText('v1.0');
+
+    await title(page, 'history/viewOptions');
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Branch Names' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('beside a long subject in a narrow side bar, a label can still be read and an icon is whole (POST-P14fb)', async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 500 });
+    await page.addInitScript(`window.__mockHistorySubjects = { 8: 'Fix the two unit tests that two pull requests left red on main' };`);
+    await openHistory(page);
+    const line = commitRow(page, 8);
+    await expect(line.locator('.gth-chip-name')).toBeVisible();
+    const width = (of: string) => line.locator(of).evaluate((el) => el.getBoundingClientRect().width);
+    // Squeezed with the subject, it was 49 px, "orig…"; the subject keeps some room too.
+    expect(await width('.gth-refs')).toBeGreaterThan(95);
+    expect(await width('.gth-text')).toBeGreaterThan(50);
+
+    await title(page, 'history/viewOptions');
+    await page.getByRole('menuitemcheckbox', { name: 'Branch Names' }).click();
+    await expect(line.locator('.gth-chip-bare')).toBeVisible();
+    expect(await width('.gth-refs')).toBeGreaterThanOrEqual(await width('.gth-chip-bare'));
+    expect(await width('.gth-chip-bare .codicon')).toBeGreaterThanOrEqual(13);
   });
 
   test('Merge Commits off: no merge row, its commits in its place, the divider after them (POST-P14et)', async ({ page }) => {
@@ -271,7 +315,7 @@ test.describe('POST-P14en History panel', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);
     await page.evaluate(() =>
-      (window as unknown as { __historyChange: (p: unknown) => void }).__historyChange({ view: { mergeCommits: false, tagNames: true } }),
+      (window as unknown as { __historyChange: (p: unknown) => void }).__historyChange({ view: { mergeCommits: false, branchNames: true, tagNames: true } }),
     );
     await expect(commitRow(page, 901)).toBeVisible();
     await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);

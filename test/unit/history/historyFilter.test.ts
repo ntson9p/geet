@@ -110,7 +110,7 @@ describe('filteredArgs', () => {
 
   it("its rows hold the message's body, when there is one", () => {
     const row = (n: string, body: string): string => [n.repeat(40), '', 'Ana', 'a@x', '5', '', 'Fix', body].join('\0') + '\x1e\n';
-    const rows = parseHistoryRows(row('a', 'Closes #3.\n\nMore\n') + row('b', ''), new Set(), true);
+    const rows = parseHistoryRows(row('a', 'Closes #3.\n\nMore\n') + row('b', ''), new Set(), undefined, true);
     expect(rows.map((r) => [r.subject, r.body])).toEqual([
       ['Fix', 'Closes #3.\n\nMore'],
       ['Fix', undefined],

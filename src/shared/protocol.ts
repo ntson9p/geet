@@ -17,6 +17,7 @@ import type { RollbackKind } from '../scm/dialogs/rollbackPlan';
 import type { StashPushArgsOptions } from '../scm/dialogs/stashArgs';
 import type { NewWorktreeOptions } from '../branches/worktreeArgs';
 import type { OpenChunk } from '../merge/chunks/chunkModel';
+import type { TrackedBranch } from './trackedBranch';
 
 export type {
   CherryPickOptions,
@@ -2444,11 +2445,16 @@ export interface HistoryViewDto {
    * Off (POST-P14et), those commits take its place in the list.
    */
   mergeCommits: boolean;
+  /**
+   * `showBranchNames` (POST-P14fb): a commit's branches are named, or one branch
+   * icon whose names are a hover away.
+   */
+  branchNames: boolean;
   /** `showTagNames`: a commit's tags are named, or one tag icon whose names are a hover away. */
   tagNames: boolean;
 }
 
-export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { mergeCommits: true, tagNames: true };
+export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { mergeCommits: true, branchNames: true, tagNames: true };
 
 /**
  * The History panel's filter (POST-P14eu): commits whose message has `text`, by
@@ -2474,6 +2480,8 @@ export interface HistoryAuthorDto {
 export interface HistoryRefDto {
   readonly name: string;
   readonly type: 'branch' | 'remote' | 'tag';
+  /** The remote branch it tracks is at this commit too: one label for the two (POST-P14fb). */
+  readonly tracked?: TrackedBranch;
 }
 
 /** One commit of the list. */

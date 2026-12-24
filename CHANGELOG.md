@@ -6,6 +6,20 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+### Added
+
+- **Branch Names in the History panel's View Options** (the eye), above **Tag Names**: untick it and a
+  commit's branches are one branch icon, their names a hover away. The setting is
+  `geet.branchHistory.showBranchNames`, separate from the Log's.
+
+### Changed
+
+- **A branch and its copy on the remote are one label in the History panel**, `origin & login`, as in
+  the Log. They were two, `origin/login` and `login`, each cut to a letter or two in a narrow side
+  bar. Labels now keep their width beside a long subject.
+- **Hovering over a label in the History panel says what it is**: *Local branch*, *Remote branch* or
+  *Tag*, with its name.
+
 ## [0.2.8] — 2026-12-24
 
 ### Added

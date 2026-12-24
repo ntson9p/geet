@@ -613,6 +613,12 @@ Show merge commits in the side bar's History panel, the commits each one brought
 
 - Type: `boolean` · Default: `true`
 
+### `geet.branchHistory.showBranchNames`
+
+Show branch names in the side bar's History panel. When off, a commit's branches are drawn as a branch icon without a name, and hovering over it shows their names. Toggled from the panel's View Options (the eye button).
+
+- Type: `boolean` · Default: `true`
+
 ### `geet.branchHistory.showTagNames`
 
 Show tag names in the side bar's History panel. When off, a commit's tags are drawn as a tag icon without a name, and hovering over it shows their names. Toggled from the panel's View Options (the eye button).
