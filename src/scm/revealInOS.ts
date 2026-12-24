@@ -11,10 +11,13 @@
  * All three run the same thing: VS Code's `revealFileInOS` (see
  * `revealTarget.ts` for what it does on each system).
  *
- * The menus hide the item where it cannot work: on a deleted row (nothing on
- * disk to select) and in a remote window (`geet.canRevealInOS`). A row whose
- * file went since the last refresh says so rather than doing nothing, which is
- * what the OS would do with it.
+ * A deleted row has nothing on disk to select, so it offers the folder it was in
+ * instead (POST-P14ep): **Reveal Folder in File Explorer** / **in Finder**, and on
+ * Linux the same **Open Containing Folder**; or the nearest folder above it still
+ * on disk, as *Reveal Folder in Explorer View* does beside it. A row whose file
+ * went since the last refresh, or a deleted row reached by the key, shows that
+ * folder too and says why, rather than doing nothing, which is what the OS would
+ * do with it. The menus hide both in a remote window (`geet.canRevealInOS`).
  *
  * The keys: VS Code resolves ⌥⌘R and Ctrl+Alt+R (while `geet.commitTreeFocus`)
  * and the command, given no row, asks the window for the keyboard's row.
@@ -22,12 +25,12 @@
  * which would also open its Run menu (`webview-ui/src/commit/revealKey.ts`); its
  * keybinding stays for the menu's label and for rebinding.
  */
-import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Core } from '../core/core';
 import { showInfo } from '../ui/notices';
 import { canRevealInOS, REPOSITORY_FOLDER, revealPath, revealTargetOf } from '../ui/revealTarget';
+import { nearestFolder, onDisk } from './nearestFolder';
 
 /** Set once at start-up: whether this window's files are on this computer. */
 export const REVEAL_CONTEXT_KEY = 'geet.canRevealInOS';
@@ -57,10 +60,22 @@ export const REVEAL_COMMANDS = [
   'geet.revealFileInOS.linux',
 ] as const;
 
+/** A deleted row's, per platform: the folder it was in, or the nearest one above still on disk. */
+export const REVEAL_FOLDER_COMMANDS = [
+  'geet.revealFolderInOS.windows',
+  'geet.revealFolderInOS.mac',
+  'geet.revealFolderInOS.linux',
+] as const;
+
 /** What a reveal did. Integration tests read it: under `GEET_TEST` nothing opens. */
 export interface RevealRecord {
-  readonly outcome: 'revealed' | 'missing' | 'unsupported';
-  /** The file or folder, absolute; absent for `unsupported`. */
+  /**
+   * `revealed`: the row's file or folder; `folder`: the folder it was in (a
+   * deleted row, or one gone since the list was drawn); `missing`: nothing of it
+   * on disk, its repository included.
+   */
+  readonly outcome: 'revealed' | 'folder' | 'missing' | 'unsupported';
+  /** What was shown, or would have been, absolute; absent for `unsupported`. */
   readonly path?: string;
 }
 
@@ -81,22 +96,13 @@ function record(entry: RevealRecord): void {
 
 let supported = false;
 
-/** Whether the file or folder is there: a dangling link counts, the file manager shows it. */
-async function onDisk(fullPath: string): Promise<boolean> {
-  try {
-    await fsp.lstat(fullPath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Shows the row the arguments name (`revealTargetOf`): its file selected in the
  * folder holding it, or a folder row's folder selected in its parent, as VS
- * Code's Explorer reveals a folder.
+ * Code's Explorer reveals a folder. With `folderOnly` (a deleted row), the folder
+ * it was in, selected the same way.
  */
-export async function revealRow(core: Core, args: readonly unknown[]): Promise<void> {
+export async function revealRow(core: Core, args: readonly unknown[], folderOnly = false): Promise<void> {
   const target = revealTargetOf(args);
   if (target === undefined) return;
   const repo = core.getRepo(target.repoRoot);
@@ -107,17 +113,25 @@ export async function revealRow(core: Core, args: readonly unknown[]): Promise<v
     showInfo(vscode.l10n.t("This window's files are not on this computer."));
     return;
   }
-  const full = revealPath(repo.root, target);
-  if (!(await onDisk(full))) {
+  // A repository row's target is its folder, `.`: say the repository's name.
+  const shown = target.relPath === REPOSITORY_FOLDER ? path.basename(repo.root) : target.relPath;
+  let full = revealPath(repo.root, target);
+  let outcome: RevealRecord['outcome'] = 'revealed';
+  // A folder row of deleted files is only most likely gone (its unchanged files
+  // would keep it): still there, it is shown.
+  if ((folderOnly && !target.folder) || !(await onDisk(full))) {
+    const folder = await nearestFolder(repo.root, target.relPath);
+    if (folder === undefined) {
+      record({ outcome: 'missing', path: full });
+      showInfo(vscode.l10n.t('{0} is no longer on disk.', shown));
+      return;
+    }
     // Deleted since the tree was drawn, or a deleted row reached by the key.
-    // VS Code would open nothing and say nothing.
-    record({ outcome: 'missing', path: full });
-    // A repository row's target is its folder, `.`: say the repository's name.
-    const shown = target.relPath === REPOSITORY_FOLDER ? path.basename(repo.root) : target.relPath;
-    showInfo(vscode.l10n.t('{0} is no longer on disk.', shown));
-    return;
+    if (!folderOnly) showInfo(vscode.l10n.t('{0} is no longer on disk; the folder it was in is shown.', shown));
+    full = folder;
+    outcome = 'folder';
   }
-  record({ outcome: 'revealed', path: full });
+  record({ outcome, path: full });
   if (process.env['GEET_TEST'] === '1') return;
   try {
     await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(full));
@@ -129,9 +143,10 @@ export async function revealRow(core: Core, args: readonly unknown[]): Promise<v
 }
 
 /**
- * Registers the three commands. Called from a row's menu they get the row's
- * context; from the key they get nothing, and `keyboardRow` asks the Commit
- * window for the row the keyboard is on, which answers through `revealRow`.
+ * Registers the commands. Called from a row's menu they get the row's context;
+ * from the key the file ones get nothing, and `keyboardRow` asks the Commit
+ * window for the row the keyboard is on, which answers through `revealRow`. The
+ * folder ones have no key: the menu of a deleted row is their one caller.
  */
 export function registerRevealInOS(
   context: vscode.ExtensionContext,
@@ -150,6 +165,11 @@ export function registerRevealInOS(
         if (revealTargetOf(args) !== undefined) await revealRow(core, args);
         else keyboardRow();
       }),
+    );
+  }
+  for (const id of REVEAL_FOLDER_COMMANDS) {
+    context.subscriptions.push(
+      vscode.commands.registerCommand(id, (...args: unknown[]) => revealRow(core, args, true)),
     );
   }
   const registry: RevealRegistry = {

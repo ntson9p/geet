@@ -26,12 +26,12 @@
  * it from anywhere); no key is bound, as in VS Code.
  */
 import * as fs from 'node:fs';
-import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Core } from '../core/core';
 import { showInfo } from '../ui/notices';
-import { enclosingFolders, folderHolding, REPOSITORY_FOLDER, revealPath, revealTargetOf } from '../ui/revealTarget';
+import { folderHolding, REPOSITORY_FOLDER, revealPath, revealTargetOf } from '../ui/revealTarget';
+import { nearestFolder, onDisk } from './nearestFolder';
 
 /** The path with links followed and Windows' 8.3 names expanded, or as it is when it cannot be read. */
 function realPathOf(p: string): string {
@@ -71,33 +71,6 @@ const recent: ExplorerRevealRecord[] = [];
 function record(entry: ExplorerRevealRecord): void {
   recent.push(entry);
   if (recent.length > RECENT_LIMIT) recent.splice(0, recent.length - RECENT_LIMIT);
-}
-
-/** Whether the file or folder is there; a dangling link counts, the Explorer lists it. */
-async function onDisk(fullPath: string): Promise<boolean> {
-  try {
-    await fsp.lstat(fullPath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function isFolder(fullPath: string): Promise<boolean> {
-  try {
-    return (await fsp.stat(fullPath)).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-/** The nearest folder `relPath` was in that is still on disk, the repository's own last; absolute. */
-async function nearestFolder(root: string, relPath: string): Promise<string | undefined> {
-  for (const rel of enclosingFolders(relPath)) {
-    const full = rel === REPOSITORY_FOLDER ? root : path.join(root, ...rel.split('/'));
-    if (await isFolder(full)) return full;
-  }
-  return undefined;
 }
 
 /**

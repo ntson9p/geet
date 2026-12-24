@@ -327,17 +327,41 @@ suite('P1 core SCM', () => {
         relPaths: ['reveal-me/deep/here.txt'],
         folder: 'reveal-me/deep',
       });
-      // Gone since the tree was drawn: said, not attempted.
+      // Gone since the tree was drawn: the folder it was in, and a word why (POST-P14ep).
       await vscode.commands.executeCommand('geet.revealFileInOS.mac', {
         repoRoot,
         relPath: 'reveal-me/not-there.txt',
+      });
+      // A deleted row's own item: the folder it was in, or the nearest one still on disk.
+      await vscode.commands.executeCommand('geet.revealFolderInOS.windows', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-me/deep/gone.txt',
+        fileDeleted: true,
+      });
+      await vscode.commands.executeCommand('geet.revealFolderInOS.linux', {
+        webviewSection: 'commitFile',
+        repoRoot,
+        relPath: 'reveal-me/gone-dir/gone.txt',
+        fileDeleted: true,
+      });
+      // A folder row of deleted files whose folder its other files keep: the folder itself.
+      await vscode.commands.executeCommand('geet.revealFolderInOS.mac', {
+        webviewSection: 'commitFolder',
+        repoRoot,
+        relPath: 'reveal-me/deep/here.txt',
+        folder: 'reveal-me/deep',
+        folderDeleted: true,
       });
       // Out of the repository: refused before anything is looked at.
       await vscode.commands.executeCommand('geet.revealFileInOS.windows', { repoRoot, relPath: '../outside.txt' });
       assert.deepStrictEqual(reveals.recent(), [
         { outcome: 'revealed', path: path.join(root, 'reveal-me', 'deep', 'here.txt') },
         { outcome: 'revealed', path: path.join(root, 'reveal-me', 'deep') },
-        { outcome: 'missing', path: path.join(root, 'reveal-me', 'not-there.txt') },
+        { outcome: 'folder', path: path.join(root, 'reveal-me') },
+        { outcome: 'folder', path: path.join(root, 'reveal-me', 'deep') },
+        { outcome: 'folder', path: path.join(root, 'reveal-me') },
+        { outcome: 'revealed', path: path.join(root, 'reveal-me', 'deep') },
       ]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

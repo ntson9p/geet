@@ -1205,6 +1205,21 @@
         "category": "Geet"
       },
       {
+        "command": "geet.revealFolderInOS.windows",
+        "title": "%geet.command.revealFolderInOS.windows.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.revealFolderInOS.mac",
+        "title": "%geet.command.revealFolderInOS.mac.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.revealFolderInOS.linux",
+        "title": "%geet.command.revealFolderInOS.linux.title%",
+        "category": "Geet"
+      },
+      {
         "command": "geet.revealInExplorer",
         "title": "%geet.command.revealInExplorer.title%",
         "category": "Geet"
@@ -2668,6 +2683,18 @@
           "when": "false"
         },
         {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "false"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "false"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "false"
+        },
+        {
           "command": "geet.revealInExplorer",
           "when": "false"
         },
@@ -3992,6 +4019,21 @@
           "group": "1_open@3"
         },
         {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted && geet.canRevealInOS && isWindows",
+          "group": "1_open@3"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted && geet.canRevealInOS && isMac",
+          "group": "1_open@3"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && fileDeleted && geet.canRevealInOS && isLinux",
+          "group": "1_open@3"
+        },
+        {
           "command": "geet.revealInExplorer",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFile' && !fileDeleted",
           "group": "1_open@4"
@@ -4049,6 +4091,21 @@
         {
           "command": "geet.revealFileInOS.linux",
           "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && !folderDeleted && geet.canRevealInOS && isLinux",
+          "group": "1_open@2"
+        },
+        {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted && geet.canRevealInOS && isWindows",
+          "group": "1_open@2"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted && geet.canRevealInOS && isMac",
+          "group": "1_open@2"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "webviewId == 'geet.commit' && webviewSection == 'commitFolder' && folderDeleted && geet.canRevealInOS && isLinux",
           "group": "1_open@2"
         },
         {
@@ -4459,6 +4516,21 @@
         {
           "command": "geet.revealFileInOS.linux",
           "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isLinux",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFolderInOS.windows",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isWindows",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFolderInOS.mac",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isMac",
+          "group": "3_reveal@1"
+        },
+        {
+          "command": "geet.revealFolderInOS.linux",
+          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isLinux",
           "group": "3_reveal@1"
         },
         {

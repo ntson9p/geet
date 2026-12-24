@@ -1090,8 +1090,8 @@ function folderGoneFromDisk(model: CommitTreeModel, node: TreeNode): boolean {
 /**
  * POST-P14bq: what the reveal shortcut shows for the row the keyboard is on: a
  * file row's file, a folder row's folder; nothing for a changelist row. A
- * deleted file's row is sent anyway, and the host says it is no longer on disk:
- * a key that does nothing at all would look broken.
+ * deleted file's row is sent anyway, and the host shows the folder it was in and
+ * says why (POST-P14ep): a key that does nothing at all would look broken.
  *
  * POST-P14cb: a repository row shows its repository's folder, as its menu's
  * Reveal in File Explorer does, which names this key.

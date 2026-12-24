@@ -3693,3 +3693,14 @@ POST-P14eo ✅ 2026-12-24 (branch `repository-menu`, on `main` a3d3e8a's tree; n
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (written, not run): **Unit** `rowContext.test.ts` (`copiedRowsOf`), `commitTree.test.ts` (when `rowPaths` is there, folders, other repositories), `commitWindowMenus.test.ts` (place, every kind of row, palette; the full menus listed gain the two items), `pathText.test.ts` (moved from `fileMenu.test.ts`). **Integration** phase01 (two files one a line, a deleted one; relative; a folder row; outside the repository).
+
+POST-P14ep ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eo; not pushed): **A deleted file's folder in the file manager.** The owner asked for a deleted file's containing folder in the Explorer view or File Explorer. The Explorer view had it (*Reveal Folder in Explorer View*, POST-P14dq); the file manager had nothing on a deleted row.
+
+- **Commands** `geet.revealFolderInOS.windows|mac|linux`, on deleted rows in the live item's place: the Commit window's file and folder rows, and the Log's Changed Files file rows (the owner asked for the Commit window; the Log's menu shares these items). Named *Reveal Folder in File Explorer* / *in Finder*; on Linux *Open Containing Folder*, which says it already. Under `geet.canRevealInOS`; hidden from the palette.
+- **What it shows:** `revealRow` with `folderOnly`: the folder the file was in, or the nearest one above still on disk (`src/scm/nearestFolder.ts`, shared with `revealInExplorer.ts`), through VS Code's `revealFileInOS`, so selected in its parent as a folder row's is. A folder row of deleted files whose folder is still there: that folder.
+- **The key** on a deleted row, and a row gone since the list was drawn: that folder, with *… is no longer on disk; the folder it was in is shown.* (it only said the first half).
+- **docs:** FEATURES (both menus), docs/deviations.md D41, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (written, not run): **Unit** `scm/nearestFolder.test.ts` (new, on disk), `commitWindowMenus.test.ts` (each system's item on deleted rows, remote windows, palette), `logFileMenu.test.ts`. **Integration** phase01 (a deleted file, its folder gone too, a folder row whose folder is still there, a row gone since).

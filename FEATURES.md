@@ -739,10 +739,13 @@ next to what it does. Reference layouts: `docs/intellij-gap-analysis.md` §2A.
     list: your changelists, Unversioned Files, Merge Conflicts, and Staged and Unstaged with the
     staging area. It shows the row clicked, not the rest of a selection. VS Code's own key for
     it, `Shift+Alt+R` (`⌥⌘R` on macOS, `Ctrl+Alt+R` on Linux), shows the keyboard's row while
-    the change tree has focus. It is left out on a deleted file, which has nothing on disk to
-    select, and in a remote window, whose files are on another machine; a WSL window has it
-    from VS Code 1.113. A file deleted since the tree was drawn, or a deleted row reached by the
-    key, says *… is no longer on disk.*
+    the change tree has focus. A deleted file, or a folder of deleted files, has nothing on disk
+    to select and offers **Reveal Folder in File Explorer** (**Reveal Folder in Finder**; on
+    Linux the same **Open Containing Folder**) instead (POST-P14ep): the folder it was in, or the
+    nearest one above still on disk, selected in its parent. A file deleted since the tree was
+    drawn, or a deleted row reached by the key, shows that folder too and says why. Both are left
+    out in a remote window, whose files are on another machine; a WSL window has them from VS Code
+    1.113.
     ([D41](docs/deviations.md#d41--the-commit-windows-rows-open-the-file-manager))
   - **Reveal in Explorer View** (POST-P14dq), right after it, on file, folder and repository
     rows: the row's file or folder shown in VS Code's own Explorer, the side bar's file tree, its
@@ -1245,8 +1248,8 @@ docked bottom, tabs `Log | Console`").
     version after / before the change with the working file; several files open one
     multi-file diff.
   - **Reveal** shows the row clicked, as the Commit window's Reveal items do (the same
-    commands). A file the change deleted offers **Reveal Folder in Explorer View** instead,
-    and no OS item; a file gone since shows the folder it was in and says so.
+    commands). A file the change deleted offers **Reveal Folder in File Explorer** and **Reveal
+    Folder in Explorer View** instead; a file gone since shows the folder it was in and says so.
   - **Copy Path** / **Copy Relative Path** are VS Code's Explorer items: each row's own path,
     one a line; the relative one below its workspace folder, with
     `explorer.copyRelativePathSeparator`.

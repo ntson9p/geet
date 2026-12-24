@@ -1259,7 +1259,7 @@ describe('what Reveal in File Explorer is told about a row (POST-P14bq)', () => 
       relPath: 'src/live/kept.ts',
     });
     expect(revealRequestOf(model, folderKey(model, 'src/old'))).toEqual({ repoRoot: 'D:/repos/demo', folder: 'src/old' });
-    // A deleted file's row is asked about too: the host says it is no longer on disk.
+    // A deleted file's row is asked about too: the host shows the folder it was in, and says why.
     expect(revealRequestOf(model, fileKey(model, 'src/live/gone.ts'))?.relPath).toBe('src/live/gone.ts');
     expect(revealRequestOf(model, model.groupPaths[0]!)).toBeUndefined();
     expect(revealRequestOf(model, 'no such row')).toBeUndefined();

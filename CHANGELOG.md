@@ -11,6 +11,11 @@ pre-release convention (odd minor = pre-release).
 - **Copy Path and Copy Relative Path in the Commit window:** right-click a changed file or folder,
   as in VS Code's Explorer. With several rows selected, every path is copied, one a line. Deleted
   files have them too.
+- **Reveal Folder in File Explorer** (**in Finder** on macOS, **Open Containing Folder** on Linux)
+  on a deleted file, in the Commit window and the Log's Changed Files: the folder it was in, or the
+  nearest one above still on disk. It is beside **Reveal Folder in Explorer View**, which deleted
+  files already had. The reveal key (`Shift+Alt+R`) on a deleted file shows that folder too,
+  where it only said the file was gone.
 
 ## [0.2.7] — 2026-12-14
 

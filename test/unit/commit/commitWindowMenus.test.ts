@@ -405,14 +405,26 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
     }
   });
 
-  it('is left out on a deleted file, or a folder of deleted files: there is nothing on disk to select', () => {
+  it('offers a deleted file, or a folder of deleted files, the folder it was in instead (POST-P14ep)', () => {
+    const FOLDER: Record<string, string> = {
+      isWindows: 'Reveal Folder in File Explorer',
+      isMac: 'Reveal Folder in Finder',
+      // VS Code's words on Linux name the folder already.
+      isLinux: 'Open Containing Folder',
+    };
     for (const { os } of SYSTEMS) {
-      expect(reveals(shown('commitFile', { ...on(os), webviewSection: 'commitFile', fileDeleted: true }))).toEqual([]);
-      expect(
-        reveals(shown('commitFolder', { ...on(os), webviewSection: 'commitFolder', folderDeleted: true })),
-      ).toEqual([]);
+      const file = shown('commitFile', { ...on(os), webviewSection: 'commitFile', fileDeleted: true });
+      const folder = shown('commitFolder', { ...on(os), webviewSection: 'commitFolder', folderDeleted: true });
+      // One item for the file manager, in the place the live row's has, before the Explorer view's.
+      expect(file.slice(0, 4)).toEqual(['Open Changes', 'Open File', FOLDER[os], 'Reveal Folder in Explorer View']);
+      expect(folder.slice(0, 3)).toEqual(['Open Changes', FOLDER[os], 'Reveal Folder in Explorer View']);
+      // It is the folder's own command, not the file's, which has a key.
+      const live = manifest.contributes.menus['webview/context']!.filter(
+        (m) => m.command.startsWith('geet.revealFileInOS.') && /webviewSection == 'commitF/u.test(m.when ?? ''),
+      );
+      expect(live.every((m) => /!(file|folder)Deleted/u.test(m.when ?? ''))).toBe(true);
       // The rest of a deleted row's menu stays.
-      expect(shown('commitFile', { ...on(os), webviewSection: 'commitFile', fileDeleted: true })).toContain('Roll Back…');
+      expect(file).toContain('Roll Back…');
     }
   });
 
@@ -421,6 +433,8 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
       const away = { ...base, [os]: true };
       expect(reveals(shown('commitFile', { ...away, webviewSection: 'commitFile' }))).toEqual([]);
       expect(reveals(shown('commitFolder', { ...away, webviewSection: 'commitFolder' }))).toEqual([]);
+      const gone = shown('commitFile', { ...away, webviewSection: 'commitFile', fileDeleted: true });
+      expect(gone.slice(0, 3)).toEqual(['Open Changes', 'Open File', 'Reveal Folder in Explorer View']);
     }
   });
 
@@ -444,6 +458,8 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
     const palette = manifest.contributes.menus['commandPalette'] ?? [];
     for (const { command } of SYSTEMS) {
       expect(palette.find((e) => e.command === command)?.when).toBe('false');
+      const folder = command.replace('revealFileInOS', 'revealFolderInOS');
+      expect(palette.find((e) => e.command === folder)?.when).toBe('false');
     }
   });
 
@@ -496,9 +512,9 @@ describe('Reveal in Explorer View (POST-P14dq)', () => {
     expect(explorer(shown('commitFolder', { ...local, webviewSection: 'commitFolder', folderDeleted: true }))).toEqual([
       FOLDER,
     ]);
-    // In the same place, where the OS item is left out.
+    // In the same place, right after the file manager's.
     const titles = shown('commitFile', { ...local, webviewSection: 'commitFile', fileDeleted: true });
-    expect(titles.indexOf(FOLDER)).toBe(titles.indexOf('Open File') + 1);
+    expect(titles.indexOf(FOLDER)).toBe(titles.indexOf('Reveal Folder in File Explorer') + 1);
   });
 
   it("stays in a remote window, where the OS file manager's item goes: the Explorer is VS Code's", () => {

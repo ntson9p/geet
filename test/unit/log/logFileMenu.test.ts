@@ -121,6 +121,7 @@ describe('the log’s Changed Files row menu (POST-P14eb)', () => {
       '—',
       'Compare Before with Local',
       '—',
+      'Reveal Folder in File Explorer',
       'Reveal Folder in Explorer View',
       '—',
       'Copy Path',
