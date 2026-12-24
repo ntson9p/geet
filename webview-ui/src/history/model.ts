@@ -16,6 +16,7 @@
 import type {
   CommitFileDto,
   HistoryCommitDto,
+  HistoryRefDto,
   HistoryRowsDto,
   HistoryStateDto,
 } from '../../../src/shared/protocol';
@@ -307,6 +308,39 @@ export function dividerTitle(row: Extract<HistoryRow, { kind: 'divider' }>, labe
   return `${what}\n${how}\nClick to compare with another branch.`;
 }
 
+/** A label on a commit's row. */
+export interface RefChip {
+  readonly type: HistoryRefDto['type'];
+  /** `''` draws the icon alone. */
+  readonly text: string;
+  /** The hover: the names, one a line. */
+  readonly title: string;
+}
+
+/** Most labels a row shows; the rest are counted. */
+const CHIPS_SHOWN = 2;
+
+/**
+ * A row's labels: its first two, and the names of the rest, which `+2` stands
+ * for. With Tag Names off (POST-P14es) its tags are one icon without a name, as
+ * the Log draws them, so they never push a branch out.
+ */
+export function refChips(
+  refs: readonly HistoryRefDto[],
+  tagNames: boolean,
+): { readonly chips: readonly RefChip[]; readonly rest: readonly string[] } {
+  const named = (r: HistoryRefDto): RefChip => ({ type: r.type, text: r.name, title: r.name });
+  const tags = refs.filter((r) => r.type === 'tag');
+  const all: RefChip[] =
+    tagNames || tags.length === 0
+      ? refs.map(named)
+      : [
+          { type: 'tag', text: '', title: tags.map((t) => t.name).join('\n') },
+          ...refs.filter((r) => r.type !== 'tag').map(named),
+        ];
+  return { chips: all.slice(0, CHIPS_SHOWN), rest: all.slice(CHIPS_SHOWN).map((c) => c.title) };
+}
+
 /** A commit row's hover. */
 export function commitTitle(commit: HistoryCommitDto, now: number, unpushed: boolean, isHead: boolean): string {
   const lines = [
@@ -331,6 +365,8 @@ export function commitAria(commit: HistoryCommitDto, now: number, unpushed: bool
     longAge(now, commit.date),
     ...(isMerge(commit) ? ['merge'] : []),
     ...(unpushed ? ['not pushed'] : []),
+    // Its labels, which the row may show as an icon, or not at all in a narrow panel.
+    ...(commit.refs ?? []).map((r) => `${r.type === 'tag' ? 'tag' : 'branch'} ${r.name}`),
   ].join(', ');
 }
 

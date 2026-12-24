@@ -225,6 +225,22 @@
   font-size: 11px;
 }
 
+/* Tag Names off: the icon alone, quieter than a label. */
+.gth-chip-bare {
+  flex: 0 0 auto;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+}
+
+.gth-chip-bare .codicon {
+  font-size: 13px;
+}
+
+.gt-focused .gth-chip-bare {
+  color: inherit;
+}
+
 /* ---- the incoming line --------------------------------------------------- */
 
 .gth-incoming .gth-icon {

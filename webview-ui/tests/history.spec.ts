@@ -197,6 +197,42 @@ test.describe('POST-P14en History panel', () => {
     expect(divider).toEqual({ preventDefaultContextMenuItems: true });
   });
 
+  /** A title-bar button, as the host passes it on. */
+  const title = (page: Page, method: string) =>
+    page.evaluate((m) => (window as unknown as { __historyTitle: (m: string) => void }).__historyTitle(m), method);
+
+  test('View Options ▸ Tag Names: off, the tag icon alone, its name on hover; the host is told (POST-P14es)', async ({ page }) => {
+    await openHistory(page);
+    const chip = commitRow(page, 7).locator('.gth-chip-tag');
+    await expect(chip).toHaveText('v1.0');
+    await title(page, 'history/viewOptions');
+    const menu = page.getByRole('menu', { name: 'View Options' });
+    await expect(menu).toBeVisible();
+    const tagNames = menu.getByRole('menuitemcheckbox', { name: 'Tag Names' });
+    await expect(tagNames).toHaveAttribute('aria-checked', 'true');
+    // Under the title bar's buttons: at the page's right end, whole.
+    const box = (await menu.boundingBox())!;
+    const width = page.viewportSize()!.width;
+    expect(box.x + box.width).toBeGreaterThan(width - 12);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    // The keyboard is in it.
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveCount(0);
+    await expect
+      .poll(async () => (await posted(page)).filter((m) => m.method === 'history/setView').map((m) => m.params))
+      .toEqual([{ tagNames: false }]);
+
+    await expect(chip).toHaveText('');
+    await expect(chip).toHaveAttribute('title', 'v1.0');
+    await expect(chip.locator('.codicon-tag')).toBeVisible();
+    await expect(commitRow(page, 7)).toHaveAttribute('aria-label', /tag v1\.0/u);
+
+    await title(page, 'history/viewOptions');
+    await expect(tagNames).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  });
+
   test('several repositories: the top row names this one and picks another', async ({ page }) => {
     await openHistory(page, { state: { multiRepo: true } });
     const top = page.getByTestId('history-top');

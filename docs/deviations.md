@@ -1778,5 +1778,9 @@ together and orders all their commits as one, so commits that reached `main` aft
 left it appear among the branch's. Following first parents keeps them out. It also reads only
 what it shows, a page at a time, so it costs the same on a repository with 200 000 commits.
 
+What its rows show is ticked under **View Options**, the eye in its title bar (POST-P14es), as
+the Log's Presentation Settings are. The menu is drawn in the panel, under the button: VS Code
+gives an extension's own menu items no tick.
+
 **Revisitable:** if the owner wants a graph here after all (VS Code's *Auto* graph was weighed and
 not taken, 2026-12-14), or the Log's Branch filter grows a side-bar form.

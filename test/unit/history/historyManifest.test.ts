@@ -69,17 +69,27 @@ describe('the History view', () => {
     expect(view.icon).toBe('$(history)');
   });
 
-  it('has its title buttons: Show in New Log Tab, then Refresh', () => {
+  it('has its title buttons: View Options, Show in New Log Tab, then Refresh', () => {
     const title = manifest.contributes.menus['view/title']!.filter((m) => m.when === `view == ${VIEW}`);
     expect(title.map((m) => [m.command, m.group])).toEqual([
-      ['geet.branchHistory.showInLog', 'navigation@1'],
-      ['geet.branchHistory.refresh', 'navigation@2'],
+      ['geet.branchHistory.viewOptions', 'navigation@1'],
+      ['geet.branchHistory.showInLog', 'navigation@2'],
+      ['geet.branchHistory.refresh', 'navigation@3'],
     ]);
+    // Buttons are icons: a command without one would show as words.
+    for (const m of title) {
+      expect(manifest.contributes.commands.find((c) => c.command === m.command)?.icon, m.command).toMatch(/^\$\(.+\)$/u);
+    }
   });
 
   it('keeps its own commands out of the Command Palette, and titles each', () => {
     const palette = manifest.contributes.menus['commandPalette']!;
-    for (const id of ['geet.branchHistory.refresh', 'geet.branchHistory.showInLog', 'geet.branchHistory.revealInLog']) {
+    for (const id of [
+      'geet.branchHistory.viewOptions',
+      'geet.branchHistory.refresh',
+      'geet.branchHistory.showInLog',
+      'geet.branchHistory.revealInLog',
+    ]) {
       const command = manifest.contributes.commands.find((c) => c.command === id);
       expect(command, id).toBeDefined();
       expect(text(command!.title), id).not.toMatch(/^%/u);

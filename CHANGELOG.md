@@ -20,6 +20,9 @@ pre-release convention (odd minor = pre-release).
   leave the branches' coloured icon alone, their names a hover away. With **Tag Names** ticked, a
   commit with a branch and a tag is then named after the tag. The setting is
   `geet.log.showBranchNames`.
+- **View Options in the History panel** (the eye in its title bar), with **Tag Names**: untick it
+  and a commit's tags are one tag icon, their names a hover away. The setting is
+  `geet.branchHistory.showTagNames`, separate from the Log's.
 
 ### Changed
 

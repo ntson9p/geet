@@ -16,6 +16,10 @@
  *   one the Branches panel shows; with several, the top row names it and picks
  *   another.
  *
+ * **View Options** (POST-P14es), the eye in the title bar: what its rows show,
+ * kept as settings (`viewSettings.ts`). VS Code gives an extension's menu items
+ * no tick, so the menu is the page's own.
+ *
  * **Cost:** nothing until it is first unfolded: VS Code makes the view then.
  * While it is hidden, a change marks it stale and nothing runs; shown, a change
  * tells the page, which asks for what it shows (`HISTORY_METHODS.state`): one
@@ -34,16 +38,21 @@ import { hasIdenticalSides } from '../diff/navigationStep';
 import { refIn } from '../branches/panelActions';
 import {
   HISTORY_METHODS,
+  MENU_CLOSED_BY_BLUR_METHOD,
   type BranchPanelTargetDto,
   type CommitFileDto,
   type HistoryOpenFileDto,
   type HistoryRowsDto,
   type HistoryRunDto,
   type HistoryStateDto,
+  type HistoryViewDto,
 } from '../shared/protocol';
+import type { CollapseGuard } from '../ui/collapseGuard';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
+import { writeSetting } from '../ui/writeSetting';
 import { clampWant, hiddenNames } from './historyModel';
 import { HistoryReader, upstreamRef, type HistoryTarget } from './historyReader';
+import { HISTORY_VIEW_SECTION, historyViewWrites, readHistoryView } from './viewSettings';
 
 /** A burst of model events (a checkout fires several) is one refresh. */
 const CHANGE_DEBOUNCE_MS = 120;
@@ -63,6 +72,8 @@ export interface HistoryViewDeps {
   readonly card: { readonly current: BranchPanelTargetDto | undefined; readonly onDidChange: Listen };
   /** The repositories the Branches panel shows (POST-P14ce). */
   readonly reposInView: { readonly picked: readonly string[]; readonly onDidChange: Listen };
+  /** POST-P14ej: undoes a fold by the click that only meant to close this page's menu. */
+  readonly collapseGuard?: CollapseGuard;
 }
 
 /** What the panel shows, worked out from the snapshots alone: no git. */
@@ -105,6 +116,10 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   private view: vscode.WebviewView | undefined;
   private rpc: WebviewRpcHost | undefined;
+  /** The page has asked for its first state, and so hears events. */
+  private listening = false;
+  /** Events for a page that is still starting. */
+  private pending: string[] = [];
   /** Something moved while the panel was hidden. */
   private stale = true;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,6 +153,9 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
         this.lastRoot = undefined;
         this.changed();
       }),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(HISTORY_VIEW_SECTION)) this.changed();
+      }),
       vscode.window.onDidChangeActiveTextEditor(() => {
         if (this.pinnedRoot !== undefined) return;
         const shown = this.shown();
@@ -162,17 +180,31 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     });
     const rpc = new WebviewRpcHost(view.webview, (l) => this.deps.core.output.appendLine(`[history] ${l}`));
     this.rpc = rpc;
+    this.listening = false;
     this.wire(rpc);
     this.stale = false;
     this.updateDescription();
+    // POST-P14ej: a click on a view's bar that only meant to close this page's menu.
+    const guard = this.deps.collapseGuard;
+    const forget = guard?.add(view);
+    rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
+      guard?.menuClosedByBlur(view);
+    });
     view.onDidDispose(() => {
+      forget?.();
       rpc.dispose();
-      if (this.rpc === rpc) this.rpc = undefined;
+      if (this.rpc === rpc) {
+        this.rpc = undefined;
+        this.listening = false;
+      }
       if (this.view === view) this.view = undefined;
       this.stale = true;
     });
     view.onDidChangeVisibility(() => {
-      if (!view.visible) return;
+      if (!view.visible) {
+        guard?.hidden(view);
+        return;
+      }
       rpc.rehydrate();
       if (this.stale) this.changed();
     });
@@ -191,6 +223,23 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       this.stale = false;
       this.rpc?.notify(HISTORY_METHODS.evtChanged);
     }, CHANGE_DEBOUNCE_MS);
+  }
+
+  /** The title bar's View Options: the page's menu, with the keyboard in it. */
+  async showViewOptions(): Promise<void> {
+    await this.tellFocused(HISTORY_METHODS.evtViewOptions);
+  }
+
+  /** Brings the panel into view with the keyboard in it, then tells the page `method`. */
+  private async tellFocused(method: string): Promise<void> {
+    await vscode.commands.executeCommand(`${HistoryViewProvider.viewType}.focus`);
+    if (this.listening) this.rpc?.notify(method);
+    else this.pending.push(method);
+  }
+
+  private viewOptions(): HistoryViewDto {
+    const config = vscode.workspace.getConfiguration(HISTORY_VIEW_SECTION);
+    return readHistoryView((key) => config.get(key));
   }
 
   private updateDescription(): void {
@@ -312,7 +361,7 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     const now = Math.floor(Date.now() / 1000);
     const multiRepo = core.repos.length > 1;
     const shown = this.shown();
-    const empty = { now, multiRepo, unpushed: 0, rows: [], more: false } as const;
+    const empty = { now, multiRepo, view: this.viewOptions(), unpushed: 0, rows: [], more: false } as const;
     if (shown === undefined) {
       return {
         ...empty,
@@ -380,7 +429,17 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     };
     const none: HistoryRowsDto = { rows: [], more: false };
 
-    rpc.on(HISTORY_METHODS.state, (params) => this.state((params as { want?: unknown } | undefined)?.want));
+    rpc.on(HISTORY_METHODS.state, (params) => {
+      if (!this.listening) {
+        this.listening = true;
+        for (const method of this.pending.splice(0)) rpc.notify(method);
+      }
+      return this.state((params as { want?: unknown } | undefined)?.want);
+    });
+    rpc.on(HISTORY_METHODS.setView, async (params) => {
+      for (const { key, value } of historyViewWrites(params)) await writeSetting(HISTORY_VIEW_SECTION, key, value);
+      return this.viewOptions();
+    });
     rpc.on(HISTORY_METHODS.more, async (params) => {
       const target = targetOf(params);
       const after = shaParam(params, 'after');

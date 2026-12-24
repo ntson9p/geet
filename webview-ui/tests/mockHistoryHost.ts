@@ -15,7 +15,8 @@
  *
  * `window.__historyChange(patch, total?)` lays `patch` over the state, as the
  * host's own change would, and says so (`history/changed`). A `subject` in it
- * is another branch. Every message the page posts is in
+ * is another branch. `window.__historyTitle(method)` is a title-bar button's
+ * word (`history/viewOptions`). Every message the page posts is in
  * `window.__postedMessages`.
  */
 export const mockHistoryHostScript = `
@@ -41,6 +42,7 @@ export const mockHistoryHostScript = `
     const base = {
       subject: SUBJECT,
       now: NOW,
+      view: { tagNames: true },
       repo: { root: '/work/web', label: 'web' },
       multiRepo: false,
       label: 'feature/login',
@@ -84,6 +86,12 @@ export const mockHistoryHostScript = `
         case 'history/files':
           res([{ status: 'M', path: 'src/login.ts' }, { status: 'A', path: 'docs/notes.md' }]);
           break;
+        case 'history/setView':
+          // As the host: the setting is written, and its change is heard.
+          overrides = Object.assign({}, overrides, { view: Object.assign({}, stateFor(0).view, p) });
+          res(overrides.view);
+          changed();
+          break;
         default:
           res({ ok: true });
       }
@@ -91,11 +99,13 @@ export const mockHistoryHostScript = `
     getState() { return this._s; },
     setState(s) { this._s = s; },
   };
+  const changed = () => post({ v: 1, id: 'evtchanged' + (++seq), kind: 'evt', method: 'history/changed', params: {} });
   window.acquireVsCodeApi = () => api;
+  window.__historyTitle = (method) => post({ v: 1, id: 'evttitle' + (++seq), kind: 'evt', method: method, params: {} });
   window.__historyChange = (patch, nextTotal) => {
     overrides = Object.assign({}, overrides, patch || {});
     if (nextTotal !== undefined) total = nextTotal;
-    post({ v: 1, id: 'evtchanged' + (++seq), kind: 'evt', method: 'history/changed', params: {} });
+    changed();
   };
 })();
 `;

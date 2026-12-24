@@ -752,6 +752,16 @@
         }
       },
       {
+        "title": "%geet.config.branchHistory.title%",
+        "properties": {
+          "geet.branchHistory.showTagNames": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branchHistory.showTagNames.description%"
+          }
+        }
+      },
+      {
         "title": "%geet.config.localHistory.title%",
         "properties": {
           "geet.localHistory.enabled": {
@@ -1655,6 +1665,12 @@
         "command": "geet.branches.showInLog",
         "title": "%geet.command.branches.showInLog.title%",
         "category": "Geet"
+      },
+      {
+        "command": "geet.branchHistory.viewOptions",
+        "title": "%geet.command.branchHistory.viewOptions.title%",
+        "category": "Geet",
+        "icon": "$(eye)"
       },
       {
         "command": "geet.branchHistory.refresh",
@@ -3224,6 +3240,10 @@
           "when": "geet.merge.connectedEditorActive"
         },
         {
+          "command": "geet.branchHistory.viewOptions",
+          "when": "false"
+        },
+        {
           "command": "geet.branchHistory.refresh",
           "when": "false"
         },
@@ -3435,14 +3455,19 @@
           "group": "navigation@3"
         },
         {
-          "command": "geet.branchHistory.showInLog",
+          "command": "geet.branchHistory.viewOptions",
           "when": "view == geet.branchHistory",
           "group": "navigation@1"
         },
         {
-          "command": "geet.branchHistory.refresh",
+          "command": "geet.branchHistory.showInLog",
           "when": "view == geet.branchHistory",
           "group": "navigation@2"
+        },
+        {
+          "command": "geet.branchHistory.refresh",
+          "when": "view == geet.branchHistory",
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [

@@ -328,6 +328,7 @@ export function registerPhase02(context: vscode.ExtensionContext, core: Core): P
       },
       onDidChange: (listener) => reposInView.onDidChange(() => listener()),
     },
+    collapseGuard,
   });
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(BranchPanelProvider.viewType, panel.providerFor('branches'), {

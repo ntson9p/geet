@@ -2409,7 +2409,19 @@ export const HISTORY_METHODS = {
   openFile: 'history/openFile',
   /** webview → host: a gesture (`{ run }`, a `HistoryRunDto`). */
   run: 'history/run',
+  /** host → webview: the title bar's View Options was clicked; the page opens its menu. */
+  evtViewOptions: 'history/viewOptions',
+  /** webview → host: View Options changed (a `Partial<HistoryViewDto>`): the settings are written. */
+  setView: 'history/setView',
 } as const;
+
+/** The History panel's View Options (POST-P14es): `geet.branchHistory.*`. */
+export interface HistoryViewDto {
+  /** `showTagNames`: a commit's tags are named, or one tag icon whose names are a hover away. */
+  tagNames: boolean;
+}
+
+export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { tagNames: true };
 
 /** A branch or tag at a commit, as its row shows it. */
 export interface HistoryRefDto {
@@ -2447,6 +2459,7 @@ export interface HistoryStateDto {
   readonly key: string;
   /** Unix seconds, for the rows' ages. */
   readonly now: number;
+  readonly view: HistoryViewDto;
   /** Nothing to show, and why: no repository, no commits yet. */
   readonly message?: string;
   readonly repo?: {

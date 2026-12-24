@@ -1375,8 +1375,12 @@ pushed or not pulled yet?* It is a list, not a graph.
 * **Its right-click menu is the Log's commit menu for one commit** (above), in the same groups,
   with **Show in Log** first, which reveals the commit in the Log. What needs several commits or
   the Log's own list (Compare Versions, Revert/Drop/Squash Commits, Go to Child/Parent) is not
-  there. Each item acts in the panel's repository. The title bar has **Show in New Log Tab** (the
-  branch, in a Log tab of its own) and **Refresh**.
+  there. Each item acts in the panel's repository. The title bar has **View Options**, **Show in
+  New Log Tab** (the branch, in a Log tab of its own) and **Refresh**.
+* **View Options** (the eye) opens a menu of ticks, each a setting (`geet.branchHistory.*`), the
+  same for every branch and repository:
+  - **Tag Names** (`geet.branchHistory.showTagNames`, on): off, a commit's tags are one tag icon
+    without a name, the names on hover. The Log has its own.
 * **Which branch:** the one checked out (detached HEAD: *HEAD (detached at 1a2b3c4d)*; mid-rebase,
   *HEAD (Rebasing x)*). A branch's card opened in the Branches panel (its chevron, a double-click,
   Enter) shows that branch instead, under a row naming it with **✕** back to the current branch;

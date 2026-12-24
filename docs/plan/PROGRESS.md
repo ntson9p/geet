@@ -3726,3 +3726,15 @@ POST-P14er ✅ 2026-12-24 (branch `repository-menu`, on POST-P14eq; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (these run and passed, the suites not run): **Unit** `shellLayout.test.ts` (new: the toggle, folds kept, an older layout read). **Playwright** `log.spec.ts`: the column hidden, the commits at the window's edge with their scroll and selection, the column back at its width with its file selected; after a reload; Tab with the column hidden; the other P12-T1 layout tests.
+
+POST-P14es ✅ 2026-12-24 (branch `repository-menu`, on POST-P14er; not pushed): **View Options in the History panel, with Tag Names.** The owner asked to hide tag names in History. Offered as lettered options, the owner chose **Q4 (a)**: off, the tag icon alone with its name on hover, as in the Log, a setting of its own, on by default; the toggles in an eye menu.
+
+- **The eye** `geet.branchHistory.viewOptions` in the view's title bar, first. VS Code gives an extension's menu items no tick, so the menu is the page's (`Menu`), at its top right: the host focuses the view and says `history/viewOptions`; the page opens the menu once it has the keyboard (`lib/whenFocused.ts`, new), since a menu closes when its page has none. A page still starting is told after its first request.
+- **Setting** `geet.branchHistory.showTagNames` (boolean, on), in a *Geet History Panel* section; `HistoryViewDto` in the state, `history/setView` writing where the user keeps it (`writeSetting`); `src/history/viewSettings.ts` (new, pure), `webview-ui/src/history/viewOptions.ts` (new, pure).
+- **Labels** (`refChips`, model.ts): off, all of a commit's tags are one icon without a pill, so they no longer push its branches into `+1`; each label, and `+1`, has its names as its hover. A row says its labels to a screen reader.
+- **The menu-click guard** (POST-P14ej) now covers the History view, which has a menu for the first time.
+- **docs:** FEATURES §4, D56, docs/settings.md regenerated, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `viewSettings.test.ts` (new), `historyViewOptions.test.ts` (new: the menu, the labels with names on and off), `historyManifest.test.ts` (the title buttons, each with an icon), `historyRows.test.ts`. **Playwright** `history.spec.ts` (the menu at the title bar's end with the keyboard in it, the tick, the host told, the icon and its hover).

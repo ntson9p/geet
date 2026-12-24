@@ -3,7 +3,13 @@
  * not pushed, what a fold shows, and the words on them.
  */
 import { describe, expect, it } from 'vitest';
-import type { CommitFileDto, HistoryCommitDto, HistoryRowsDto, HistoryStateDto } from '../../../src/shared/protocol';
+import {
+  DEFAULT_HISTORY_VIEW,
+  type CommitFileDto,
+  type HistoryCommitDto,
+  type HistoryRowsDto,
+  type HistoryStateDto,
+} from '../../../src/shared/protocol';
 import {
   appendPage,
   buildRows,
@@ -49,6 +55,7 @@ function state(extra: Partial<HistoryStateDto> = {}): HistoryStateDto {
     subject: 'web\0refs/heads/login',
     key: 'web\0refs/heads/login\x001',
     now: NOW,
+    view: DEFAULT_HISTORY_VIEW,
     multiRepo: false,
     label: 'login',
     kind: 'local',
@@ -331,7 +338,11 @@ describe('words', () => {
     expect(title).toContain('Not pushed yet.');
     expect(title.endsWith('v1.0')).toBe(true);
     expect(commitTitle(commit(2, { parents: [sha(1), sha(9)] }), NOW, false, false)).toContain('A merge');
-    expect(commitAria(c, NOW, true)).toBe('Commit 1, by Ana, 1 hour ago, not pushed');
+    // Its labels too: the row can show them as an icon (Tag Names off).
+    expect(commitAria(c, NOW, true)).toBe('Commit 1, by Ana, 1 hour ago, not pushed, tag v1.0');
+    expect(commitAria(commit(1, { refs: [{ name: 'origin/dev', type: 'remote' }] }), NOW, false)).toBe(
+      'Commit 1, by Ana, 1 hour ago, branch origin/dev',
+    );
     expect(commitAria(commit(2, { parents: [sha(1), sha(9)] }), NOW, false)).toBe('Commit 2, by Ana, 2 hours ago, merge');
   });
 

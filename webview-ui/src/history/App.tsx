@@ -10,19 +10,25 @@
  * - The right-click menu is the Log's commit menu (package.json's
  *   `webview/context` for `geet.branchHistory`), acting in this repository.
  * - The divider picks another base; the incoming row's button pulls.
+ * - View Options, the eye in the title bar, opens a menu here (POST-P14es).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
+  DEFAULT_HISTORY_VIEW,
   HISTORY_METHODS,
+  MENU_CLOSED_BY_BLUR_METHOD,
   type CommitFileDto,
   type HistoryCommitDto,
   type HistoryRowsDto,
   type HistoryRunDto,
   type HistoryStateDto,
 } from '../../../src/shared/protocol';
+import { setClosedByBlurReporter } from '../lib/closedByBlur';
+import { Menu } from '../lib/Menu';
 import { RpcClient } from '../lib/rpc';
 import { useElementSize } from '../lib/useElementSize';
 import { VirtualList, type VirtualListHandle } from '../lib/VirtualList';
+import { whenFocused } from '../lib/whenFocused';
 import { commitMenuContext } from '../log/commitMenuContext';
 import {
   appendPage,
@@ -39,13 +45,20 @@ import {
   isFoldable,
   isMerge,
   parentIndex,
+  refChips,
   ROW_HEIGHT,
   shortAge,
   type HistoryRow,
   type Loaded,
 } from './model';
+import { viewOptionItems, viewOptionToggle } from './viewOptions';
 
 const rpc = new RpcClient();
+// POST-P14ej: a menu closed because the page lost focus may have been closed by
+// a click on a view's bar, which folds that view: the host undoes the fold.
+setClosedByBlurReporter(() => {
+  void rpc.request(MENU_CLOSED_BY_BLUR_METHOD).catch(() => undefined);
+});
 /** A pull or an update can outlast the default wait. */
 const LONG_MS = 10 * 60_000;
 
@@ -66,6 +79,7 @@ export function App() {
   const [files, setFiles] = useState<ReadonlyMap<string, Loaded<readonly CommitFileDto[]>>>(new Map());
   const [incoming, setIncoming] = useState<Loaded<HistoryRowsDto> | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const listRef = useRef<VirtualListHandle | null>(null);
   const [sizeRef, size] = useElementSize<HTMLDivElement>();
 
@@ -127,6 +141,16 @@ export function App() {
   useEffect(() => {
     load();
     return rpc.onEvent(HISTORY_METHODS.evtChanged, () => load());
+  }, [load]);
+
+  useEffect(() => rpc.onEvent(HISTORY_METHODS.evtViewOptions, () => whenFocused(() => setOptionsOpen(true))), []);
+
+  /** A View Options tick: shown at once, and kept by the host as a setting. */
+  const toggleOption = useCallback((id: string) => {
+    const patch = viewOptionToggle(stateRef.current?.view ?? DEFAULT_HISTORY_VIEW, id);
+    if (patch === undefined) return;
+    setState((prev) => (prev === undefined ? prev : { ...prev, view: { ...prev.view, ...patch } }));
+    void rpc.request(HISTORY_METHODS.setView, patch).catch(() => load());
   }, [load]);
 
   const list = useMemo(
@@ -300,6 +324,7 @@ export function App() {
 
   const now = state?.now ?? Math.floor(Date.now() / 1000);
   const label = state?.label ?? '';
+  const view = state?.view ?? DEFAULT_HISTORY_VIEW;
 
   const renderRow = (index: number): ReactNode => {
     const row = list[index];
@@ -330,6 +355,7 @@ export function App() {
         const { commit } = row;
         const isHead = commit.sha === state?.headSha;
         const merge = isMerge(commit);
+        const { chips, rest } = refChips(commit.refs ?? [], view.tagNames);
         return (
           <div
             className={`gth-line gth-commit${row.unpushed ? ' gth-unpushed' : ''}`}
@@ -342,15 +368,23 @@ export function App() {
               className={`gth-icon${isHead ? ' gth-head' : ''}`}
             />
             <span className={`gth-text${merge ? ' gth-merge' : ''}`}>{commit.subject}</span>
-            {commit.refs !== undefined && commit.refs.length > 0 ? (
+            {chips.length > 0 ? (
               <span className="gth-refs">
-                {commit.refs.slice(0, 2).map((r) => (
-                  <span key={`${r.type}:${r.name}`} className={`gth-chip gth-chip-${r.type}`}>
-                    <Codicon name={r.type === 'tag' ? 'tag' : r.type === 'remote' ? 'cloud' : 'git-branch'} />
-                    {r.name}
+                {chips.map((c) => (
+                  <span
+                    key={`${c.type}:${c.text}`}
+                    className={`gth-chip gth-chip-${c.type}${c.text.length === 0 ? ' gth-chip-bare' : ''}`}
+                    title={c.title}
+                  >
+                    <Codicon name={c.type === 'tag' ? 'tag' : c.type === 'remote' ? 'cloud' : 'git-branch'} />
+                    {c.text}
                   </span>
                 ))}
-                {commit.refs.length > 2 ? <span className="gth-chip">+{commit.refs.length - 2}</span> : null}
+                {rest.length > 0 ? (
+                  <span className="gth-chip" title={rest.join('\n')}>
+                    +{rest.length}
+                  </span>
+                ) : null}
               </span>
             ) : null}
             <span className="gth-author">{commit.author}</span>
@@ -513,6 +547,16 @@ export function App() {
           )}
         </div>
       )}
+      {optionsOpen ? (
+        <Menu
+          // Under the title bar's buttons, which are over the page's right end.
+          at={{ x: window.innerWidth, y: 0 }}
+          items={viewOptionItems(view)}
+          ariaLabel="View Options"
+          onClose={() => setOptionsOpen(false)}
+          onSelect={toggleOption}
+        />
+      ) : null}
     </div>
   );
 }

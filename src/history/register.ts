@@ -10,7 +10,7 @@ import { HistoryViewProvider, type HistoryViewDeps } from './historyView';
 export function registerHistory(
   context: vscode.ExtensionContext,
   core: Core,
-  deps: Pick<HistoryViewDeps, 'card' | 'reposInView'>,
+  deps: Pick<HistoryViewDeps, 'card' | 'reposInView' | 'collapseGuard'>,
 ): HistoryViewProvider {
   const provider = new HistoryViewProvider({ core, context, ...deps });
   context.subscriptions.push(
@@ -21,6 +21,7 @@ export function registerHistory(
     vscode.window.registerWebviewViewProvider(HistoryViewProvider.viewType, provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
+    vscode.commands.registerCommand('geet.branchHistory.viewOptions', () => provider.showViewOptions()),
     vscode.commands.registerCommand('geet.branchHistory.refresh', () => provider.changed()),
     vscode.commands.registerCommand('geet.branchHistory.showInLog', () => provider.showInLog()),
     // A row's Show in Log: the commit, selected in the Log, in the row's repository.
