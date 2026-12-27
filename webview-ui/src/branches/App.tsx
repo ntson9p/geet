@@ -68,6 +68,7 @@ import {
 import { closedIfPageBlurs, setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu, type MenuItem } from '../lib/Menu';
 import { mentionAt, withoutMention, type Mention } from '../lib/mention';
+import { ParentRepos } from '../lib/ParentRepos';
 import { RpcClient } from '../lib/rpc';
 import { useBusy } from '../lib/useBusy';
 import { useElementSize } from '../lib/useElementSize';
@@ -1106,10 +1107,15 @@ export function App() {
   const dotsShown = model.markers && state.showRepositoryDots;
   if (state.repos.length === 0) {
     return (
-      <div className="gtp-empty">
-        <Codicon name="repo" />
-        <p>No Git repository in this workspace.</p>
-      </div>
+      <ParentRepos
+        rpc={rpc}
+        otherwise={
+          <div className="gtp-empty">
+            <Codicon name="repo" />
+            <p>No Git repository in this workspace.</p>
+          </div>
+        }
+      />
     );
   }
 

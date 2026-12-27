@@ -33,6 +33,7 @@ import {
   type LogTabsDto,
   type LogWorktreeActionParamsDto,
 } from '../shared/protocol';
+import { wireParentRepos } from '../scm/parentRepos';
 import { setListFocus, wireRevealKey } from '../scm/revealInOS';
 import { whenSystemDatesKnown } from '../ui/systemDates';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
@@ -158,6 +159,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   private rpc: WebviewRpcHost | undefined;
   /** One session per Log tab that has been shown, keyed by tab id. */
   private readonly sessions = new Map<string, Session>();
+  /** POST-P14fg: the tabs the page started while no repository was open for them. */
+  private readonly withoutRepo = new Set<string>();
   /** The Log tabs: which exist, what each filters, which one is active. */
   private tabsState: LogTabsState;
   /** Whether `tabsState` has ever been stored (else the webview's old filter seeds the main tab). */
@@ -445,6 +448,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.rpc = rpc;
     // POST-P14fe: Shift+Alt+R in Changed Files.
     const forgetKey = wireRevealKey(rpc, this.core, 'log');
+    const forgetParents = wireParentRepos(rpc, this.core);
 
     // ---- Log tabs: the strip's list, `+`, ×, and which tab is in front ----
     rpc.on(LOG_METHODS.tabs, () => {
@@ -772,8 +776,14 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       this.rpc?.notify(LOG_METHODS.evtRoots, { roots: this.roots() });
       this.notifyTabs();
     };
-    const addSub = this.core.onDidAddRepo(notifyRoots);
-    const removeSub = this.core.onDidRemoveRepo(notifyRoots);
+    const addSub = this.core.onDidAddRepo((repo) => {
+      notifyRoots();
+      this.startWith(repo);
+    });
+    const removeSub = this.core.onDidRemoveRepo(() => {
+      notifyRoots();
+      if (this.core.repos.length === 0) this.startWithNone();
+    });
     this.rootsSub = new vscode.Disposable(() => {
       addSub.dispose();
       removeSub.dispose();
@@ -808,6 +818,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
 
     view.onDidDispose(() => {
       forgetKey();
+      forgetParents();
+      this.withoutRepo.clear();
       rpc.dispose();
       this.rpc = undefined;
       this.view = undefined;
@@ -934,6 +946,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     this.sessions.get(tab)?.sub?.dispose();
     if (!repo) {
       this.sessions.delete(tab);
+      this.withoutRepo.add(tab);
       if (this.view && active) this.view.description = undefined;
       return {
         repoRoot: '',
@@ -971,6 +984,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       missingRefs: [],
     };
     this.sessions.set(tab, session);
+    this.withoutRepo.delete(tab);
     this.tabsState = updateTab(this.tabsState, tab, filterDto, tab === MAIN_LOG_TAB ? undefined : repo.root);
     this.saveTabs();
     void session.service.maybeMaintain(this.core.git);
@@ -1214,6 +1228,37 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     } satisfies LogInitDto);
     // The tab's title is made from its filter.
     this.notifyTabs();
+  }
+
+  /**
+   * POST-P14fg: a repository joined. The tabs started while there was none
+   * (`withoutRepo`) begin with it; one still on this repository as it was
+   * before it closed goes on with it as it is now, since the old one reads
+   * nothing any more. The others keep their rows.
+   */
+  private startWith(repo: RepoHandle): void {
+    for (const tab of [...this.withoutRepo]) {
+      const record = this.record(tab);
+      if (record === undefined) this.withoutRepo.delete(tab);
+      else this.applyFilter(tab, record.filter);
+    }
+    for (const [tab, session] of [...this.sessions]) {
+      if (session.repo === repo || canonicalKey(session.repo.root) !== canonicalKey(repo.root)) continue;
+      this.applyFilter(tab, session.filter, repo.root);
+    }
+  }
+
+  /**
+   * POST-P14fg: the last repository closed. The tabs say so, and why, rather
+   * than keep commits nothing can be done with; each keeps its filter for the
+   * next one (`startWith`).
+   */
+  private startWithNone(): void {
+    for (const [tab, session] of [...this.sessions]) {
+      session.sub?.dispose();
+      this.sessions.delete(tab);
+      this.applyFilter(tab, session.filter);
+    }
   }
 
   /**

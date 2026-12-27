@@ -25,6 +25,7 @@ import { registerFileOps } from './fileOps';
 import { ChangeBarsController } from './gutter/changeBars';
 import { registerChangePopup } from './gutter/changePopup';
 import { registerHunkActions } from './hunkActions';
+import { registerParentRepos } from './parentRepos';
 import { registerSyncOps } from './syncOps';
 import { notificationsRegistry } from '../ui/notify';
 import { registerRowDecorations } from '../ui/rowDecorations';
@@ -210,6 +211,9 @@ export function registerPhase01(context: vscode.ExtensionContext, core: Core): P
       }
     }),
   );
+
+  // POST-P14fg: a repository above the open folders is asked about, not opened.
+  registerParentRepos(context, core);
 
   const changeBars = new ChangeBarsController(core);
   context.subscriptions.push(changeBars);

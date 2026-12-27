@@ -54,6 +54,7 @@ import {
   type HistoryStateDto,
   type HistoryViewDto,
 } from '../shared/protocol';
+import { wireParentRepos } from '../scm/parentRepos';
 import { setListFocus, wireRevealKey } from '../scm/revealInOS';
 import type { CollapseGuard } from '../ui/collapseGuard';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
@@ -214,9 +215,11 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     });
     // POST-P14fe: Shift+Alt+R on a file under a commit.
     const forgetKey = wireRevealKey(rpc, this.deps.core, 'history');
+    const forgetParents = wireParentRepos(rpc, this.deps.core);
     view.onDidDispose(() => {
       forget?.();
       forgetKey();
+      forgetParents();
       rpc.dispose();
       if (this.rpc === rpc) {
         this.rpc = undefined;

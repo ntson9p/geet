@@ -2208,6 +2208,29 @@ export const REVEAL_KEY_METHODS = {
 /** The row to show: a file names its file, a folder its folder (`.`, the repository's own). */
 export type RevealRowDto = CommitRevealParamsDto;
 
+/**
+ * A repository above the open folders (POST-P14fg), in a panel that has no
+ * repository to show: it says there is one, and offers to open it. The page's
+ * half is `ParentRepos.tsx`, the host's `wireParentRepos`.
+ */
+export const PARENT_REPOS_METHODS = {
+  /** webview → host → `ParentReposDto`. */
+  state: 'parentRepos/state',
+  /** host → webview: it changed (a `ParentReposDto`). */
+  evtChanged: 'parentRepos/changed',
+  /** webview → host: open the ones waiting. No params. */
+  open: 'parentRepos/open',
+  /** webview → host: show `geet.openRepositoryInParentFolders` in the settings. No params. */
+  settings: 'parentRepos/settings',
+} as const;
+
+export interface ParentReposDto {
+  /** The repositories found above the open folders and not opened. */
+  waiting: readonly string[];
+  /** The ones being opened now. */
+  opening: readonly string[];
+}
+
 export const BRANCHES_METHODS = {
   /**
    * webview → host: the first paint; answers a `BranchPanelStateDto`. POST-P14ce:

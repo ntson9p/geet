@@ -2,7 +2,7 @@
   "name": "geet",
   "displayName": "Geet for Git",
   "description": "Git the way IntelliJ IDEA users know it: changelists, partial commits, shelve, a log graph, interactive rebase, a 3-pane merge editor and local history, across all your repositories.",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "publisher": "ntson9p",
   "license": "MIT",
   "private": true,
@@ -122,6 +122,21 @@
               "node_modules"
             ],
             "description": "%geet.config.repositoryScan.ignoredFolders.description%"
+          },
+          "geet.openRepositoryInParentFolders": {
+            "type": "string",
+            "enum": [
+              "prompt",
+              "always",
+              "never"
+            ],
+            "enumDescriptions": [
+              "%geet.config.openRepositoryInParentFolders.prompt%",
+              "%geet.config.openRepositoryInParentFolders.always%",
+              "%geet.config.openRepositoryInParentFolders.never%"
+            ],
+            "default": "prompt",
+            "description": "%geet.config.openRepositoryInParentFolders.description%"
           },
           "geet.decorations.fileExplorer": {
             "type": "boolean",
@@ -2274,6 +2289,16 @@
         "category": "Geet"
       },
       {
+        "command": "geet.openParentRepository",
+        "title": "%geet.command.openParentRepository.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.askAboutParentRepositories",
+        "title": "%geet.command.askAboutParentRepositories.title%",
+        "category": "Geet"
+      },
+      {
         "command": "geet.generatePlayground",
         "title": "%geet.command.generatePlayground.title%",
         "category": "Geet"
@@ -2635,6 +2660,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "geet.openParentRepository",
+          "when": "geet.parentRepos"
+        },
         {
           "command": "geet.commit.generateMessage",
           "when": "config.geet.commit.messageGeneration.enabled && !config.chat.disableAIFeatures"
@@ -5018,7 +5047,8 @@
           "contextualTitle": "Geet",
           "icon": "$(history)",
           "type": "webview",
-          "visibility": "collapsed"
+          "visibility": "collapsed",
+          "initialSize": 0.5
         },
         {
           "id": "geet.branchesTree",

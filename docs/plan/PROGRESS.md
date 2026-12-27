@@ -3890,3 +3890,26 @@ POST-P14ff ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fe; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (these run and passed): **Playwright** `history.spec.ts` whole (one new, which fails without the fix), `kit.spec.ts`, the keyboard and selection tests of `log.spec.ts` and `commit.spec.ts`. **A real window:** the counts above, and POST-P14fe's run twice after the fix.
+
+POST-P14fg ✅ 2026-12-27 (branch `repository-menu`, on 8755ce5; not pushed): **Geet asks before it opens a repository above the open folder.** `git rev-parse --show-toplevel` looks upward, so with a home folder under git every folder opened in it made Geet read all of it: status, the file watcher, the log. VS Code's Git asks first. The owner (before announcing Geet): "Yes, please fix it carefully."
+
+- **Above** (`isAboveFolders`, `repoDiscovery.ts`): a repository that holds an open folder and is in none of them. The scan leaves it out unless it may open, and reports it (`above`). This comes before the nested rule, so a repository that stays closed hides none below it. A checkout found below a folder, or the folder itself, is as before.
+- **May open** (`src/core/parentRepos.ts`, new): `geet.openRepositoryInParentFolders` is `always`, or this repository was opened by the user, kept in `globalState` by its path. That answer wins over `never` too: it was about this one. Geet reads no `git.*` setting for it, as for the rest.
+- **The question** (`src/scm/parentRepos.ts`, new): a notification that names the repository, with Open, Always and Never, once a window for each; the Notifications list and *Ask Again* bring it back. Two commands: `geet.openParentRepository`, in the palette while one waits, and `geet.askAboutParentRepositories`.
+- **The four panels** (`webview-ui/src/lib/ParentRepos.tsx`, new, over `wireParentRepos`): with no repository each names the one above, with Open Repository and a link to the setting, and says *Opening the repository…* while the first status runs.
+- **The Log had never handled having no repository**, which this makes ordinary: it asked for a page nobody answered and said *Loading…* for good, over the notice, and a repository joining later did not start it. It now asks for none, starts with the first that joins (`startWith`), goes on with one that closed and opened again, and empties when the last one closes (`startWithNone`). With other repositories open, the rows of a closed one stay, as before.
+- **docs:** FEATURES §4, faq, settings.md, the gap analysis, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): **Unit** `parentRepos.test.ts` (new, real git), `repoDiscovery`, `repoDiscoveryPlain`, all of `test/unit/docs` and `test/unit/core/git`. **Playwright** `parentRepos.spec.ts` (new, 9 tests), and `log`, `history`, `commit` and `branches.spec.ts` whole (492). **Integration** `parentRepos.test.ts` (new, 4 tests), the Log's roots, repository discovery. **A real window** (VS Code 1.146 on Windows, a scratch home folder under git with a plain folder open): the question and its three answers, the notice in all four panels, no `git status` in the repository before the answer, every panel filled after it with the Log open all along, *Ask Again* closing it in all four, *Always* kept in the settings, and the Log following a commit made afterwards.
+
+POST-P14fh ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fg; not pushed): **With several repositories, the Commit window opens tall enough to show files again.** Found while taking a picture of the Log: the demo's file rows were not on screen. In 0.2.7 to 0.2.9, on the first opening of a workspace.
+
+- **Cause:** VS Code shares a new side bar out by each view's `initialSize`, and weighs one that names none at 20. The History panel named none, so it was given 20 parts of 26, folded, against Commit's 3; its unused height then went to the Repositories panel.
+- **Fix:** `initialSize` 0.5 for History. It still opens at the least height VS Code allows a view (148 px with its header), as with any larger number tried.
+- **Measured** in VS Code 1.146, a 900 px window, three repositories, heights of Commit / Repositories / Branches: 0.2.6 400 / 148 / 277; 0.2.9 148 / 501 / 148; now 383 / 159 / 255. With one repository Commit had 649 of it in 0.2.9 and has 495 (493 in 0.2.6).
+- **Not reached:** a workspace opened with 0.2.7 to 0.2.9 keeps the sizes VS Code saved for it.
+- **docs:** CHANGELOG `[Unreleased]`.
+
+Testing (these run and passed): **Unit** `historyManifest.test.ts` (one new). **A real window:** the measurements above.

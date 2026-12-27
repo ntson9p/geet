@@ -58,6 +58,7 @@ import {
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
 import { isPushing, onDidChangePushing } from '../scm/dialogs/pushActivity';
 import { pushOneOpensDialog } from '../scm/dialogs/pushDialogMode';
+import { wireParentRepos } from '../scm/parentRepos';
 import type { BranchAction } from './branchActions';
 import { createBranches } from './createBranches';
 import {
@@ -277,8 +278,10 @@ export class BranchPanelProvider {
     rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
       guard?.menuClosedByBlur(view);
     });
+    const forgetParents = wireParentRepos(rpc, this.deps.core);
     view.onDidDispose(() => {
       forget?.();
+      forgetParents();
       rpc.dispose();
       page.rpc = undefined;
       page.view = undefined;

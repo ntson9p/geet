@@ -6,6 +6,28 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.10] — 2026-12-27
+
+### Changed
+
+- **Geet asks before it opens a repository above your folder.** With your home folder under git, for
+  its dotfiles say, any folder you opened in it made Geet read the whole of it. Now Geet names the
+  repository and asks, as VS Code's own Git does, and reads nothing in it until you answer. The Commit
+  window, Branches, History and the Log say why they are empty and have an **Open Repository** button.
+  If you open one package of a monorepo, you are asked once: **Open** is remembered for that repository.
+  The setting is `geet.openRepositoryInParentFolders` (`prompt`, `always` or `never`), and **Geet: Ask
+  Again About Repositories in Parent Folders** forgets your answers.
+
+### Fixed
+
+- **With several repositories, the Commit window opened too small to show a file** the first time you
+  opened Geet in a workspace, and the Repositories panel took the room. It began with the History
+  panel, in 0.2.7. A workspace that already opened that way keeps its sizes: drag the line under
+  the Commit window once.
+- **A Log opened with no repository said *Loading…* and never began**, even once a repository was
+  there. It now says there is none, and starts with the first one that opens.
+- **The Log kept the commits of a repository that had closed**, when it was the last one open.
+
 ## [0.2.9] — 2026-12-27
 
 ### Added

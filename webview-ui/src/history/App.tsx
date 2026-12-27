@@ -40,6 +40,7 @@ import {
 } from '../../../src/shared/protocol';
 import { setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu } from '../lib/Menu';
+import { ParentRepos } from '../lib/ParentRepos';
 import { RpcClient } from '../lib/rpc';
 import { useElementSize } from '../lib/useElementSize';
 import { useListRevealKey } from '../lib/useRevealKey';
@@ -822,9 +823,20 @@ export function App() {
         />
       ) : null}
       {state?.message !== undefined ? (
-        <div className="gth-empty" data-testid="history-message">
-          {state.message}
-        </div>
+        state.repo === undefined ? (
+          <ParentRepos
+            rpc={rpc}
+            otherwise={
+              <div className="gth-empty" data-testid="history-message">
+                {state.message}
+              </div>
+            }
+          />
+        ) : (
+          <div className="gth-empty" data-testid="history-message">
+            {state.message}
+          </div>
+        )
       ) : failed ? (
         <div className="gth-empty" data-testid="history-message">
           The history could not be read.

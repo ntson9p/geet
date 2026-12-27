@@ -1208,7 +1208,8 @@ docked bottom, tabs `Log | Console`").
   Anything the chooser could not show — a glob, a withheld file — survives the pick untouched.
 * **`Roots`** lists every repository in the workspace, each with its graph-palette swatch.
   "In the workspace" means found by the same search VS Code's built-in git performs: each
-  open folder, the repository enclosing it, **and the repositories below it** —
+  open folder, the repository enclosing it (once you say so, see
+  [below](#a-repository-above-the-open-folder)), **and the repositories below it** —
   `geet.repositoryScan.maxDepth` levels down, default one, skipping
   `geet.repositoryScan.ignoredFolders`. Opening a plain directory of checkouts therefore
   lists exactly what opening each checkout as its own folder would, and a repository cloned
@@ -1231,6 +1232,17 @@ docked bottom, tabs `Log | Console`").
   behind or in front, so bringing one forward changes only which is seen — no pane resizes
   on screen, no second scrollbar appears. The commit list shrinks with its pane as well as
   growing with it.
+
+### A repository above the open folder
+
+* A folder with no repository of its own can still be inside one: a package of a monorepo, or any
+  folder at all when the home folder is a repository. Geet **names it and asks** before opening it
+  (POST-P14fg), and reads nothing in it until then. The question has **Open**, remembered for that
+  repository, **Always** and **Never**, and comes once a window.
+* The Commit window, Branches, History and the Log say why they are empty and offer **Open
+  Repository**; so does **Geet: Open Repository in Parent Folder** in the Command Palette.
+* `geet.openRepositoryInParentFolders`: `prompt` (default), `always` or `never`. **Geet: Ask Again
+  About Repositories in Parent Folders** forgets the repositories opened this way, and asks.
 
 ### Changed Files & Commit Details panes (shape)
 

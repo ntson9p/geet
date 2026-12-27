@@ -61,6 +61,7 @@ import { setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu, type MenuItem } from '../lib/Menu';
 import { NO_MENU } from '../lib/menuContext';
 import { OverflowToolbar, type OverflowAction } from '../lib/OverflowToolbar';
+import { ParentRepos } from '../lib/ParentRepos';
 import { TriCheckbox } from '../lib/TriCheckbox';
 import { RpcClient, RpcRequestError } from '../lib/rpc';
 import { dirStatusColor, statusColor } from '../lib/status';
@@ -1165,7 +1166,7 @@ export function App() {
   const showAllRepositories = (): void => send(COMMIT_METHODS.showAllRepositories, {});
   const emptyText = state.filter !== undefined ? filterEmptyText(state.filter) : { text: 'No changes.' };
 
-  const treePane = nothingToShow ? (
+  const changesPane = nothingToShow ? (
     <div className="gt-commit-empty" data-testid="commit-empty">
       {emptyText.text}
       {emptyText.elsewhere !== undefined ? (
@@ -1218,6 +1219,14 @@ export function App() {
       {...(onScreenPath !== undefined ? { current: onScreenPath } : {})}
     />
   );
+
+  // POST-P14fg: no repository at all, but the folder is inside one: which, and the way to open it.
+  const treePane =
+    ready && state.repos.length === 0 && state.filter === undefined ? (
+      <ParentRepos rpc={rpc} otherwise={changesPane} />
+    ) : (
+      changesPane
+    );
 
   const previewPane = ((): JSX.Element => {
     if (!selectedFile) {

@@ -18,6 +18,8 @@ interface View {
   type?: string;
   visibility?: string;
   icon?: string;
+  when?: string;
+  initialSize?: number;
 }
 
 const root = path.resolve(__dirname, '../../..');
@@ -67,6 +69,16 @@ describe('the History view', () => {
     expect(view.visibility).toBe('collapsed');
     expect(text(view.name)).toBe('History');
     expect(view.icon).toBe('$(history)');
+  });
+
+  it('leaves the Commit window most of a first install’s side bar', () => {
+    // VS Code weighs a view that names no size at 20, folded or not: History took the
+    // height Commit needed, and no file showed with several repositories (POST-P14fh).
+    const shown = views.filter((v) => v.when === undefined || v.when === 'geet.multiRepo');
+    for (const v of shown) expect(v.initialSize, v.id).toBeGreaterThan(0);
+    const commit = shown.find((v) => v.id === 'geet.commit')!.initialSize!;
+    const all = shown.reduce((sum, v) => sum + v.initialSize!, 0);
+    expect(commit / all).toBeGreaterThan(0.4);
   });
 
   it('has its title buttons: Filter Commits, View Options, Show in New Log Tab, then Refresh', () => {

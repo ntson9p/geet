@@ -37,6 +37,16 @@ Folder names the repository search never descends into. Matched against the fold
 
 - Type: `array` · Default: `["node_modules"]`
 
+### `geet.openRepositoryInParentFolders`
+
+What Geet does when the folder you open has no repository of its own but is inside one, such as a package of a monorepo, or any folder at all when your home folder is a repository. The question names the repository, and Open is remembered for it; Geet: Ask Again About Repositories in Parent Folders forgets that. VS Code's own Git has a setting of its own for this.
+
+- Type: `string` · Default: `"prompt"`
+- Values:
+  - `prompt` — Ask first. Until you answer, Geet does not read the repository.
+  - `always` — Open it without asking.
+  - `never` — Do not open it and do not ask, unless you opened it yourself. Geet's empty panels still offer to.
+
 ### `geet.decorations.fileExplorer`
 
 Show Geet's status colours and letter badges on files wherever VS Code shows a file's decorations: the Explorer, editor tabs, breadcrumbs and VS Code's own Source Control view. Off by default: VS Code's built-in Git extension draws the same, and with both, every badge shows twice (U, U). Turn it on if you disable the built-in Git extension.
