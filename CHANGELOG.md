@@ -20,6 +20,14 @@ pre-release convention (odd minor = pre-release).
 - **Hovering over a label in the History panel says what it is**: *Local branch*, *Remote branch* or
   *Tag*, with its name.
 
+### Fixed
+
+- **Cherry-Pick Selected Changes and Revert Selected Changes in the Log's Changed Files said they had
+  worked when there was nothing to do.** Cherry-picking a change the file already has, or reverting one
+  it does not have, now says so. With several files, only the ones that changed are counted. A file with
+  edits of its own, or already deleted or renamed, gave git's error (*does not match index*) in place of
+  that answer.
+
 ## [0.2.8] — 2026-12-24
 
 ### Added

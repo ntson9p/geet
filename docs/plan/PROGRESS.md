@@ -3843,3 +3843,15 @@ POST-P14fb ✅ 2026-12-24 (branch `repository-menu`, on 0.2.8; not pushed): **Br
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (these run and passed, the suites not run): **Unit** `trackedBranch.test.ts` (new), all of `test/unit/history` (`historyReader.test.ts` against real git: the pair in both lists), `historyViewOptions`, `historyRows`, `refLabels`, `presentationMenu`, `test/unit/docs`. **Playwright** `history.spec.ts` (all 26, two new) and the Log's label tests (10). **A real VS Code 1.146 window,** driven by script, 13 checks: the pair, a local branch alone, the menu, the icon whole and its hover, the settings written, the same with merges hidden, and the cloud once the local branch is deleted.
+
+POST-P14fc ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fb; not pushed): **Cherry-Pick and Revert Selected Changes no longer say they worked when there was nothing to do.** Found while choosing the items of the History panel's file menu (POST-P14fd): that panel mostly lists commits the branch has. The owner asked for it to be fixed.
+
+- **Cause:** a plain `git apply` refuses a change the file has already, so the three-way one ran. It ends with success and writes nothing, and the message took git's word. Reverting a change the file does not have was the same, and with several files the ones that had it were counted as changed. Where git will not merge (an edit not staged, a file already deleted or renamed) the user read *does not match index*.
+- **Fix** (`applyPatchFile`, `touches`, new): when it comes to the three-way merge, the files are compared before and after it. All the same: `already`. Some: `unchanged` names them, for the count. git refused and nothing was written: the patch is tried the other way round (`--check`), and if it fits, the files are as it would leave them. Nothing more runs when the plain `git apply` works.
+- **Compared as git stores them** (`worktreeContents.ts`, new: `git hash-object --stdin-paths`), so a line ending git leaves out is no change. What cannot be told, a submodule's folder, counts as changed.
+- **Not changed:** the lines changed again since are still a conflict, as `git cherry-pick` has it. **Apply Patch…** does not pass `touches` and takes git's word, as before.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): `applyAlreadyThere.test.ts` (new, real git, 12 tests), `patchEngine.test.ts`. **Integration:** see POST-P14fe, run once for the three.

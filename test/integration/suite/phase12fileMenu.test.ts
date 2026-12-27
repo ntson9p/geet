@@ -147,6 +147,32 @@ suite('POST-P14eb Changed Files row menu', () => {
     await clean('efm');
   });
 
+  test('POST-P14fc: a change the files have already is not said to be applied, nor one they lack to be reverted', async function () {
+    this.timeout(60_000);
+    const base = commit('efm already base', { 'efm/al/a.txt': 'a1\n', 'efm/al/b.txt': 'b1\n' });
+    const change = commit('efm already change', { 'efm/al/a.txt': 'a2\n', 'efm/al/b.txt': 'b2\n' });
+    const both = ['efm/al/a.txt', 'efm/al/b.txt'];
+    applied.clear();
+
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.cherryPick, row(change, both));
+    assert.strictEqual(lastApply()?.status, 'already', JSON.stringify(applied.recent()));
+    assert.strictEqual(git('status', '--porcelain', '--', 'efm').trim(), '', 'nothing is changed or staged');
+
+    git('reset', '-q', '--hard', base);
+    await repo.refresher.refreshNow();
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.revert, row(change, both));
+    assert.strictEqual(lastApply()?.status, 'already', JSON.stringify(applied.recent()));
+    assert.strictEqual(git('status', '--porcelain', '--', 'efm').trim(), '');
+
+    // One of the two has it: the other is changed, and only that one is counted.
+    commit('efm already half', { 'efm/al/a.txt': 'a2\n' });
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.cherryPick, row(change, both));
+    assert.strictEqual(lastApply()?.status, 'applied', JSON.stringify(applied.recent()));
+    assert.deepStrictEqual(lastApply()?.already, ['efm/al/a.txt']);
+    assert.strictEqual(read('efm/al/b.txt'), 'b2\n');
+    await clean('efm');
+  });
+
   test('several commits: Cherry-Pick applies each file between its own two ends, an added file included', async function () {
     this.timeout(60_000);
     const base = commit('efm agg base', { 'efm/agg/old.txt': 'o1\n' });

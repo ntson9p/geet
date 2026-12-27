@@ -1265,7 +1265,9 @@ docked bottom, tabs `Log | Console`").
   - **Cherry-Pick** / **Revert Selected Changes** apply just these files' changes from the
     commit (or several commits, each file between its own two ends) to the working tree,
     forwards or backwards: a plain `git apply` first, which leaves the index alone, and a
-    three-way merge only when that does not apply, its conflicts left as merge conflicts.
+    three-way merge only when that does not apply, its conflicts left as merge conflicts. Files
+    that have the change already (or, reverting, do not have it) are left alone and said to be:
+    *Nothing to cherry-pick: a.txt already has the changes from 1a2b3c4.*
     **Get from Revision…** writes the files as the change left them over the working copies,
     after a confirm (`git restore --source --worktree`; a file the change deleted is left
     alone). None of them commits, stages or moves HEAD; each takes a Local History snapshot

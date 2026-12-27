@@ -68,8 +68,11 @@ interface Resolved {
 /** What Cherry-Pick and Revert did. Integration tests read it. */
 export interface LogFileApplyRecord {
   readonly action: 'cherryPick' | 'revert';
-  readonly status: 'applied' | 'conflicts' | 'failed' | 'empty';
+  /** `already`: nothing to do, the files have the change (or, reverting, have not). */
+  readonly status: 'applied' | 'already' | 'conflicts' | 'failed' | 'empty';
   readonly files: readonly string[];
+  /** `applied`: the ones left as they were, which had it already. */
+  readonly already?: readonly string[];
 }
 
 const recent: LogFileApplyRecord[] = [];
@@ -298,16 +301,18 @@ export function registerLogFileActions(
     const label = revLabel(r);
     const count = filesCount(r.files.length);
     const patch = path.join(r.repo.dirs.gitDir, `geet-log-${action}-${crypto.randomBytes(4).toString('hex')}.patch`);
-    const touched = [
-      ...new Set(
-        r.files.flatMap((f) => {
-          const revs = changeRevs(f, r.args.sha, r.aggregate);
-          return [revs.beforePath, revs.afterPath].map((p) => fullPath(r.repo, p));
-        }),
-      ),
-    ];
-    const note = (status: LogFileApplyRecord['status']): void => {
-      recent.push({ action, status, files: r.files.map((f) => f.path) });
+    const pathsOf = (f: CommitFileDto): string[] => {
+      const revs = changeRevs(f, r.args.sha, r.aggregate);
+      return [revs.beforePath, revs.afterPath];
+    };
+    const touched = [...new Set(r.files.flatMap(pathsOf))];
+    const note = (status: LogFileApplyRecord['status'], already: readonly CommitFileDto[] = []): void => {
+      recent.push({
+        action,
+        status,
+        files: r.files.map((f) => f.path),
+        ...(already.length > 0 ? { already: already.map((f) => f.path) } : {}),
+      });
       if (recent.length > 50) recent.splice(0, recent.length - 50);
     };
     try {
@@ -325,15 +330,42 @@ export function registerLogFileActions(
             ? vscode.l10n.t('Cherry-pick changes to {0} from {1}', count, label)
             : vscode.l10n.t('Revert changes to {0} from {1}', count, label),
         snapshotLabel: action === 'cherryPick' ? SNAPSHOT_LABELS.cherryPick : SNAPSHOT_LABELS.revert,
-        snapshotPaths: touched,
+        snapshotPaths: touched.map((p) => fullPath(r.repo, p)),
+        touches: touched,
       });
-      note(result.status);
-      if (result.status === 'applied') {
+      // POST-P14fc: a file that had the change already was not changed: say so.
+      const left = new Set(result.unchanged ?? []);
+      const already = r.files.filter((f) => pathsOf(f).every((p) => left.has(p)));
+      note(result.status, already);
+      if (result.status === 'applied' && already.length > 0) {
+        const changed = filesCount(r.files.length - already.length);
+        const same = filesCount(already.length);
+        notifySuccess(
+          action === 'cherryPick'
+            ? vscode.l10n.t('Changes to {0} from {1} were applied to the working tree; {2} already had them', changed, label, same)
+            : vscode.l10n.t('Changes to {0} from {1} were reverted in the working tree; {2} did not have them', changed, label, same),
+        );
+      } else if (result.status === 'applied') {
         notifySuccess(
           action === 'cherryPick'
             ? vscode.l10n.t('Changes to {0} from {1} were applied to the working tree', count, label)
             : vscode.l10n.t('Changes to {0} from {1} were reverted in the working tree', count, label),
         );
+      } else if (result.status === 'already') {
+        const only = r.files.length === 1 ? r.files[0]!.path : undefined;
+        if (action === 'cherryPick') {
+          showInfo(
+            only !== undefined
+              ? vscode.l10n.t('Nothing to cherry-pick: {0} already has the changes from {1}.', only, label)
+              : vscode.l10n.t('Nothing to cherry-pick: all {0} already have the changes from {1}.', count, label),
+          );
+        } else {
+          showInfo(
+            only !== undefined
+              ? vscode.l10n.t('Nothing to revert: {0} does not have the changes from {1}.', only, label)
+              : vscode.l10n.t('Nothing to revert: none of the {0} has the changes from {1}.', count, label),
+          );
+        }
       } else if (result.status === 'conflicts') {
         void vscode.window.showWarningMessage(
           action === 'cherryPick'
