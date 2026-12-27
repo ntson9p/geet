@@ -115,6 +115,20 @@ once for each. See D27 in [deviations.md](deviations.md).
 A single-repository workspace sees none of this: the popup opens exactly as
 before.
 
+### Geet says my folder is inside a Git repository. What does it want to know?
+
+The folder you opened has no repository of its own, but one of the folders above
+it does. That is right for a package of a monorepo: choose **Open**, and Geet
+remembers it for that repository. It is often not what you want when your home
+folder is a repository, for your dotfiles say: Geet would read the whole of it
+for every folder you open. So it asks first, as VS Code's own Git does, and
+reads nothing in it until you answer.
+
+**Always** and **Never** set `geet.openRepositoryInParentFolders`. After
+**Never**, Geet's empty panels still have an **Open Repository** button. To take
+back an **Open**, run **Geet: Ask Again About Repositories in Parent Folders**
+from the Command Palette.
+
 ### The sidebar used to show Branches, Worktrees, Local History and Stashes. Where did they go?
 
 They moved to where IntelliJ keeps them, so the sidebar shows the commit window on its own:

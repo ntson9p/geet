@@ -572,6 +572,14 @@
   pointer-events: auto;
 }
 
+/* POST-P14fg: more lines than a low panel has room for, so it scrolls from its first. */
+.gt-log-no-repo {
+  justify-content: safe center;
+  padding: 0;
+  overflow: auto;
+  pointer-events: auto;
+}
+
 .gt-link-button {
   padding: 0;
   border: none;

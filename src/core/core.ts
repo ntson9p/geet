@@ -19,6 +19,7 @@ import { migrateUnsetGitEnabled } from './migrations/unsetGitEnabled';
 import { RepositoryModel } from './model/repositoryModel';
 import { OperationQueue } from './ops/operationQueue';
 import { StatusRefresher } from './ops/statusRefresher';
+import { OpenedParents, parentRepoMode } from './parentRepos';
 import { canonicalKey, RepoDiscovery, type ScanOptions, type ScanResult } from './repoDiscovery';
 import { firstToOpen, OpenQueue, RepoRegistry } from './repoRegistry';
 import { DisposableStore, Emitter, type Event } from './util/events';
@@ -66,6 +67,14 @@ export class Core implements vscode.Disposable {
   private readonly _onDidRemoveRepo = new Emitter<RepoHandle>();
   readonly onDidAddRepo: Event<RepoHandle> = this._onDidAddRepo.event;
   readonly onDidRemoveRepo: Event<RepoHandle> = this._onDidRemoveRepo.event;
+  /** POST-P14fg: the repositories above the open folders, found and not opened. */
+  private parents: readonly string[] = [];
+  /** POST-P14fg: those of them being opened now: a home folder's first status takes a while. */
+  private parentsOpening: readonly string[] = [];
+  /** POST-P14fg: those the user said to open; none before `initialize`. */
+  private openedParents: OpenedParents | undefined;
+  private readonly _onDidChangeParentRepos = new Emitter<void>();
+  readonly onDidChangeParentRepos: Event<void> = this._onDidChangeParentRepos.event;
   private readonly discovery: RepoDiscovery;
   private rescanning: Promise<void> = Promise.resolve();
   private rescanTimer: ReturnType<typeof setTimeout> | undefined;
@@ -162,11 +171,44 @@ export class Core implements vscode.Disposable {
   }
 
   /**
-   * `context` is unused since P14-T6 removed the `geet.mode` config
-   * listener; kept in the signature because every caller passes it and the
-   * next thing needing extension state will want it back.
+   * POST-P14fg: the repositories above the open folders, which Geet found and
+   * did not open: it asks first (`geet.openRepositoryInParentFolders`).
    */
-  async initialize(_context: vscode.ExtensionContext): Promise<void> {
+  get parentRepos(): readonly string[] {
+    return this.parents;
+  }
+
+  /** POST-P14fg: the ones that were waiting and are being opened, until they are. */
+  get openingParentRepos(): readonly string[] {
+    return this.parentsOpening;
+  }
+
+  /**
+   * POST-P14fg: opens the ones named that are still waiting, or all of them,
+   * and remembers them for every window. False when none was waiting.
+   */
+  async openParentRepos(roots?: readonly string[]): Promise<boolean> {
+    const named = roots && new Set(roots.map((root) => canonicalKey(root)));
+    const open = this.parents.filter((root) => named === undefined || named.has(canonicalKey(root)));
+    if (open.length === 0) return false;
+    await this.openedParents?.add(open);
+    await this.queueRescan();
+    return true;
+  }
+
+  /**
+   * POST-P14fg: forgets which were opened, so that they are asked about again;
+   * one that is open now closes. False when there was nothing to forget.
+   */
+  async forgetOpenedParentRepos(): Promise<boolean> {
+    if (this.openedParents === undefined || this.openedParents.size === 0) return false;
+    await this.openedParents.clear();
+    await this.queueRescan();
+    return true;
+  }
+
+  async initialize(context: vscode.ExtensionContext): Promise<void> {
+    this.openedParents = new OpenedParents(context.globalState);
     // POST-P14ed: returns once the first repositories are open (`firstToOpen`)
     // — or the scan found none — so that Geet shows while the others open;
     // `initialScan` settles when they all have.
@@ -188,7 +230,12 @@ export class Core implements vscode.Disposable {
     // takes effect where the user changed it rather than on the next reload.
     this.store.add(
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('geet.repositoryScan')) void this.queueRescan();
+        if (
+          e.affectsConfiguration('geet.repositoryScan') ||
+          e.affectsConfiguration('geet.openRepositoryInParentFolders')
+        ) {
+          void this.queueRescan();
+        }
       }),
     );
 
@@ -256,9 +303,12 @@ export class Core implements vscode.Disposable {
 
   private scanOptions(): ScanOptions {
     const cfg = vscode.workspace.getConfiguration('geet');
+    const parents = parentRepoMode(cfg.get<unknown>('openRepositoryInParentFolders'));
     return {
       maxDepth: cfg.get<number>('repositoryScan.maxDepth', 1),
       ignoredFolders: cfg.get<string[]>('repositoryScan.ignoredFolders', ['node_modules']),
+      // An Open is an answer about that repository, so it holds under `never` too.
+      openAbove: (root) => parents === 'always' || (this.openedParents?.has(root) ?? false),
     };
   }
 
@@ -295,6 +345,9 @@ export class Core implements vscode.Disposable {
       `discovery: ${roots.length} repo(s) from ${folders.length} folder(s) ` +
         `(maxDepth ${String(opts.maxDepth)}): ${roots.join(', ') || '(none)'}`,
     );
+    if (found.above.length > 0) {
+      this.trace(`discovery: above the open folders, not opened: ${found.above.join(', ')}`);
+    }
     if (found.unconfirmed.size > 0) {
       this.trace(`discovery: ${found.unconfirmed.size} of them read from their .git, without git`);
     }
@@ -304,6 +357,10 @@ export class Core implements vscode.Disposable {
       this._onDidRemoveRepo.fire(handle);
       this.trace(`repo removed: ${handle.root}`);
     }
+    this.setParents(
+      found.above,
+      this.parents.filter((root) => nextKeys.has(canonicalKey(root)) && !this.registry.has(canonicalKey(root))),
+    );
     // Opening a repository costs several git invocations, and a folder of
     // checkouts can now yield dozens, so they open a few at a time rather than
     // strictly one after another — the difference between a window that is
@@ -345,7 +402,18 @@ export class Core implements vscode.Disposable {
       await queue.run(OPEN_CONCURRENCY, open, () => this.disposed);
     } finally {
       if (this.openQueue === queue) this.openQueue = undefined;
+      this.setParents(found.above, []);
     }
+  }
+
+  /** POST-P14fg: the ones waiting to be asked about, and those being opened; says so when they changed. */
+  private setParents(waiting: readonly string[], opening: readonly string[]): void {
+    const same = (a: readonly string[], b: readonly string[]): boolean =>
+      a.length === b.length && a.every((root, i) => root === b[i]);
+    if (same(waiting, this.parents) && same(opening, this.parentsOpening)) return;
+    this.parents = waiting;
+    this.parentsOpening = opening;
+    this._onDidChangeParentRepos.fire();
   }
 
   /**
@@ -431,6 +499,7 @@ export class Core implements vscode.Disposable {
     this.store.dispose();
     this._onDidAddRepo.dispose();
     this._onDidRemoveRepo.dispose();
+    this._onDidChangeParentRepos.dispose();
   }
 }
 

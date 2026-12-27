@@ -29,6 +29,10 @@
  * reported (`unconfirmed`) so that opening one git then cannot read is asked
  * about as before (`Core`).
  *
+ * POST-P14fg: a repository *above* the open folders is opened only when
+ * `ScanOptions.openAbove` says so; the others are reported (`above`) for Geet
+ * to ask about (`parentRepos.ts`).
+ *
  * vscode-free: the rev-parse probe and the directory reads are injected.
  */
 import * as fs from 'node:fs';
@@ -55,6 +59,8 @@ export interface ScanResult {
   roots: string[];
   /** Canonical keys of the roots taken from their `.git` alone (`plainRoot`). */
   unconfirmed: ReadonlySet<string>;
+  /** Repositories above the folders that `openAbove` did not let in, sorted. Not in `roots`. */
+  above: string[];
 }
 
 /** Environment that moves where git looks for a repository: with any set, git is asked. */
@@ -161,6 +167,11 @@ export interface ScanOptions {
   ignoredFolders?: readonly string[];
   /** Safety valve: directories visited per scan before the walk gives up. */
   visitLimit?: number;
+  /**
+   * POST-P14fg: whether to open this repository, which lies above the folders
+   * (`isAboveFolders`). Absent: every one is opened.
+   */
+  openAbove?: (root: string) => boolean;
 }
 
 /** Bound on the downward walk so an unlimited depth cannot run away. */
@@ -204,6 +215,21 @@ export function matchesFolderName(
     `^${p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`,
   );
   return rx.test(n);
+}
+
+/**
+ * Whether the repository at `rootKey` is above the open folders: it holds one
+ * of them, and is itself in none. Keys as `canonicalKey` gives them. One that
+ * is elsewhere altogether (a `.git` whose configured work tree is another
+ * folder) is not above: nothing was found by walking up.
+ */
+export function isAboveFolders(rootKey: string, folderKeys: readonly string[]): boolean {
+  const within = (key: string, holder: string): boolean =>
+    key === holder || key.startsWith(holder.endsWith('/') ? holder : `${holder}/`);
+  return (
+    !folderKeys.some((folder) => within(rootKey, folder)) &&
+    folderKeys.some((folder) => within(folder, rootKey))
+  );
 }
 
 interface Discovered {
@@ -259,6 +285,18 @@ export class RepoDiscovery {
       confirmed.add(foldRoot(rootsByKey, dir, root));
     }
 
+    // POST-P14fg: one above the folders is Geet's to ask about, unless it may
+    // open. Before the nested rule: one that stays closed hides nothing.
+    const above: string[] = [];
+    if (options.openAbove) {
+      const folderKeys = folders.map((folder) => canonicalKey(folder));
+      for (const [key, entry] of [...rootsByKey]) {
+        if (!isAboveFolders(key, folderKeys) || options.openAbove(entry.root)) continue;
+        rootsByKey.delete(key);
+        above.push(entry.root);
+      }
+    }
+
     // Nested-repo rule: drop a root nested inside another discovered root
     // unless that root was discovered directly.
     const keep: string[] = [];
@@ -277,7 +315,7 @@ export class RepoDiscovery {
       const key = canonicalKey(root);
       if (fromPlain.has(key) && !confirmed.has(key)) unconfirmed.add(key);
     }
-    return { roots: keep.sort(), unconfirmed };
+    return { roots: keep.sort(), unconfirmed, above: above.sort() };
   }
 
   /**

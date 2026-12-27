@@ -23,6 +23,7 @@ import { repoLabels, sortRootsByLabel } from '../../core/util/repoLabels';
 import { diffTitle, makeRevUri } from '../../core/vdocs/revContentProvider';
 import { rootColorIndices } from '../../log/graphLayout/colors';
 import { readDateFormat } from '../../log/presentation';
+import { wireParentRepos } from '../../scm/parentRepos';
 import { revealRow, setListFocus } from '../../scm/revealInOS';
 import type { DiffEntry, DiffSessionRegistry } from '../../diff/diffSession';
 import { nextMark } from '../../diff/onScreen';
@@ -941,9 +942,11 @@ export class CommitWindowViewProvider implements vscode.WebviewViewProvider, vsc
     rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
       guard?.menuClosedByBlur(view);
     });
+    const forgetParents = wireParentRepos(rpc, this.deps.core);
 
     view.onDidDispose(() => {
       forget?.();
+      forgetParents();
       rpc.dispose();
       this.rpc = undefined;
       this.view = undefined;

@@ -123,6 +123,21 @@
             ],
             "description": "%geet.config.repositoryScan.ignoredFolders.description%"
           },
+          "geet.openRepositoryInParentFolders": {
+            "type": "string",
+            "enum": [
+              "prompt",
+              "always",
+              "never"
+            ],
+            "enumDescriptions": [
+              "%geet.config.openRepositoryInParentFolders.prompt%",
+              "%geet.config.openRepositoryInParentFolders.always%",
+              "%geet.config.openRepositoryInParentFolders.never%"
+            ],
+            "default": "prompt",
+            "description": "%geet.config.openRepositoryInParentFolders.description%"
+          },
           "geet.decorations.fileExplorer": {
             "type": "boolean",
             "default": false,
@@ -2274,6 +2289,16 @@
         "category": "Geet"
       },
       {
+        "command": "geet.openParentRepository",
+        "title": "%geet.command.openParentRepository.title%",
+        "category": "Geet"
+      },
+      {
+        "command": "geet.askAboutParentRepositories",
+        "title": "%geet.command.askAboutParentRepositories.title%",
+        "category": "Geet"
+      },
+      {
         "command": "geet.generatePlayground",
         "title": "%geet.command.generatePlayground.title%",
         "category": "Geet"
@@ -2635,6 +2660,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "geet.openParentRepository",
+          "when": "geet.parentRepos"
+        },
         {
           "command": "geet.commit.generateMessage",
           "when": "config.geet.commit.messageGeneration.enabled && !config.chat.disableAIFeatures"

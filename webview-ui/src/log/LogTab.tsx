@@ -35,6 +35,7 @@ import {
   type LogRootDto,
   type LogRowDto,
 } from '../../../src/shared/protocol';
+import { ParentRepos } from '../lib/ParentRepos';
 import type { RpcClient } from '../lib/rpc';
 import { ToolbarButton } from '../lib/Toolbar';
 import { useBusy } from '../lib/useBusy';
@@ -676,7 +677,7 @@ export function LogTab({
         setMissingRefs([]);
       }
       pageRef.current = { next: 0, loading: false, eof: false };
-      requestPage(0);
+      firstPage(dto);
     });
     // An expression git cannot read, or one put right again: the rows on show
     // are still the right ones, so only what the bar says of the text changes.
@@ -723,7 +724,7 @@ export function LogTab({
       if (dto.presentation) presentationSeenRef.current(dto.presentation);
       // A view started again while a diff it opened is still up.
       if (dto.diffOnScreen !== undefined) setDiffOnScreen(dto.diffOnScreen);
-      requestPage(0);
+      firstPage(dto);
     });
     return () => {
       offRows();
@@ -734,7 +735,7 @@ export function LogTab({
       offRoots();
     };
     // Boot effect: intentionally runs once per tab.
-  }, [rpc, tabId]); // requestPage/selectOnly are stable enough for the boot path
+  }, [rpc, tabId]); // firstPage/selectOnly are stable enough for the boot path
 
   const requestPage = useCallback(
     (page: number) => {
@@ -748,6 +749,14 @@ export function LogTab({
     },
     [send],
   );
+
+  /** With no repository there is no page to come: asking for one would say "Loading…" for good. */
+  const firstPage = (dto: LogInitDto): void => {
+    if (dto.repoRoot !== '') return requestPage(0);
+    pageRef.current = { next: 0, loading: false, eof: true };
+    setEof(true);
+    setLoading(false);
+  };
 
   /**
    * Reload / auto-refresh restore. This has to run AFTER the rows commit, not
@@ -1007,7 +1016,11 @@ export function LogTab({
           palette={init.graphPalette ?? 'default'}
         />
       ) : null}
-      {emptyLog ? (
+      {init.repoRoot === '' ? (
+        <div className="gt-log-empty gt-log-no-repo" data-testid="log-no-repo">
+          <ParentRepos rpc={rpc} otherwise={<div className="gt-muted">No Git repository in this workspace.</div>} />
+        </div>
+      ) : emptyLog ? (
         // IntelliJ's empty text and its link (`vcs.log.no.commits.matching.status`).
         <div className="gt-log-empty" role="status" data-testid="log-empty">
           <div>No commits matching filters</div>
@@ -1188,7 +1201,9 @@ export function LogTab({
       <div className="gt-visually-hidden" aria-live="polite" data-testid="log-status">
         {loading
           ? 'Loading commits…'
-          : (refused ?? `${rows.length} commits loaded${eof ? ', end of history' : ''}`)}
+          : init.repoRoot === ''
+            ? 'No repository open'
+            : (refused ?? `${rows.length} commits loaded${eof ? ', end of history' : ''}`)}
       </div>
       <Shell
         layout={layout}
