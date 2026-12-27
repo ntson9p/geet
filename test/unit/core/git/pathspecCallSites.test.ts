@@ -38,6 +38,7 @@ const NOT_PATHS: ReadonlyArray<{ file: string; next: RegExp; why: string }> = [
   { file: 'src/scm/dialogs/mergeArgs.ts', next: /^o\.ref\)/u, why: 'a ref' },
   { file: 'src/scm/dialogs/pushDialog.ts', next: /^\]/u, why: 'the end of a revision list: nothing follows' },
   { file: 'src/scm/dialogs/pushDialog.ts', next: /^url\]/u, why: 'a remote URL' },
+  { file: 'src/history/commitFiles.ts', next: /^\]/u, why: 'the end of a revision list: nothing follows' },
   { file: 'src/history/flatList.ts', next: /^\]/u, why: 'the end of a revision list: nothing follows' },
   { file: 'src/history/historyFilter.ts', next: /^\]/u, why: 'the end of a revision list: nothing follows' },
   { file: 'src/history/historyModel.ts', next: /^\]/u, why: 'the end of a revision list: nothing follows' },
