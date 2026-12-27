@@ -4,7 +4,7 @@ import {
   isWindowsRevealChord,
   onWindows,
   REVEAL_KEY_WINDOW_MS,
-} from '../../../webview-ui/src/commit/revealKey';
+} from '../../../webview-ui/src/lib/revealKey';
 
 /**
  * POST-P14bq — the reveal key in the Commit window's tree. Windows' Shift+Alt+R

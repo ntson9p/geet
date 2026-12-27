@@ -23,7 +23,7 @@ import { repoLabels, sortRootsByLabel } from '../../core/util/repoLabels';
 import { diffTitle, makeRevUri } from '../../core/vdocs/revContentProvider';
 import { rootColorIndices } from '../../log/graphLayout/colors';
 import { readDateFormat } from '../../log/presentation';
-import { revealRow, setTreeFocus } from '../../scm/revealInOS';
+import { revealRow, setListFocus } from '../../scm/revealInOS';
 import type { DiffEntry, DiffSessionRegistry } from '../../diff/diffSession';
 import { nextMark } from '../../diff/onScreen';
 import { settleWorktreeSide } from '../../diff/worktreeSide';
@@ -947,7 +947,7 @@ export class CommitWindowViewProvider implements vscode.WebviewViewProvider, vsc
       rpc.dispose();
       this.rpc = undefined;
       this.view = undefined;
-      setTreeFocus(false);
+      setListFocus('commit', false);
       setMessageFocus(false);
     });
     view.onDidChangeVisibility(() => {
@@ -959,7 +959,7 @@ export class CommitWindowViewProvider implements vscode.WebviewViewProvider, vsc
         // A hidden tree or box has no keyboard, whatever its last word was:
         // the reveal and commit keys must not keep VS Code's own from the next
         // view, Ctrl+Enter in an editor least of all.
-        setTreeFocus(false);
+        setListFocus('commit', false);
         setMessageFocus(false);
         guard?.hidden(view);
       }
@@ -1036,7 +1036,7 @@ export class CommitWindowViewProvider implements vscode.WebviewViewProvider, vsc
     });
     // POST-P14bq: the reveal key's `when`, from the only side that knows.
     rpc.on(COMMIT_METHODS.treeFocus, (raw) => {
-      setTreeFocus((raw as Partial<CommitTreeFocusParamsDto> | undefined)?.focused === true);
+      setListFocus('commit', (raw as Partial<CommitTreeFocusParamsDto> | undefined)?.focused === true);
     });
     // POST-P14bs: the commit key's `when`, likewise (`commitFromMessageBox`).
     rpc.on(COMMIT_METHODS.messageFocus, (raw) => {

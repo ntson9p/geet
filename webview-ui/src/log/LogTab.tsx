@@ -1228,6 +1228,8 @@ export function LogTab({
             }}
             onSelectedFileChange={setSelectedFile}
             logTab={tabId}
+            rpc={rpc}
+            shown={visible}
             {...(diffFile !== undefined && diffFile.sha === changed?.newest ? { follow: diffFile } : {})}
             {...(diffOnScreen !== undefined && diffOnScreen.sha === changed?.newest
               ? { onScreen: diffOnScreen.path }

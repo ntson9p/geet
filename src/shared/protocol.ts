@@ -2190,6 +2190,24 @@ export interface BranchPanelInitialStateDto {
  */
 export const MENU_CLOSED_BY_BLUR_METHOD = 'ui/menuClosedByBlur';
 
+/**
+ * The reveal key (`Shift+Alt+R`, `⌥⌘R`, `Ctrl+Alt+R`) in the Log's Changed
+ * Files and in the History panel (POST-P14fe): the page's half is
+ * `useListRevealKey`, the host's `wireRevealKey`. The Commit window, which had
+ * it first, does the same with `treeFocus`, `evtRevealRow` and `reveal`.
+ */
+export const REVEAL_KEY_METHODS = {
+  /** webview → host: the list gained or lost the keyboard (`{ focused }`), for the key's `when`. */
+  focus: 'revealKey/focus',
+  /** host → webview: the key was pressed; the page answers with `reveal` for the keyboard's row. No params. */
+  evtPressed: 'revealKey/pressed',
+  /** webview → host: show this row in the system's file manager (`RevealRowDto`). */
+  reveal: 'revealKey/reveal',
+} as const;
+
+/** The row to show: a file names its file, a folder its folder (`.`, the repository's own). */
+export type RevealRowDto = CommitRevealParamsDto;
+
 export const BRANCHES_METHODS = {
   /**
    * webview → host: the first paint; answers a `BranchPanelStateDto`. POST-P14ce:

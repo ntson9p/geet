@@ -42,6 +42,7 @@ import { setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu } from '../lib/Menu';
 import { RpcClient } from '../lib/rpc';
 import { useElementSize } from '../lib/useElementSize';
+import { useListRevealKey } from '../lib/useRevealKey';
 import { VirtualList, type VirtualListHandle } from '../lib/VirtualList';
 import { whenFocused } from '../lib/whenFocused';
 import { commitMenuContext } from '../log/commitMenuContext';
@@ -607,6 +608,13 @@ export function App() {
     };
   }, [inHead]);
 
+  // POST-P14fe: the reveal key, on a file. Any other row stands for none.
+  const revealKey = useListRevealKey(rpc, true, () => {
+    const row = listNow.current[listRef.current?.lead() ?? -1];
+    const root = stateRef.current?.repo?.root;
+    return row?.kind === 'file' && root !== undefined ? { repoRoot: root, relPath: row.file.path } : undefined;
+  });
+
   // ---- drawing ------------------------------------------------------------------------
 
   const now = state?.now ?? Math.floor(Date.now() / 1000);
@@ -822,7 +830,7 @@ export function App() {
           The history could not be read.
         </div>
       ) : (
-        <div className="gth-list" ref={sizeRef}>
+        <div className="gth-list" ref={sizeRef} {...revealKey}>
           {state === undefined ? (
             <div className="gth-empty">
               <Codicon name="loading" className="gt-spin" /> Loading…

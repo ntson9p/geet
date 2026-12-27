@@ -54,6 +54,7 @@ import {
   type HistoryStateDto,
   type HistoryViewDto,
 } from '../shared/protocol';
+import { setListFocus, wireRevealKey } from '../scm/revealInOS';
 import type { CollapseGuard } from '../ui/collapseGuard';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
 import { writeSetting } from '../ui/writeSetting';
@@ -211,8 +212,11 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     rpc.on(MENU_CLOSED_BY_BLUR_METHOD, () => {
       guard?.menuClosedByBlur(view);
     });
+    // POST-P14fe: Shift+Alt+R on a file under a commit.
+    const forgetKey = wireRevealKey(rpc, this.deps.core, 'history');
     view.onDidDispose(() => {
       forget?.();
+      forgetKey();
       rpc.dispose();
       if (this.rpc === rpc) {
         this.rpc = undefined;
@@ -223,6 +227,8 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     });
     view.onDidChangeVisibility(() => {
       if (!view.visible) {
+        // A hidden list has no keyboard, whatever its last word was.
+        setListFocus('history', false);
         guard?.hidden(view);
         return;
       }

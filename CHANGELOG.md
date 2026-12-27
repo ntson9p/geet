@@ -16,6 +16,9 @@ pre-release convention (odd minor = pre-release).
   from Revision…, History Up to Here and the rest. **Show in Log** comes first and selects the file
   there too. **Cherry-Pick Selected Changes** is offered for commits your branch does not have:
   incoming ones, and those of another branch you are looking at.
+- **`Shift+Alt+R` (`⌥⌘R` on macOS, `Ctrl+Alt+R` on Linux) shows the selected file in File Explorer from
+  the History panel and the Log's Changed Files too.** Their menus showed the key, but it worked only
+  in the Commit window.
 
 ### Changed
 

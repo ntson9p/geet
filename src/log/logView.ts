@@ -33,6 +33,7 @@ import {
   type LogTabsDto,
   type LogWorktreeActionParamsDto,
 } from '../shared/protocol';
+import { setListFocus, wireRevealKey } from '../scm/revealInOS';
 import { whenSystemDatesKnown } from '../ui/systemDates';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
 import { makeRevUri } from '../core/vdocs/revContentProvider';
@@ -429,7 +430,11 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     // The one allowed retainContextWhenHidden instance is configured via the
     // package.json view options; still rehydrate on visibility for safety.
     view.onDidChangeVisibility(() => {
-      if (!view.visible) return;
+      if (!view.visible) {
+        // A hidden list has no keyboard, whatever its last word was.
+        setListFocus('log', false);
+        return;
+      }
       this.rpc?.rehydrate();
       // History that moved while the panel was closed is caught up here, so a
       // hidden log costs no git at all — the whole point of the deferral.
@@ -438,6 +443,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
 
     const rpc = new WebviewRpcHost(view.webview, (l) => this.core.output.appendLine(`[webview] ${l}`));
     this.rpc = rpc;
+    // POST-P14fe: Shift+Alt+R in Changed Files.
+    const forgetKey = wireRevealKey(rpc, this.core, 'log');
 
     // ---- Log tabs: the strip's list, `+`, ×, and which tab is in front ----
     rpc.on(LOG_METHODS.tabs, () => {
@@ -800,6 +807,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     });
 
     view.onDidDispose(() => {
+      forgetKey();
       rpc.dispose();
       this.rpc = undefined;
       this.view = undefined;

@@ -642,3 +642,92 @@ test.describe('POST-P14en History panel', () => {
     await expect(row(page, 'divider')).toContainText('All in main');
   });
 });
+
+/**
+ * POST-P14fe: VS Code's reveal key on a file under a commit. The menu shows the
+ * key; here, that it does what the menu's item does.
+ */
+test.describe('POST-P14fe the reveal key in the History panel', () => {
+  const LOGIN = `f:${S(2)}:src/login.ts`;
+  const reveals = async (page: Page): Promise<unknown[]> =>
+    (await posted(page)).filter((m) => m.method === 'revealKey/reveal').map((m) => m.params);
+  const focusReports = async (page: Page): Promise<unknown[]> =>
+    (await posted(page)).filter((m) => m.method === 'revealKey/focus').map((m) => m.params?.['focused']);
+  /** VS Code took the key (macOS, Linux, or a key of the user's own) and asks for the row. */
+  const hostAsks = (page: Page) =>
+    page.evaluate(() => window.postMessage({ v: 1, id: 'evt-reveal', kind: 'evt', method: 'revealKey/pressed', params: {} }, '*'));
+
+  test("the host's ask shows the file the keyboard is on, wherever the arrows took it", async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    await row(page, LOGIN).click();
+    await hostAsks(page);
+    await expect.poll(() => reveals(page)).toEqual([{ repoRoot: '/work/web', relPath: 'src/login.ts' }]);
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, `f:${S(2)}:docs/notes.md`)).toBeFocused();
+    await hostAsks(page);
+    await expect.poll(async () => (await reveals(page)).at(-1)).toEqual({ repoRoot: '/work/web', relPath: 'docs/notes.md' });
+  });
+
+  test('a commit row, the incoming row and the divider stand for no file', async ({ page }) => {
+    await openHistory(page);
+    for (const r of [commitRow(page, 2), row(page, 'incoming')]) {
+      await r.click();
+      await hostAsks(page);
+    }
+    await page.waitForTimeout(150);
+    expect(await reveals(page)).toEqual([]);
+  });
+
+  test('the list says when it has the keyboard, which the key is bound to; the filter field is not the list', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    await expect.poll(() => focusReports(page)).toEqual([true]);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Control+f');
+    await expect(page.getByRole('combobox', { name: /Filter commits/u })).toBeFocused();
+    await expect.poll(() => focusReports(page)).toEqual([true, false]);
+  });
+
+  test.describe('on Windows', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.144.0 Chrome/138.0.0.0 Electron/37.0.0 Safari/537.36' });
+
+    test('Shift+Alt+R shows the file itself, once, and never reaches VS Code', async ({ page }) => {
+      await openHistory(page);
+      // VS Code listens on the window and passes on every key it hears.
+      await page.evaluate(() => {
+        const w = window as unknown as { __heard: string[] };
+        w.__heard = [];
+        window.addEventListener('keydown', (e) => w.__heard.push(e.key));
+      });
+      const heard = () => page.evaluate(() => (window as unknown as { __heard: string[] }).__heard);
+      await commitRow(page, 2).click();
+      await row(page, LOGIN).click();
+      await page.keyboard.press('Shift+Alt+R');
+      await expect.poll(() => reveals(page)).toEqual([{ repoRoot: '/work/web', relPath: 'src/login.ts' }]);
+      await expect(row(page, LOGIN)).toBeFocused();
+      // On a commit row it shows nothing, and still is not passed on: Alt+R opens the Run menu.
+      await page.keyboard.press('ArrowLeft');
+      await expect(commitRow(page, 2)).toBeFocused();
+      await page.keyboard.press('Shift+Alt+R');
+      await page.waitForTimeout(150);
+      expect(await reveals(page)).toHaveLength(1);
+      expect((await heard()).filter((k) => k.toLowerCase() === 'r')).toEqual([]);
+    });
+  });
+
+  test.describe('on macOS and Linux', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.144.0 Chrome/138.0.0.0 Electron/37.0.0 Safari/537.36' });
+
+    test('Shift+Alt+R is left to VS Code, whose key there is another', async ({ page }) => {
+      await openHistory(page);
+      await commitRow(page, 2).click();
+      await row(page, LOGIN).click();
+      await page.keyboard.press('Shift+Alt+R');
+      await page.waitForTimeout(150);
+      expect(await reveals(page)).toEqual([]);
+      // It starts no filter either.
+      await expect(page.getByTestId('history-filter')).toHaveCount(0);
+    });
+  });
+});

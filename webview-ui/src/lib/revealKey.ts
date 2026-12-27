@@ -1,16 +1,17 @@
 /**
- * POST-P14bq — the reveal key in the Commit window's change tree. Pure, so it
- * is unit-tested.
+ * POST-P14bq — the reveal key in the Commit window's change tree, and since
+ * POST-P14fe in the Log's Changed Files and the History panel. Pure, so it is
+ * unit-tested; `useRevealKey.ts` is what a list uses.
  *
  * The key is VS Code's own for Reveal in File Explorer, contributed as a
- * keybinding (`geet.revealFileInOS.*`, while `geet.commitTreeFocus`):
- * VS Code resolves it and the host asks the webview for the keyboard's row.
+ * keybinding (`geet.revealFileInOS.*`, while one of those lists has the
+ * keyboard): VS Code resolves it and the host asks that list for its row.
  *
  * Windows' Shift+Alt+R is answered here instead. A key a webview passes on to
  * VS Code arrives as an event that cannot be cancelled, so besides running the
  * keybinding, VS Code's menu bar takes Alt+R for its Run menu's mnemonic and
  * opens that menu, which takes the keyboard (seen in VS Code 1.144). Kept in
- * the tree, the key reaches neither. macOS (⌥⌘R, native menus) and Linux
+ * the list, the key reaches neither. macOS (⌥⌘R, native menus) and Linux
  * (Ctrl+Alt+R: the menu bar ignores a chord with Ctrl) go through VS Code.
  */
 
@@ -35,13 +36,13 @@ export function isWindowsRevealChord(e: RevealKeyEvent): boolean {
 }
 
 /**
- * How long after a key pressed in the tree the host's ask (`commit/revealRow`)
- * is still taken as that key's. The ask follows the key by milliseconds, but
- * by then focus may have moved: Alt can hand it to the menu bar.
+ * How long after a key pressed in the list the host's ask is still taken as
+ * that key's. The ask follows the key by milliseconds, but by then focus may
+ * have moved: Alt can hand it to the menu bar.
  */
 export const REVEAL_KEY_WINDOW_MS = 3000;
 
-/** Whether the host's ask is answered: the tree has the keyboard, or a key was pressed in it just now. */
-export function answersRevealAsk(treeFocused: boolean, lastTreeKeyAt: number, now: number): boolean {
-  return treeFocused || now - lastTreeKeyAt < REVEAL_KEY_WINDOW_MS;
+/** Whether the host's ask is answered: the list has the keyboard, or a key was pressed in it just now. */
+export function answersRevealAsk(listFocused: boolean, lastKeyAt: number, now: number): boolean {
+  return listFocused || now - lastKeyAt < REVEAL_KEY_WINDOW_MS;
 }

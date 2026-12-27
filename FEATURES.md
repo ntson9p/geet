@@ -1259,6 +1259,8 @@ docked bottom, tabs `Log | Console`").
   - **Reveal** shows the row clicked, as the Commit window's Reveal items do (the same
     commands). A file the change deleted offers **Reveal Folder in File Explorer** and **Reveal
     Folder in Explorer View** instead; a file gone since shows the folder it was in and says so.
+    VS Code's key for it, `Shift+Alt+R` (`⌥⌘R` on macOS, `Ctrl+Alt+R` on Linux), shows the row
+    the keyboard is on, as in the Commit window (POST-P14fe).
   - **Copy Path** / **Copy Relative Path** are VS Code's Explorer items: each row's own path,
     one a line; the relative one below its workspace folder, with
     `explorer.copyRelativePathSeparator`.
@@ -1391,6 +1393,9 @@ pushed or not pulled yet?* It is a list, not a graph.
   - **Cherry-Pick Selected Changes** is there only for a commit the branch checked out does not have:
     an incoming one, or one of another branch being shown. On its own commits it would change
     nothing, or conflict where the lines changed since.
+
+  `Shift+Alt+R` (`⌥⌘R`, `Ctrl+Alt+R`) shows the file the keyboard is on in the system's file
+  manager, as in the Log and the Commit window (POST-P14fe).
 * **Filter Commits** (POST-P14eu; the funnel, `Ctrl+F` in the panel, or a letter typed in its list)
   shows one field over the list, for the words of a message and for its authors:
   - **Words** are looked for in the whole message, as they are and whatever their case; `Aa` minds

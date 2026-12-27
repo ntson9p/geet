@@ -4841,17 +4841,17 @@
       {
         "command": "geet.revealFileInOS.windows",
         "key": "shift+alt+r",
-        "when": "isWindows && geet.canRevealInOS && geet.commitTreeFocus"
+        "when": "isWindows && geet.canRevealInOS && (geet.commitTreeFocus || geet.logFilesFocus || geet.branchHistoryFocus)"
       },
       {
         "command": "geet.revealFileInOS.mac",
         "key": "alt+cmd+r",
-        "when": "isMac && geet.canRevealInOS && geet.commitTreeFocus"
+        "when": "isMac && geet.canRevealInOS && (geet.commitTreeFocus || geet.logFilesFocus || geet.branchHistoryFocus)"
       },
       {
         "command": "geet.revealFileInOS.linux",
         "key": "ctrl+alt+r",
-        "when": "isLinux && geet.canRevealInOS && geet.commitTreeFocus"
+        "when": "isLinux && geet.canRevealInOS && (geet.commitTreeFocus || geet.logFilesFocus || geet.branchHistoryFocus)"
       },
       {
         "command": "geet.diff.nextChange",
