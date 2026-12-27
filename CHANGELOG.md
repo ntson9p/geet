@@ -18,6 +18,10 @@ pre-release convention (odd minor = pre-release).
 
 ### Fixed
 
+- **With several repositories, the Commit window opened too small to show a file** the first time you
+  opened Geet in a workspace, and the Repositories panel took the room. It began with the History
+  panel, in 0.2.7. A workspace that already opened that way keeps its sizes: drag the line under
+  the Commit window once.
 - **A Log opened with no repository said *Loading…* and never began**, even once a repository was
   there. It now says there is none, and starts with the first one that opens.
 - **The Log kept the commits of a repository that had closed**, when it was the last one open.

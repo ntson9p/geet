@@ -5047,7 +5047,8 @@
           "contextualTitle": "Geet",
           "icon": "$(history)",
           "type": "webview",
-          "visibility": "collapsed"
+          "visibility": "collapsed",
+          "initialSize": 0.5
         },
         {
           "id": "geet.branchesTree",
