@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.10] — 2026-12-27
+
 ### Changed
 
 - **Geet asks before it opens a repository above your folder.** With your home folder under git, for
