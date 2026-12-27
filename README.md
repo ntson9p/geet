@@ -11,6 +11,9 @@ Geet brings its own views, so it neither needs nor touches VS Code's
 built-in Git extension: leave that one on or turn it off, Geet works the
 same.
 
+It works in **Cursor** and **Antigravity** too. Editors built on VS Code can
+install it from [Open VSX](https://open-vsx.org/extension/ntson9p/geet).
+
 > **New.** 0.2 is Geet's first stable release. Try it on your projects, and
 > [tell us what breaks](https://github.com/ntson9p/geet/issues).
 
@@ -166,7 +169,7 @@ from any remote, self-hosted ones included, works as usual.
 
 - git 2.36 or newer is recommended. Older versions work; the few features that
   need a newer git turn themselves off.
-- VS Code 1.96 or newer.
+- VS Code 1.96 or newer, or an editor built on it.
 - No accounts, no tokens, no telemetry: Geet itself sends nothing anywhere.
   Git talks to your remotes when you fetch, pull or push, and **Generate Commit
   Message**, if you use it, sends the changes it describes to the language
