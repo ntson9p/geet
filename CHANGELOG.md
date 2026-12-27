@@ -6,6 +6,8 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.9] — 2026-12-27
+
 ### Added
 
 - **Branch Names in the History panel's View Options** (the eye), above **Tag Names**: untick it and a
