@@ -8,10 +8,12 @@
  *
  * POST-P14eb: a right-click opens the rows' own menu (`fileMenuContext`) rather
  * than the webview's Cut, Copy and Paste; the pane's blank space has none.
+ * POST-P14fe: the reveal key shows the keyboard's row, as the menu's Reveal does.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CommitFileDto, LogChangedFilesDto } from '../../../src/shared/protocol';
-import { FileTree } from '../lib/FileTree';
+import { FileTree, type FileTreeHandle } from '../lib/FileTree';
+import type { RpcClient } from '../lib/rpc';
 import {
   dirStatusColor,
   kindOf,
@@ -23,6 +25,7 @@ import {
 import { ancestorDirs, buildTree, countFiles, selectionFollowing, type TreeNode } from '../lib/treeModel';
 import { NO_MENU } from '../lib/menuContext';
 import { useElementSize } from '../lib/useElementSize';
+import { useListRevealKey } from '../lib/useRevealKey';
 import { diffChain } from './changedFilesChain';
 import { fileMenuContext, REPO_ROW_PATH as REPO_ROOT_PATH } from './fileMenuContext';
 
@@ -42,12 +45,18 @@ export interface ChangedFilesPaneProps {
    */
   onOpenFile: (file: CommitFileDto, files: readonly CommitFileDto[], browsing: boolean) => void;
   onSelectedFileChange: (file: CommitFileDto | undefined) => void;
-  /** The diff moved to another file: the selection follows, without opening it again. */
-  follow?: { readonly path: string };
+  /**
+   * The diff moved to another file: the selection follows, without opening it
+   * again. `alone`: a file shown from elsewhere (Show in Log), selected alone.
+   */
+  follow?: { readonly path: string; readonly alone?: true };
   /** The file a diff opened from the pane is showing, whose row is marked. */
   onScreen?: string;
   /** The Log tab the pane is in, which the rows' menu names (POST-P14eb). */
   logTab: string;
+  rpc: RpcClient;
+  /** That tab is the one on show. */
+  shown: boolean;
 }
 
 export function ChangedFilesPane({
@@ -63,7 +72,10 @@ export function ChangedFilesPane({
   follow,
   onScreen,
   logTab,
+  rpc,
+  shown,
 }: ChangedFilesPaneProps) {
+  const treeRef = useRef<FileTreeHandle | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const [reveal, setReveal] = useState<{ readonly path: string } | undefined>(undefined);
@@ -117,7 +129,7 @@ export function ChangedFilesPane({
     const file = byPath.get(follow.path);
     if (!file) return;
     setExpanded((prev) => new Set([...prev, ...ancestorDirs(nodes, follow.path)]));
-    const next = selectionFollowing(nodes, selection, follow.path);
+    const next = follow.alone === true ? new Set([follow.path]) : selectionFollowing(nodes, selection, follow.path);
     setSelection(next);
     setReveal({ path: follow.path });
     if (next.size === 1) onSelectedFileChange(file);
@@ -197,6 +209,13 @@ export function ChangedFilesPane({
     [byPath, grouped, logTab, newest, nodes, repoRoot, selection, shas],
   );
 
+  const revealKey = useListRevealKey(rpc, shown, () => {
+    const lead = treeRef.current?.viewState().lead;
+    if (lead === undefined) return undefined;
+    if (byPath.has(lead)) return { repoRoot, relPath: lead };
+    return { repoRoot, folder: lead === REPO_ROOT_PATH ? '.' : lead };
+  });
+
   if (loading) {
     return (
       <div className="gt-pane-empty gt-muted" data-vscode-context={NO_MENU}>
@@ -220,8 +239,15 @@ export function ChangedFilesPane({
   }
 
   return (
-    <div className="gt-changed-files" ref={paneRef} data-testid="changed-files" data-vscode-context={NO_MENU}>
+    <div
+      className="gt-changed-files"
+      ref={paneRef}
+      data-testid="changed-files"
+      data-vscode-context={NO_MENU}
+      {...revealKey}
+    >
       <FileTree
+        ref={treeRef}
         nodes={nodes}
         height={Math.max(0, paneSize.height)}
         ariaLabel="Changed files"

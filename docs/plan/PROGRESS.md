@@ -3831,3 +3831,62 @@ POST-P14fa ✅ 2026-12-24 (branch `repository-menu`, on POST-P14ez; not pushed):
 - **Unit:** 3,227 tests. 14 failed beside the integration run, 13 of them at the 5 s limit on real git and one on speed; all pass alone (`mergeCompute`'s property test with a longer limit, as before on this machine).
 - **Playwright:** 651 tests, 647 passed, 2 skipped by design. One failed on `ERR_NO_BUFFER_SPACE` from Windows and one on frame time beside VS Code; both pass alone.
 - **Integration:** 500 passed. The two above, and P7's T2 (the stash view within 500 ms). T2 was timed against 0.2.7 by turns, four runs each: 344, 395, 799, 366 ms there and 315, 300, 332, 511 ms here, so nothing got slower.
+
+POST-P14fb ✅ 2026-12-24 (branch `repository-menu`, on 0.2.8; not pushed): **Branch Names in the History panel's View Options, and one label for a branch and its remote copy.** With Tag Names off, the owner still saw labels: they were branches, each merged one twice, `origin/fix-ci-red` and `fix-ci-red`, cut to "ori" and "f". Offered as lettered options, the owner chose **Q1 (a)**, off leaves one icon with the names on hover, as Tag Names and the Log do, and **Q2 (a)**, the two copies joined into one label, `origin & fix-ci-red`, as the Log has it.
+
+- **Setting** `geet.branchHistory.showBranchNames` (boolean, on): `branchNames` in `HistoryViewDto`, `HISTORY_VIEW_SETTINGS` and the eye menu, its row above Tag Names. docs/settings.md regenerated.
+- **The pair** (`src/shared/trackedBranch.ts`, new, pure): the rule the Log's `refLabels.ts` had, moved out for both: the remote branch a local one tracks, else its namesake on a remote, when it is at the same commit. The host joins them as it reads the rows (`parseHistoryRows`, `trackingOf`), so the page needs no list of branches; `HistoryRefDto.tracked` names the copy. A branch whose copy is elsewhere, or left out of the row (the branch shown and its upstream), stays alone.
+- **Labels** (`refChips`): off, all of a commit's branches are one icon, a cloud when none is local. An icon takes no name's place: two names are shown beside it, where Tag Names off used to leave room for one. Every hover says what each is: *Local branch*, *Remote branch*, *Tag*. A row's hover and what a screen reader hears still name both copies.
+- **Width:** labels shrank with the subject, so in a side bar 300 px wide beside a long one the pair came to 49 px ("orig…") and an icon alone to 9 of its 17 px, cut through (0.2.8's tag icon too). They keep their width now, up to the 40 % of the row they already had, and a name that does not fit ends in `…`.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed, the suites not run): **Unit** `trackedBranch.test.ts` (new), all of `test/unit/history` (`historyReader.test.ts` against real git: the pair in both lists), `historyViewOptions`, `historyRows`, `refLabels`, `presentationMenu`, `test/unit/docs`. **Playwright** `history.spec.ts` (all 26, two new) and the Log's label tests (10). **A real VS Code 1.146 window,** driven by script, 13 checks: the pair, a local branch alone, the menu, the icon whole and its hover, the settings written, the same with merges hidden, and the cloud once the local branch is deleted.
+
+POST-P14fc ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fb; not pushed): **Cherry-Pick and Revert Selected Changes no longer say they worked when there was nothing to do.** Found while choosing the items of the History panel's file menu (POST-P14fd): that panel mostly lists commits the branch has. The owner asked for it to be fixed.
+
+- **Cause:** a plain `git apply` refuses a change the file has already, so the three-way one ran. It ends with success and writes nothing, and the message took git's word. Reverting a change the file does not have was the same, and with several files the ones that had it were counted as changed. Where git will not merge (an edit not staged, a file already deleted or renamed) the user read *does not match index*.
+- **Fix** (`applyPatchFile`, `touches`, new): when it comes to the three-way merge, the files are compared before and after it. All the same: `already`. Some: `unchanged` names them, for the count. git refused and nothing was written: the patch is tried the other way round (`--check`), and if it fits, the files are as it would leave them. Nothing more runs when the plain `git apply` works.
+- **Compared as git stores them** (`worktreeContents.ts`, new: `git hash-object --stdin-paths`), so a line ending git leaves out is no change. What cannot be told, a submodule's folder, counts as changed.
+- **Not changed:** the lines changed again since are still a conflict, as `git cherry-pick` has it. **Apply Patch…** does not pass `touches` and takes git's word, as before.
+- **docs:** FEATURES §4, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): `applyAlreadyThere.test.ts` (new, real git, 12 tests), `patchEngine.test.ts`. **Integration:** see POST-P14fe, run once for the three.
+
+POST-P14fd ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fc; not pushed): **A file under a commit in the History panel has the Log's file menu.** A right-click there did nothing: only commit rows had one. The owner asked whether to show all of the Log's items, some or more, and chose **Q1 (a)**: the Log's, with Cherry-Pick only where it is useful, and Show in Log.
+
+- **One menu for the two:** the Log's own entries in `webview/context` now hold for both views (`webviewId =~ /^geet\.(log|branchHistory)$/`), so an item added later, Drop and Extract Selected Changes among them, is in both. The row's payload is a Changed Files row's (`webview-ui/src/history/fileMenu.ts` over `fileMenuContext`), with `inHistory` in place of a Log tab, and the commands are the same (`geet.log.file.*`): they read the commit's files from the repository (`commitFiles.ts`, moved out of the panel's reader) and Show Diff opens the diff a click opens (`openCommitFile.ts`, moved out of the view).
+- **Show in Log** (`0_log@1`, as on a commit): the commit, with the file selected alone in Changed Files once they are read (`path` in `log/reveal`).
+- **Cherry-Pick** goes by `geet.logInBranch`. The page knows it for the branch checked out, whose commits are its own; for incoming ones and another branch's, git is asked when the files show (`history/inHead`, one `git rev-list <shas> --not HEAD` for them all), because VS Code reads a row's menu in the very click. The answer is kept with the HEAD it was given for, so a pull, a commit or a checkout asks again.
+- **docs:** FEATURES §4, deviations D53, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): **Unit** `historyFileMenu.test.ts` (new), `logFileMenu`, `fileMenu`, `fileMenuContext`, `historyRows`, all of `test/unit/history` (`historyReader.test.ts` on real git: which commits HEAD has). **Playwright** `history.spec.ts` (three new) and the Log's file tests (one new). **A real window and integration:** see POST-P14fe, run once for the three.
+
+POST-P14fe ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fd; not pushed): **The reveal key works in the History panel and the Log's Changed Files.** Both menus showed `Shift+Alt+R` beside Reveal in File Explorer, and it did nothing there: the key was bound to the Commit window's tree only. The owner chose **Q3 (a)**: make it work on the selected file in both.
+
+- **One hook for the three lists** (`webview-ui/src/lib/useRevealKey.ts`, new; `revealKey.ts` moved to `lib`): it says when the list has the keyboard, answers Windows' chord in the page, and answers the host's ask with the keyboard's row, the one Enter opens. The Commit window's own code for this is gone, its messages and behaviour the same.
+- **Focus that goes without a word:** a list whose focused row is taken away hears no `blur`, so the page also watches where focus lands, and a hidden view drops its key on the host. With two Log tabs, the one left says so before the one entered.
+- **Host** (`revealInOS.ts`): a context key for each list (`geet.commitTreeFocus` as before, `geet.logFilesFocus`, `geet.branchHistoryFocus`), one keybinding per system over the three, and the command without a row asks the list that had the keyboard last.
+- **What stands for a file:** in the Log a file, a folder or the repository row; in History a file only. On its other rows the key does nothing, and on Windows is still kept from VS Code, which would open its Run menu.
+- **docs:** keyboard.md, FEATURES §4, deviations, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): **Unit** `commitWindowMenus.test.ts` (the keybindings), `revealKey.test.ts`. **Playwright** `history.spec.ts` whole (five new) and `kit.spec.ts`; the file, keyboard and selection tests of `log.spec.ts` (four new) and `commit.spec.ts`, its own reveal tests unchanged. **Integration**, once for POST-P14fc, fd and fe: P1, P2, P4, P12, the Log's roots, the History panel and the Changed Files menu, 74 passed, the 3 clipboard ones skipped (this session has no clipboard). **A real window** (VS Code 1.146 on Windows, once for the three, `GEET_TEST` on so that no Explorer window opens): the menu item by item on the branch's own commit and on an incoming one, Cherry-Pick and then the same again, Show in Log, and the key in the three lists, both answered in the page and through VS Code by a key of the user's own with the shipped `when`; not from an editor or a commit row; after the panel was hidden and shown. macOS and Linux were not run: their key goes the way that user's key went.
+
+POST-P14ff ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fe; not pushed): **A right-click in the History panel no longer closes its own menu.** Found by the real-window run for POST-P14fd: now and then no menu came. In 0.2.7 and 0.2.8 too, on commit rows.
+
+- **Cause:** a right-click makes the row the keyboard's (`VirtualList.focusIndex`), whose `focus()` runs a frame later. VS Code's menu takes the keyboard about 10 ms after the click; when the frame came after that, the row took it back, and VS Code closes a menu that loses it.
+- **Fix** (`VirtualList`): if the page had the keyboard when the focus was asked for and has lost it since, the row does not take it back. It is still the row the arrows go on from. It holds for every list; the Log's commit list makes the same call on a right-click.
+- **Measured** in VS Code 1.146, right-clicks without a menu: History's files 8 of 35 before, 0 of 54 after; its commits 3 of 21 and 0 of 27; the Log's commits 0 of 44 and 0 of 44.
+- **Seen, not changed:** once a native menu is closed with Escape, the page has the keyboard but no row does, so the arrows and the reveal key wait for a click. It was so before.
+- **docs:** CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): **Playwright** `history.spec.ts` whole (one new, which fails without the fix), `kit.spec.ts`, the keyboard and selection tests of `log.spec.ts` and `commit.spec.ts`. **A real window:** the counts above, and POST-P14fe's run twice after the fix.

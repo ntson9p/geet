@@ -6,6 +6,40 @@ pre-release convention (odd minor = pre-release).
 
 ## [Unreleased]
 
+## [0.2.9] — 2026-12-27
+
+### Added
+
+- **Branch Names in the History panel's View Options** (the eye), above **Tag Names**: untick it and a
+  commit's branches are one branch icon, their names a hover away. The setting is
+  `geet.branchHistory.showBranchNames`, separate from the Log's.
+- **Right-click a file under a commit in the History panel** for the Log's Changed Files menu: Show
+  Diff, Open File, Compare with Local, Reveal in File Explorer, Copy Path, Revert Selected Changes, Get
+  from Revision…, History Up to Here and the rest. **Show in Log** comes first and selects the file
+  there too. **Cherry-Pick Selected Changes** is offered for commits your branch does not have:
+  incoming ones, and those of another branch you are looking at.
+- **`Shift+Alt+R` (`⌥⌘R` on macOS, `Ctrl+Alt+R` on Linux) shows the selected file in File Explorer from
+  the History panel and the Log's Changed Files too.** Their menus showed the key, but it worked only
+  in the Commit window.
+
+### Changed
+
+- **A branch and its copy on the remote are one label in the History panel**, `origin & login`, as in
+  the Log. They were two, `origin/login` and `login`, each cut to a letter or two in a narrow side
+  bar. Labels now keep their width beside a long subject.
+- **Hovering over a label in the History panel says what it is**: *Local branch*, *Remote branch* or
+  *Tag*, with its name.
+
+### Fixed
+
+- **Cherry-Pick Selected Changes and Revert Selected Changes in the Log's Changed Files said they had
+  worked when there was nothing to do.** Cherry-picking a change the file already has, or reverting one
+  it does not have, now says so. With several files, only the ones that changed are counted. A file with
+  edits of its own, or already deleted or renamed, gave git's error (*does not match index*) in place of
+  that answer.
+- **A right-click in the History panel sometimes showed no menu.** It opened and closed within a few
+  thousandths of a second, because the panel took the keyboard back from it.
+
 ## [0.2.8] — 2026-12-24
 
 ### Added

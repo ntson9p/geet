@@ -28,6 +28,13 @@ export function viewOptionItems(view: HistoryViewDto): ViewOptionRow[] {
     },
     {
       kind: 'item',
+      id: 'branchNames',
+      label: 'Branch Names',
+      checked: view.branchNames,
+      title: 'Off: the branch icon alone, its names on hover',
+    },
+    {
+      kind: 'item',
       id: 'tagNames',
       label: 'Tag Names',
       checked: view.tagNames,

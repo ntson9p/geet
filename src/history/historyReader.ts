@@ -16,12 +16,10 @@
  */
 import type { RepoHandle } from '../core/core';
 import type { RefInfo } from '../core/model/refs';
-import { parseNameStatusZ } from '../branches/parsing';
 import type { CancelToken } from '../core/git/executor';
 import { lacksPerl } from '../core/git/patterns';
 import { anyToken } from '../core/util/cancellation';
 import type {
-  CommitFileDto,
   HistoryAuthorDto,
   HistoryCommitDto,
   HistoryFilterDto,
@@ -43,6 +41,7 @@ import {
   REFLOG_FORMAT,
   resolveBase,
   switchedFrom,
+  trackingOf,
 } from './historyModel';
 import { mainBranchOf } from '../branches/panelState';
 
@@ -208,7 +207,7 @@ export class HistoryReader {
     const out = await this.search(filter, token, repo, (perl) =>
       filteredArgs(revs, { filter, not: args.not, count: args.count, skip: args.skip, noMerges: target.noMerges === true, perl }),
     );
-    return out === undefined ? [] : parseHistoryRows(out, hide, filter.text.length > 0);
+    return out === undefined ? [] : parseHistoryRows(out, hide, trackingOf(repo.model.snapshot.refs), filter.text.length > 0);
   }
 
   /** How many commits the branch has of its own, when a page does not hold them all. */
@@ -380,25 +379,16 @@ export class HistoryReader {
     return { rows: page.slice(0, HISTORY_NESTED_MAX), more: page.length > HISTORY_NESTED_MAX };
   }
 
-  /** A commit's changed files, against its first parent; a root commit's, all added. */
-  async files(repo: RepoHandle, sha: string): Promise<CommitFileDto[]> {
-    const res = await this.run(repo, 'history files', [
-      'diff-tree',
-      '--no-commit-id',
-      '-r',
-      '-z',
-      '-M',
-      '--name-status',
-      '--root',
-      sha,
-      '--',
-    ]);
-    if (res === undefined) return [];
-    return parseNameStatusZ(res).map((f) => ({
-      status: f.status,
-      path: f.path,
-      ...(f.origPath !== undefined ? { origPath: f.origPath } : {}),
-    }));
+  /**
+   * Which of the commits HEAD has already (POST-P14fd); none when git cannot
+   * say. One walk for them all: what they have and HEAD does not.
+   */
+  async inHead(repo: RepoHandle, shas: readonly string[]): Promise<string[]> {
+    if (shas.length === 0) return [];
+    const out = await this.run(repo, 'history in HEAD', ['rev-list', ...shas, '--not', 'HEAD', '--']);
+    if (out === undefined) return [];
+    const missing = new Set(shaLines(out));
+    return shas.filter((sha) => !missing.has(sha));
   }
 
   /** Forgets what is known of branches no longer in `repo`. */
@@ -414,7 +404,7 @@ export class HistoryReader {
 
   private async page(repo: RepoHandle, args: string[], hide: ReadonlySet<string>): Promise<HistoryCommitDto[]> {
     const out = await this.run(repo, 'history', args);
-    return out === undefined ? [] : parseHistoryRows(out, hide);
+    return out === undefined ? [] : parseHistoryRows(out, hide, trackingOf(repo.model.snapshot.refs));
   }
 
   private async count(repo: RepoHandle, args: string[]): Promise<number | undefined> {

@@ -463,7 +463,7 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
     }
   });
 
-  it("binds VS Code's own reveal key on each system, while the Commit window's tree has the keyboard", () => {
+  it("binds VS Code's own reveal key on each system, while a list of files has the keyboard", () => {
     const keys = (manifest.contributes as unknown as { keybindings: Array<{ command: string; key: string; when?: string }> })
       .keybindings;
     for (const { os, key, command } of SYSTEMS) {
@@ -471,7 +471,13 @@ describe('Reveal in File Explorer / Finder / Open Containing Folder (POST-P14bq)
       expect(binding).toHaveLength(1);
       expect(binding[0]!.key).toBe(key);
       const terms = (binding[0]!.when ?? '').split('&&').map((t) => t.trim());
-      expect(terms).toEqual(expect.arrayContaining([os, 'geet.canRevealInOS', 'geet.commitTreeFocus']));
+      // The Commit window's tree, the Log's Changed Files, the History panel
+      // (POST-P14fe): each menu shows the key, so each list has it.
+      expect(terms).toEqual([
+        os,
+        'geet.canRevealInOS',
+        '(geet.commitTreeFocus || geet.logFilesFocus || geet.branchHistoryFocus)',
+      ]);
       // Not `focusedView`: VS Code clears it once focus is inside a webview, so
       // VS Code's own reveal took the key in the real window (POST-P14bq).
       expect(binding[0]!.when).not.toContain('focusedView');

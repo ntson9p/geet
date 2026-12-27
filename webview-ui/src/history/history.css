@@ -444,11 +444,12 @@
   }
 }
 
+/* Its labels keep their width beside a long subject, up to a share of the row:
+   squeezed with it, a name came down to a letter or two, and an icon to half. */
 .gth-refs {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   display: inline-flex;
   gap: 3px;
-  min-width: 0;
   max-width: 40%;
   overflow: hidden;
 }
@@ -458,23 +459,33 @@
   align-items: center;
   gap: 2px;
   min-width: 0;
-  max-width: 110px;
+  max-width: 160px;
   height: 16px;
   padding: 0 4px;
   box-sizing: border-box;
   border-radius: 8px;
   font-size: 0.85em;
   overflow: hidden;
-  text-overflow: ellipsis;
   background: var(--vscode-badge-background);
   color: var(--vscode-badge-foreground);
 }
 
+.gth-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gth-chip-more {
+  flex: 0 0 auto;
+}
+
 .gth-chip .codicon {
+  flex: 0 0 auto;
   font-size: 11px;
 }
 
-/* Tag Names off: the icon alone, quieter than a label. */
+/* Tag Names or Branch Names off: the icon alone, quieter than a label. */
 .gth-chip-bare {
   flex: 0 0 auto;
   padding: 0 2px;

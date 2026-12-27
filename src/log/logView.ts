@@ -33,6 +33,7 @@ import {
   type LogTabsDto,
   type LogWorktreeActionParamsDto,
 } from '../shared/protocol';
+import { setListFocus, wireRevealKey } from '../scm/revealInOS';
 import { whenSystemDatesKnown } from '../ui/systemDates';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
 import { makeRevUri } from '../core/vdocs/revContentProvider';
@@ -429,7 +430,11 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     // The one allowed retainContextWhenHidden instance is configured via the
     // package.json view options; still rehydrate on visibility for safety.
     view.onDidChangeVisibility(() => {
-      if (!view.visible) return;
+      if (!view.visible) {
+        // A hidden list has no keyboard, whatever its last word was.
+        setListFocus('log', false);
+        return;
+      }
       this.rpc?.rehydrate();
       // History that moved while the panel was closed is caught up here, so a
       // hidden log costs no git at all — the whole point of the deferral.
@@ -438,6 +443,8 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
 
     const rpc = new WebviewRpcHost(view.webview, (l) => this.core.output.appendLine(`[webview] ${l}`));
     this.rpc = rpc;
+    // POST-P14fe: Shift+Alt+R in Changed Files.
+    const forgetKey = wireRevealKey(rpc, this.core, 'log');
 
     // ---- Log tabs: the strip's list, `+`, ×, and which tab is in front ----
     rpc.on(LOG_METHODS.tabs, () => {
@@ -800,6 +807,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     });
 
     view.onDidDispose(() => {
+      forgetKey();
       rpc.dispose();
       this.rpc = undefined;
       this.view = undefined;
@@ -1241,9 +1249,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
   /**
    * Selects `sha` in the active Log tab — a navigation, so it never opens a
    * tab of its own (blame's Show in Log, Go to Parent/Child, Go to Hash).
+   * @param file one of its files, to select in Changed Files (POST-P14fd).
    * @returns whether the commit ended up selected in the graph.
    */
-  async revealCommit(sha: string, repoRoot?: string): Promise<boolean> {
+  async revealCommit(sha: string, repoRoot?: string, file?: string): Promise<boolean> {
     await vscode.commands.executeCommand('geet.log.focus');
     // Wait for the view to resolve (first open).
     for (let i = 0; i < 50 && !this.rpc; i++) {
@@ -1251,10 +1260,10 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     }
     const tab = this.tabsState.active;
     await this.waitForSession(tab);
-    return this.revealIn(tab, sha, repoRoot);
+    return this.revealIn(tab, sha, repoRoot, file);
   }
 
-  private async revealIn(tab: string, sha: string, repoRoot?: string): Promise<boolean> {
+  private async revealIn(tab: string, sha: string, repoRoot?: string, file?: string): Promise<boolean> {
     const session = this.sessions.get(tab);
     if (!session || !this.rpc) return false;
     if (repoRoot !== undefined && canonicalKey(repoRoot) !== canonicalKey(session.repo.root)) {
@@ -1270,7 +1279,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
       this.applyFilter(tab, { sort: session.filter.sort, refs: 'ALL' }, repoRoot);
     }
     if (await this.pageUntilLoaded(tab, sha)) {
-      this.rpc.notify(LOG_METHODS.evtReveal, { sha, logTab: tab });
+      this.notifyReveal(tab, sha, file);
       return true;
     }
     // The reveal used to fire `evtReveal` here regardless, and the webview
@@ -1283,8 +1292,12 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
     // `refs: 'HEAD'`, so any commit on an unmerged branch qualifies, and under
     // `Show File History` every parent that did not touch the file does too.
     this.debugTrail.push(`reveal ${sha.slice(0, 7)} not in view`);
-    this.reportRevealMiss(tab, sha);
+    this.reportRevealMiss(tab, sha, file);
     return false;
+  }
+
+  private notifyReveal(tab: string, sha: string, file: string | undefined): void {
+    this.rpc?.notify(LOG_METHODS.evtReveal, { sha, logTab: tab, ...(file !== undefined ? { path: file } : {}) });
   }
 
   /** Pages `tab` forward until `sha` is loaded. Bounded; true when it landed. */
@@ -1306,7 +1319,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
    * command that blocks on a notification the user may never click would hang
    * `Go to Parent` on a keypress. The retry runs on its own.
    */
-  private reportRevealMiss(tab: string, sha: string): void {
+  private reportRevealMiss(tab: string, sha: string, file?: string): void {
     const short = sha.slice(0, 7);
     const session = this.sessions.get(tab);
     if (session === undefined || isUnfiltered(session.listed)) {
@@ -1334,7 +1347,7 @@ export class LogViewProvider implements vscode.WebviewViewProvider {
         // would routinely hide the very commit that was just asked for.
         this.applyFilter(tab, { sort: session.filter.sort, refs: 'ALL' });
         if (await this.pageUntilLoaded(tab, sha)) {
-          this.rpc?.notify(LOG_METHODS.evtReveal, { sha, logTab: tab });
+          this.notifyReveal(tab, sha, file);
         } else {
           void vscode.window.showWarningMessage(
             vscode.l10n.t('{0} is not reachable from any branch or tag here.', short),

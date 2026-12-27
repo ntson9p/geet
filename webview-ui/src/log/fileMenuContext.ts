@@ -1,5 +1,6 @@
 /**
- * POST-P14eb — what a Changed Files row hands VS Code's native context menu
+ * POST-P14eb — what a Changed Files row, or a file under a commit in the
+ * History panel (POST-P14fd), hands VS Code's native context menu
  * (`data-vscode-context`): the files the menu acts on, and the keys
  * `package.json`'s `webview/context` entries read.
  *
@@ -33,7 +34,8 @@ export const REPO_ROW_PATH = '@repo';
 
 /** What the menu needs besides the row: the tab, its repository and the change set. */
 export interface FileMenuScope {
-  readonly logTab: string;
+  /** Absent for a History row, whose payload says `inHistory` instead. */
+  readonly logTab?: string;
   readonly repoRoot: string;
   /** The change set's newest commit. */
   readonly sha: string;
@@ -80,7 +82,7 @@ export function fileMenuContext(
   return {
     preventDefaultContextMenuItems: true,
     webviewSection: isFile ? 'logFile' : 'logFolder',
-    logTab: scope.logTab,
+    ...(scope.logTab !== undefined ? { logTab: scope.logTab } : { inHistory: true }),
     repoRoot: scope.repoRoot,
     sha: scope.sha,
     ...(shas !== undefined ? { shas: [...shas] } : {}),

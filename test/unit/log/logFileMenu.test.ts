@@ -173,7 +173,16 @@ describe('the log’s Changed Files row menu (POST-P14eb)', () => {
 
   it('shows nowhere else: not on a commit row, not in the Commit window', () => {
     expect(menuFor({ webviewSection: 'commit' })).toEqual([]);
-    expect(menuFor(FILE, { webviewId: 'geet.commit', isWindows: true, 'geet.canRevealInOS': true })).toEqual([]);
+    for (const webviewId of ['geet.commit', 'geet.branches', 'geetxlog', 'geet.log2']) {
+      expect(menuFor(FILE, { webviewId, isWindows: true, 'geet.canRevealInOS': true }), webviewId).toEqual([]);
+    }
+  });
+
+  it('every entry names the row’s own view, the Log’s or the History panel’s', () => {
+    for (const m of entries) {
+      const both = /^webviewId =~ \/\^geet\\\.\(log\|branchHistory\)\$\/ && /u.test(m.when ?? '');
+      expect(both || m.command === 'geet.branchHistory.revealInLog', `${m.command}: ${m.when}`).toBe(true);
+    }
   });
 
   it('every item’s command is declared and kept out of the Command Palette: each needs a row', () => {
@@ -183,5 +192,34 @@ describe('the log’s Changed Files row menu (POST-P14eb)', () => {
       expect(palette.find((m) => m.command === command)?.when, command).toBe('false');
       expect(entries.some((m) => m.command === command), command).toBe(true);
     }
+  });
+});
+
+describe('the History panel’s menu on a file under a commit (POST-P14fd)', () => {
+  const PANEL = { ...WINDOW, webviewId: 'geet.branchHistory' };
+  const inLog = menuFor(FILE);
+
+  it('is the Log’s, item for item and in its order, after Show in Log', () => {
+    expect(menuFor(FILE, PANEL)).toEqual(['Show in Log', '—', ...inLog]);
+  });
+
+  it('on a commit the branch checked out has: without Cherry-Pick, which would change nothing', () => {
+    expect(menuFor({ ...FILE, 'geet.logInBranch': true }, PANEL)).toEqual([
+      'Show in Log',
+      '—',
+      ...inLog.filter((title) => title !== 'Cherry-Pick Selected Changes'),
+    ]);
+  });
+
+  it('on an added and on a deleted file: as in the Log', () => {
+    const added = { ...FILE, 'geet.logHasBefore': undefined };
+    expect(menuFor(added, PANEL)).toEqual(['Show in Log', '—', ...menuFor(added)]);
+    const deleted = { ...FILE, 'geet.logHasAfter': undefined, 'geet.logFileDeleted': true };
+    expect(menuFor(deleted, PANEL)).toEqual(['Show in Log', '—', ...menuFor(deleted)]);
+    expect(menuFor(deleted, PANEL)).toContain('Reveal Folder in File Explorer');
+  });
+
+  it('Show in Log is not in the Log’s own', () => {
+    expect(inLog).not.toContain('Show in Log');
   });
 });

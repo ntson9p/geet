@@ -46,7 +46,7 @@ import { CommitOptionsStore, type DeferredChecksOutcome } from './window/options
 import { copyPaths } from '../ui/copyPaths';
 import { copiedRowsOf, repoRootOf } from '../ui/rowContext';
 import { registerRevealInExplorer } from '../scm/revealInExplorer';
-import { registerRevealInOS } from '../scm/revealInOS';
+import { onRevealKey, registerRevealInOS } from '../scm/revealInOS';
 import { COMMIT_FROM_MESSAGE_COMMAND } from './window/commitKey';
 import { STAGING_SIDES, stagingSideOf } from '../shared/protocol';
 import type { Phase02Registry } from '../branches/register';
@@ -201,7 +201,8 @@ export function registerPhase03(context: vscode.ExtensionContext, core: Core): P
   // POST-P14bq: Reveal in File Explorer / Reveal in Finder / Open Containing
   // Folder on the window's file and folder rows. The key asks the window for
   // the row the keyboard is on.
-  registerRevealInOS(context, core, () => commitWindow.revealKeyboardRow());
+  registerRevealInOS(context, core);
+  onRevealKey('commit', () => commitWindow.revealKeyboardRow());
   // POST-P14dq: Reveal in Explorer View (and a deleted row's Reveal Folder in
   // Explorer View), the same rows in VS Code's own Explorer.
   registerRevealInExplorer(context, core);

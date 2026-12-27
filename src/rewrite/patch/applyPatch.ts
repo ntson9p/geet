@@ -13,6 +13,7 @@
 import * as fs from 'node:fs';
 import type { RepoHandle } from '../../core/core';
 import { splitPatchFiles, type PatchFileSection } from '../../core/patch/patchParser';
+import { contentsOf, unchangedSince } from './worktreeContents';
 
 export interface ApplyPatchOptions {
   threeWay?: boolean;
@@ -29,6 +30,13 @@ export interface ApplyPatchOptions {
    * Cherry-Pick and Revert Selected Changes use: neither stages anything.
    */
   worktreeFirst?: boolean;
+  /**
+   * POST-P14fc: with `worktreeFirst`, every path the patch touches,
+   * repository-relative: a renamed file's two. git's three-way merge succeeds
+   * without a word over files that have the change already, so when it comes to
+   * that they are compared before and after, for `already` and `unchanged`.
+   */
+  touches?: readonly string[];
   /** The queue's label for the operation, shown while it runs. */
   label?: string;
   /** A Local History snapshot of these absolute paths first, under this label. */
@@ -37,13 +45,19 @@ export interface ApplyPatchOptions {
 }
 
 export interface ApplyPatchResult {
-  status: 'applied' | 'conflicts' | 'failed';
+  /**
+   * `already`: nothing was written, because every file has the change (or,
+   * reversed, none has it). Only told with `touches`.
+   */
+  status: 'applied' | 'already' | 'conflicts' | 'failed';
   /** Repo-relative paths git reported as failing or conflicted. */
   rejected: string[];
   /** True when the mailbox was replayed as commits via `git am`. */
   appliedAsCommits: boolean;
   /** First meaningful git error line for the `failed` status. */
   reason?: string;
+  /** `applied` with `touches`: the paths left as they were, which had the change already. */
+  unchanged?: readonly string[];
 }
 
 /** Mailbox detection: format-patch emits `From <40-hex> <date>` per commit. */
@@ -106,6 +120,7 @@ export async function applyPatchFile(
         await git.exec(repo.root, ['am', '--abort'], { allowNonZeroExit: true, token });
       }
 
+      let before: ReadonlyMap<string, string | undefined> | undefined;
       if (opts.worktreeFirst === true) {
         const plain = ['apply'];
         if (opts.reverse === true) plain.push('--reverse');
@@ -114,6 +129,7 @@ export async function applyPatchFile(
         plain.push(patchFsPath);
         const clean = await git.exec(repo.root, plain, { structured: true, allowNonZeroExit: true, token });
         if (clean.exitCode === 0) return { status: 'applied', rejected: [], appliedAsCommits: false };
+        if (opts.touches !== undefined) before = await contentsOf(git, repo.root, opts.touches, token);
       }
 
       const args = ['apply'];
@@ -128,8 +144,36 @@ export async function applyPatchFile(
         allowNonZeroExit: true,
         token,
       });
+      const unchanged =
+        before !== undefined
+          ? unchangedSince(before, await contentsOf(git, repo.root, [...before.keys()], token))
+          : undefined;
+      const nothingWritten = before !== undefined && before.size > 0 && unchanged?.length === before.size;
       if (result.exitCode === 0) {
-        return { status: 'applied', rejected: [], appliedAsCommits: false };
+        return nothingWritten
+          ? { status: 'already', rejected: [], appliedAsCommits: false }
+          : {
+              status: 'applied',
+              rejected: [],
+              appliedAsCommits: false,
+              ...(unchanged !== undefined && unchanged.length > 0 ? { unchanged } : {}),
+            };
+      }
+      // git does not merge a file with changes not staged, or one already
+      // deleted or renamed. If the patch fits the other way round, the files
+      // are as it would leave them.
+      if (nothingWritten) {
+        const back = ['apply', '--check'];
+        if (opts.reverse !== true) back.push('--reverse');
+        if (opts.pDepth !== undefined) back.push(`-p${opts.pDepth}`);
+        back.push(patchFsPath);
+        const there = await git.exec(repo.root, back, {
+          structured: true,
+          allowNonZeroExit: true,
+          noOptionalLocks: true,
+          token,
+        });
+        if (there.exitCode === 0) return { status: 'already', rejected: [], appliedAsCommits: false };
       }
       const unmerged = await git.exec(repo.root, ['ls-files', '-u', '-z'], {
         structured: true,

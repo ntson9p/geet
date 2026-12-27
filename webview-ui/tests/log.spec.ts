@@ -519,6 +519,128 @@ test.describe('P4-T3/T4 log webview', () => {
     );
   });
 
+  test('POST-P14fd: Show in Log from a file selects the commit, and that file alone in Changed Files', async ({ page }) => {
+    await openLog(page);
+    const show = (n: number, path?: string): Promise<void> =>
+      page.evaluate(
+        ([sha, file]) =>
+          window.postMessage(
+            { v: 1, id: `evtshow${sha}`, kind: 'evt', method: 'log/reveal', params: { sha, logTab: 'log', ...(file ? { path: file } : {}) } },
+            '*',
+          ),
+        [n.toString(16).padStart(8, '0').repeat(5), path] as const,
+      );
+    const files = page.getByTestId('changed-files');
+    const selected = files.locator('[role="treeitem"][aria-selected="true"]');
+    await commitRow(page).locator('[data-gt-row="1"]').click();
+    await files.getByRole('treeitem', { name: /app\.ts/ }).click();
+    await files.getByRole('treeitem', { name: /new\.ts/ }).click({ modifiers: ['Control'] });
+    await expect(selected).toHaveCount(2);
+
+    // Another commit's: of the two files selected before, only the one named.
+    await show(3, 'src/new.ts');
+    await expect(commitRow(page).locator('[data-gt-row="3"] .gt-log-row')).toHaveClass(/gt-selected/);
+    await expect(selected).toHaveCount(1);
+    await expect(selected).toContainText('new.ts');
+    // The same commit again, with its other file.
+    await show(3, 'src/app.ts');
+    await expect(selected).toContainText('app.ts');
+    await expect(selected).toHaveCount(1);
+    // A commit alone selects no file, and a file it does not have none either.
+    await show(4);
+    await expect(commitRow(page).locator('[data-gt-row="4"] .gt-log-row')).toHaveClass(/gt-selected/);
+    await expect(selected).toHaveCount(0);
+    await show(5, 'src/nowhere.ts');
+    await expect(commitRow(page).locator('[data-gt-row="5"] .gt-log-row')).toHaveClass(/gt-selected/);
+    await expect(files).toContainText('app.ts');
+    await expect(selected).toHaveCount(0);
+    // It is shown, not opened.
+    expect((await posted(page)).filter((m) => m.method === 'log/openFileDiff')).toEqual([]);
+  });
+
+  /** POST-P14fe: VS Code's reveal key in Changed Files, which its menu shows. */
+  test.describe('POST-P14fe the reveal key in Changed Files', () => {
+    const reveals = async (page: Page): Promise<unknown[]> =>
+      (await posted(page)).filter((m) => m.method === 'revealKey/reveal').map((m) => m.params);
+    const focusReports = async (page: Page): Promise<unknown[]> =>
+      (await posted(page))
+        .filter((m) => m.method === 'revealKey/focus')
+        .map((m) => (m.params as { focused?: boolean } | undefined)?.focused);
+    const hostAsks = (page: Page) =>
+      page.evaluate(() =>
+        window.postMessage({ v: 1, id: 'evt-reveal', kind: 'evt', method: 'revealKey/pressed', params: {} }, '*'),
+      );
+    const fileRow = (page: Page, name: RegExp) =>
+      page.locator('[data-testid="changed-files"]:visible').getByRole('treeitem', { name });
+
+    test("the keyboard's row: a file, a folder, not the rest of a selection", async ({ page }) => {
+      await openLog(page);
+      await commitRow(page).locator('[data-gt-row="1"]').click();
+      await fileRow(page, /^app\.ts/).click();
+      await expect.poll(() => focusReports(page)).toEqual([true]);
+      await hostAsks(page);
+      await expect.poll(() => reveals(page)).toEqual([{ repoRoot: '/repo', relPath: 'src/app.ts' }]);
+      // A Ctrl+click adds to the selection; the row Enter opens is still the first.
+      await fileRow(page, /^new\.ts/).click({ modifiers: ['Control'] });
+      await expect(fileRow(page, /^app\.ts/)).toHaveClass(/gt-focused/);
+      await hostAsks(page);
+      await expect.poll(async () => (await reveals(page)).slice(1)).toEqual([{ repoRoot: '/repo', relPath: 'src/app.ts' }]);
+      await fileRow(page, /^src, 2 files$/).click();
+      await hostAsks(page);
+      await expect.poll(async () => (await reveals(page)).slice(2)).toEqual([{ repoRoot: '/repo', folder: 'src' }]);
+    });
+
+    test('while the commits have the keyboard, the key is not the files’', async ({ page }) => {
+      await openLog(page);
+      await commitRow(page).locator('[data-gt-row="1"]').click();
+      await fileRow(page, /^app\.ts/).click();
+      await commitRow(page).locator('[data-gt-row="2"]').click();
+      await expect.poll(() => focusReports(page)).toEqual([true, false]);
+      await hostAsks(page);
+      await page.waitForTimeout(150);
+      expect(await reveals(page)).toEqual([]);
+    });
+
+    test('with two Log tabs, the one on show answers', async ({ page }) => {
+      await openLog(page);
+      await commitRow(page).locator('[data-gt-row="1"]').click();
+      await fileRow(page, /^app\.ts/).click();
+      await page.getByRole('button', { name: 'Open Another Log Tab' }).click();
+      const second = page.getByTestId('log-tab-log-1');
+      await expect(second.getByTestId('log-row-1')).toBeVisible();
+      await expect.poll(async () => (await focusReports(page)).at(-1)).toBe(false);
+      await second.getByTestId('log-rows').locator('[data-gt-row="1"]').click();
+      await second.getByTestId('changed-files').getByRole('treeitem', { name: /^new\.ts/ }).click();
+      await expect.poll(async () => (await focusReports(page)).at(-1)).toBe(true);
+      await hostAsks(page);
+      await expect.poll(() => reveals(page)).toEqual([{ repoRoot: '/repo', relPath: 'src/new.ts' }]);
+      await page.waitForTimeout(150);
+      expect(await reveals(page)).toHaveLength(1);
+    });
+
+    test.describe('on Windows', () => {
+      test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.144.0 Chrome/138.0.0.0 Electron/37.0.0 Safari/537.36' });
+
+      test('Shift+Alt+R shows the row itself, once, and never reaches VS Code', async ({ page }) => {
+        await openLog(page);
+        await page.evaluate(() => {
+          const w = window as unknown as { __heard: string[] };
+          w.__heard = [];
+          window.addEventListener('keydown', (e) => w.__heard.push(e.key));
+        });
+        await commitRow(page).locator('[data-gt-row="1"]').click();
+        await fileRow(page, /^app\.ts/).click();
+        await page.keyboard.press('Shift+Alt+R');
+        await expect.poll(() => reveals(page)).toEqual([{ repoRoot: '/repo', relPath: 'src/app.ts' }]);
+        await page.waitForTimeout(150);
+        expect(await reveals(page)).toHaveLength(1);
+        const heard = await page.evaluate(() => (window as unknown as { __heard: string[] }).__heard);
+        expect(heard.filter((k) => k.toLowerCase() === 'r')).toEqual([]);
+        await expect(fileRow(page, /^app\.ts/)).toBeFocused();
+      });
+    });
+  });
+
   test('P12-T4: Contained-in-branches is lazy — nothing runs until the click', async ({ page }) => {
     await openLog(page);
     await commitRow(page).locator('[data-gt-row="1"]').click();

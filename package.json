@@ -2,7 +2,7 @@
   "name": "geet",
   "displayName": "Geet for Git",
   "description": "Git the way IntelliJ IDEA users know it: changelists, partial commits, shelve, a log graph, interactive rebase, a 3-pane merge editor and local history, across all your repositories.",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "publisher": "ntson9p",
   "license": "MIT",
   "private": true,
@@ -758,6 +758,11 @@
             "type": "boolean",
             "default": true,
             "description": "%geet.config.branchHistory.showMergeCommits.description%"
+          },
+          "geet.branchHistory.showBranchNames": {
+            "type": "boolean",
+            "default": true,
+            "description": "%geet.config.branchHistory.showBranchNames.description%"
           },
           "geet.branchHistory.showTagNames": {
             "type": "boolean",
@@ -4429,6 +4434,11 @@
           "group": "0_log@1"
         },
         {
+          "command": "geet.branchHistory.revealInLog",
+          "when": "webviewId == 'geet.branchHistory' && webviewSection == 'logFile'",
+          "group": "0_log@1"
+        },
+        {
           "command": "geet.log.copySha",
           "when": "webviewId == 'geet.branchHistory' && webviewSection == 'commit'",
           "group": "1_copy@1"
@@ -4530,102 +4540,102 @@
         },
         {
           "command": "geet.log.file.showDiff",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/",
           "group": "1_open@1"
         },
         {
           "command": "geet.log.file.open",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logHasAfter",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection == 'logFile' && geet.logHasAfter",
           "group": "1_open@2"
         },
         {
           "command": "geet.log.file.showAtRevision",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logHasAfter",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection == 'logFile' && geet.logHasAfter",
           "group": "1_open@3"
         },
         {
           "command": "geet.log.file.compareWithLocal",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && geet.logHasAfter",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && geet.logHasAfter",
           "group": "2_compare@1"
         },
         {
           "command": "geet.log.file.compareBeforeWithLocal",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && geet.logHasBefore",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && geet.logHasBefore",
           "group": "2_compare@2"
         },
         {
           "command": "geet.revealFileInOS.windows",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isWindows",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isWindows",
           "group": "3_reveal@1"
         },
         {
           "command": "geet.revealFileInOS.mac",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isMac",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isMac",
           "group": "3_reveal@1"
         },
         {
           "command": "geet.revealFileInOS.linux",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isLinux",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted && geet.canRevealInOS && isLinux",
           "group": "3_reveal@1"
         },
         {
           "command": "geet.revealFolderInOS.windows",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isWindows",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isWindows",
           "group": "3_reveal@1"
         },
         {
           "command": "geet.revealFolderInOS.mac",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isMac",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isMac",
           "group": "3_reveal@1"
         },
         {
           "command": "geet.revealFolderInOS.linux",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isLinux",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection == 'logFile' && geet.logFileDeleted && geet.canRevealInOS && isLinux",
           "group": "3_reveal@1"
         },
         {
           "command": "geet.revealInExplorer",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && !geet.logFileDeleted",
           "group": "3_reveal@2"
         },
         {
           "command": "geet.revealFolderInExplorer",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logFileDeleted",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection == 'logFile' && geet.logFileDeleted",
           "group": "3_reveal@2"
         },
         {
           "command": "geet.log.file.copyPath",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/",
           "group": "4_copy@1"
         },
         {
           "command": "geet.log.file.copyRelativePath",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/",
           "group": "4_copy@2"
         },
         {
           "command": "geet.log.file.cherryPick",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && !geet.logInBranch",
           "group": "5_apply@1"
         },
         {
           "command": "geet.log.file.revert",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/",
           "group": "5_apply@2"
         },
         {
           "command": "geet.log.file.get",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/ && geet.logHasAfter",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/ && geet.logHasAfter",
           "group": "5_apply@3"
         },
         {
           "command": "geet.log.file.createPatch",
-          "when": "webviewId == 'geet.log' && webviewSection =~ /^log(File|Folder)$/",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection =~ /^log(File|Folder)$/",
           "group": "5_apply@4"
         },
         {
           "command": "geet.log.file.historyUpToHere",
-          "when": "webviewId == 'geet.log' && webviewSection == 'logFile' && geet.logOneFile",
+          "when": "webviewId =~ /^geet\\.(log|branchHistory)$/ && webviewSection == 'logFile' && geet.logOneFile",
           "group": "6_history@1"
         },
         {
@@ -4831,17 +4841,17 @@
       {
         "command": "geet.revealFileInOS.windows",
         "key": "shift+alt+r",
-        "when": "isWindows && geet.canRevealInOS && geet.commitTreeFocus"
+        "when": "isWindows && geet.canRevealInOS && (geet.commitTreeFocus || geet.logFilesFocus || geet.branchHistoryFocus)"
       },
       {
         "command": "geet.revealFileInOS.mac",
         "key": "alt+cmd+r",
-        "when": "isMac && geet.canRevealInOS && geet.commitTreeFocus"
+        "when": "isMac && geet.canRevealInOS && (geet.commitTreeFocus || geet.logFilesFocus || geet.branchHistoryFocus)"
       },
       {
         "command": "geet.revealFileInOS.linux",
         "key": "ctrl+alt+r",
-        "when": "isLinux && geet.canRevealInOS && geet.commitTreeFocus"
+        "when": "isLinux && geet.canRevealInOS && (geet.commitTreeFocus || geet.logFilesFocus || geet.branchHistoryFocus)"
       },
       {
         "command": "geet.diff.nextChange",

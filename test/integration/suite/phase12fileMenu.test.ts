@@ -147,6 +147,32 @@ suite('POST-P14eb Changed Files row menu', () => {
     await clean('efm');
   });
 
+  test('POST-P14fc: a change the files have already is not said to be applied, nor one they lack to be reverted', async function () {
+    this.timeout(60_000);
+    const base = commit('efm already base', { 'efm/al/a.txt': 'a1\n', 'efm/al/b.txt': 'b1\n' });
+    const change = commit('efm already change', { 'efm/al/a.txt': 'a2\n', 'efm/al/b.txt': 'b2\n' });
+    const both = ['efm/al/a.txt', 'efm/al/b.txt'];
+    applied.clear();
+
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.cherryPick, row(change, both));
+    assert.strictEqual(lastApply()?.status, 'already', JSON.stringify(applied.recent()));
+    assert.strictEqual(git('status', '--porcelain', '--', 'efm').trim(), '', 'nothing is changed or staged');
+
+    git('reset', '-q', '--hard', base);
+    await repo.refresher.refreshNow();
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.revert, row(change, both));
+    assert.strictEqual(lastApply()?.status, 'already', JSON.stringify(applied.recent()));
+    assert.strictEqual(git('status', '--porcelain', '--', 'efm').trim(), '');
+
+    // One of the two has it: the other is changed, and only that one is counted.
+    commit('efm already half', { 'efm/al/a.txt': 'a2\n' });
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.cherryPick, row(change, both));
+    assert.strictEqual(lastApply()?.status, 'applied', JSON.stringify(applied.recent()));
+    assert.deepStrictEqual(lastApply()?.already, ['efm/al/a.txt']);
+    assert.strictEqual(read('efm/al/b.txt'), 'b2\n');
+    await clean('efm');
+  });
+
   test('several commits: Cherry-Pick applies each file between its own two ends, an added file included', async function () {
     this.timeout(60_000);
     const base = commit('efm agg base', { 'efm/agg/old.txt': 'o1\n' });
@@ -244,6 +270,40 @@ suite('POST-P14eb Changed Files row menu', () => {
     await waitFor(() => vscode.window.activeTextEditor?.document.uri.scheme === 'file', 15_000);
     assert.strictEqual(canonicalKey(vscode.window.activeTextEditor!.document.uri.fsPath), canonicalKey(local));
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await clean('efm');
+  });
+
+  test('POST-P14fd: a History panel row’s payload, which names no Log tab, does the same', async function () {
+    this.timeout(60_000);
+    const base = commit('efm panel base', { 'efm/hp/a.txt': 'a1\n', 'efm/hp/b.txt': 'b1\n' });
+    const change = commit('efm panel change', { 'efm/hp/a.txt': 'a2\n', 'efm/hp/b.txt': 'b2\n' });
+    const inPanel = (relPath: string): Record<string, unknown> => {
+      const { logTab: _, ...rest } = row(change, [relPath], { inHistory: true, grouped: false });
+      return rest;
+    };
+
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.showDiff, inPanel('efm/hp/b.txt'));
+    await waitFor(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff, 15_000);
+    const diff = vscode.window.tabGroups.activeTabGroup.activeTab!.input as vscode.TabInputTextDiff;
+    assert.ok(diff.modified.path.endsWith('b.txt'), diff.modified.toString());
+    assert.strictEqual(diff.original.scheme, REV_SCHEME);
+    assert.strictEqual(diff.modified.scheme, REV_SCHEME, 'the commit against its parent, not the working file');
+    assert.strictEqual(reg.logView.diffOnScreenOf(MAIN_LOG_TAB), undefined, 'no Log tab takes it for its own');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+    applied.clear();
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.revert, inPanel('efm/hp/a.txt'));
+    assert.strictEqual(lastApply()?.status, 'applied', JSON.stringify(applied.recent()));
+    assert.strictEqual(read('efm/hp/a.txt'), 'a1\n');
+    assert.strictEqual(read('efm/hp/b.txt'), 'b2\n', 'the row’s file alone');
+    await clean('efm');
+
+    git('reset', '-q', '--hard', base);
+    await repo.refresher.refreshNow();
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.cherryPick, inPanel('efm/hp/a.txt'));
+    assert.strictEqual(lastApply()?.status, 'applied', JSON.stringify(applied.recent()));
+    assert.strictEqual(read('efm/hp/a.txt'), 'a2\n');
+    assert.strictEqual(read('efm/hp/b.txt'), 'b1\n');
     await clean('efm');
   });
 

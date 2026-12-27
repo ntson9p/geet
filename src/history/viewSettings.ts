@@ -12,6 +12,7 @@ export const HISTORY_VIEW_SECTION = 'geet.branchHistory';
 /** Each option's setting. */
 export const HISTORY_VIEW_SETTINGS: Readonly<Record<keyof HistoryViewDto, string>> = {
   mergeCommits: 'showMergeCommits',
+  branchNames: 'showBranchNames',
   tagNames: 'showTagNames',
 };
 

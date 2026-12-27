@@ -17,6 +17,7 @@ import type { RollbackKind } from '../scm/dialogs/rollbackPlan';
 import type { StashPushArgsOptions } from '../scm/dialogs/stashArgs';
 import type { NewWorktreeOptions } from '../branches/worktreeArgs';
 import type { OpenChunk } from '../merge/chunks/chunkModel';
+import type { TrackedBranch } from './trackedBranch';
 
 export type {
   CherryPickOptions,
@@ -1774,6 +1775,7 @@ export const LOG_METHODS = {
    * the rows on show are still the right ones (`LogFilterStateDto`, POST-P14ey).
    */
   evtFilter: 'log/filterChanged',
+  /** `{ logTab, sha, path? }`: select the commit and, with `path`, that file of its (POST-P14fd). */
   evtReveal: 'log/reveal',
   /** A diff opened from the pane moved to another of its files: `{ logTab, sha, path }`. */
   evtDiffFile: 'log/diffFile',
@@ -2188,6 +2190,24 @@ export interface BranchPanelInitialStateDto {
  */
 export const MENU_CLOSED_BY_BLUR_METHOD = 'ui/menuClosedByBlur';
 
+/**
+ * The reveal key (`Shift+Alt+R`, `⌥⌘R`, `Ctrl+Alt+R`) in the Log's Changed
+ * Files and in the History panel (POST-P14fe): the page's half is
+ * `useListRevealKey`, the host's `wireRevealKey`. The Commit window, which had
+ * it first, does the same with `treeFocus`, `evtRevealRow` and `reveal`.
+ */
+export const REVEAL_KEY_METHODS = {
+  /** webview → host: the list gained or lost the keyboard (`{ focused }`), for the key's `when`. */
+  focus: 'revealKey/focus',
+  /** host → webview: the key was pressed; the page answers with `reveal` for the keyboard's row. No params. */
+  evtPressed: 'revealKey/pressed',
+  /** webview → host: show this row in the system's file manager (`RevealRowDto`). */
+  reveal: 'revealKey/reveal',
+} as const;
+
+/** The row to show: a file names its file, a folder its folder (`.`, the repository's own). */
+export type RevealRowDto = CommitRevealParamsDto;
+
 export const BRANCHES_METHODS = {
   /**
    * webview → host: the first paint; answers a `BranchPanelStateDto`. POST-P14ce:
@@ -2423,6 +2443,12 @@ export const HISTORY_METHODS = {
   incoming: 'history/incoming',
   /** webview → host: a commit's changed files (`{ key, sha }`) → `CommitFileDto[]`. */
   files: 'history/files',
+  /**
+   * webview → host: which of these commits the branch checked out has
+   * (`{ key, shas }`) → `string[]`. Asked for the unfolded ones of another
+   * branch, or incoming, for their files' menu (POST-P14fd).
+   */
+  inHead: 'history/inHead',
   /** webview → host: a file's diff (`HistoryOpenFileDto`). */
   openFile: 'history/openFile',
   /** webview → host: who committed to what is shown (`{ key }`) → `HistoryAuthorDto[]`. */
@@ -2444,11 +2470,16 @@ export interface HistoryViewDto {
    * Off (POST-P14et), those commits take its place in the list.
    */
   mergeCommits: boolean;
+  /**
+   * `showBranchNames` (POST-P14fb): a commit's branches are named, or one branch
+   * icon whose names are a hover away.
+   */
+  branchNames: boolean;
   /** `showTagNames`: a commit's tags are named, or one tag icon whose names are a hover away. */
   tagNames: boolean;
 }
 
-export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { mergeCommits: true, tagNames: true };
+export const DEFAULT_HISTORY_VIEW: HistoryViewDto = { mergeCommits: true, branchNames: true, tagNames: true };
 
 /**
  * The History panel's filter (POST-P14eu): commits whose message has `text`, by
@@ -2474,6 +2505,8 @@ export interface HistoryAuthorDto {
 export interface HistoryRefDto {
   readonly name: string;
   readonly type: 'branch' | 'remote' | 'tag';
+  /** The remote branch it tracks is at this commit too: one label for the two (POST-P14fb). */
+  readonly tracked?: TrackedBranch;
 }
 
 /** One commit of the list. */

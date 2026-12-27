@@ -25,6 +25,7 @@
 import { parseDecorations } from '../core/git/parsers/logFormat';
 import type { RefInfo } from '../core/model/refs';
 import type { HistoryCommitDto, HistoryRefDto } from '../shared/protocol';
+import { trackedAmong, type Tracking } from '../shared/trackedBranch';
 
 /** A page of rows; the panel asks for more as it is scrolled. */
 export const HISTORY_PAGE = 100;
@@ -64,12 +65,14 @@ export function firstParentArgs(
 
 /**
  * The rows of `firstParentArgs`' output. `hide` holds the short names the row
- * should not repeat: the branch shown and its upstream. `withBody`: the rest of
- * each message follows its subject (`filteredArgs`).
+ * should not repeat: the branch shown and its upstream. `tracking` says which
+ * branches are one label with their remote copy. `withBody`: the rest of each
+ * message follows its subject (`filteredArgs`).
  */
 export function parseHistoryRows(
   stdout: string,
   hide: ReadonlySet<string> = new Set(),
+  tracking: Tracking = NO_TRACKING,
   withBody = false,
 ): HistoryCommitDto[] {
   const rows: HistoryCommitDto[] = [];
@@ -81,7 +84,7 @@ export function parseHistoryRows(
     const sha = f[0]!;
     if (!/^[0-9a-f]{40,64}$/u.test(sha)) continue;
     const date = Number.parseInt(f[4]!, 10);
-    const refs = refsOf(f[5]!, hide);
+    const refs = refsOf(f[5]!, hide, tracking);
     const body = withBody ? bodyOf(f.slice(7).join('\0')) : undefined;
     rows.push({
       sha,
@@ -97,15 +100,39 @@ export function parseHistoryRows(
   return rows;
 }
 
-function refsOf(raw: string, hide: ReadonlySet<string>): HistoryRefDto[] {
+const NO_TRACKING: Tracking = { upstreams: new Map(), remotes: [] };
+
+/** Which remote branch each local one tracks, and the remotes there are. */
+export function trackingOf(refs: readonly RefInfo[]): Tracking {
+  const upstreams = new Map<string, string>();
+  const remotes = new Set<string>();
+  for (const ref of refs) {
+    if (ref.type === 'head' && ref.upstream !== undefined) upstreams.set(ref.name, ref.upstream);
+    if (ref.type === 'remote' && ref.remote !== undefined) remotes.add(ref.remote);
+  }
+  return { upstreams, remotes: [...remotes] };
+}
+
+function refsOf(raw: string, hide: ReadonlySet<string>, tracking: Tracking): HistoryRefDto[] {
   if (raw.length === 0) return [];
   const out: HistoryRefDto[] = [];
   for (const d of parseDecorations(raw.split(', ')).decorations) {
     if (d.type === 'head' || hide.has(d.name)) continue;
     out.push({ name: d.name, type: d.type === 'tag' ? 'tag' : d.type === 'remote-branch' ? 'remote' : 'branch' });
   }
+  // A branch and its remote copy at the same commit are one label, as in the Log (POST-P14fb).
+  const here = out.flatMap((r) => (r.type === 'remote' ? [r.name] : []));
+  const taken = new Set<string>();
+  const branches = out.flatMap((r): HistoryRefDto[] => {
+    const tracked = r.type === 'branch' ? trackedAmong(r.name, here, tracking) : undefined;
+    if (tracked !== undefined) taken.add(tracked.name);
+    return r.type === 'tag' ? [] : [tracked !== undefined ? { ...r, tracked } : r];
+  });
   // Tags first: a release is what a reader looks for; then branches, as git lists them.
-  return [...out.filter((r) => r.type === 'tag'), ...out.filter((r) => r.type !== 'tag')];
+  return [
+    ...out.filter((r) => r.type === 'tag'),
+    ...branches.filter((r) => r.type !== 'remote' || !taken.has(r.name)),
+  ];
 }
 
 /** How much of a message the page is given to show where it matched. */

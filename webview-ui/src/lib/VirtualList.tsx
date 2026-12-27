@@ -186,8 +186,16 @@ export const VirtualList = forwardRef<VirtualListHandle, VirtualListProps>(funct
       // After a long jump the target row renders only once the scroll event
       // has re-windowed the list — retry across a few frames, and never let
       // focus escape to <body> (that would kill keyboard navigation).
+      // Not once the keyboard has left the page meanwhile (POST-P14ff): VS
+      // Code's own menu takes it some 10 ms after a right-click, and closes
+      // when a row's late focus() takes it back.
+      const hadKeyboard = document.hasFocus();
       const tryFocus = (attempt: number): void => {
         if (pendingFocus.current !== i) return; // superseded by a newer call
+        if (hadKeyboard && !document.hasFocus()) {
+          pendingFocus.current = undefined;
+          return;
+        }
         const el = containerRef.current;
         const row = el?.querySelector<HTMLElement>(`[data-gt-row="${i}"]`);
         if (row) {

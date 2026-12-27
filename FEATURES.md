@@ -1259,13 +1259,17 @@ docked bottom, tabs `Log | Console`").
   - **Reveal** shows the row clicked, as the Commit window's Reveal items do (the same
     commands). A file the change deleted offers **Reveal Folder in File Explorer** and **Reveal
     Folder in Explorer View** instead; a file gone since shows the folder it was in and says so.
+    VS Code's key for it, `Shift+Alt+R` (`⌥⌘R` on macOS, `Ctrl+Alt+R` on Linux), shows the row
+    the keyboard is on, as in the Commit window (POST-P14fe).
   - **Copy Path** / **Copy Relative Path** are VS Code's Explorer items: each row's own path,
     one a line; the relative one below its workspace folder, with
     `explorer.copyRelativePathSeparator`.
   - **Cherry-Pick** / **Revert Selected Changes** apply just these files' changes from the
     commit (or several commits, each file between its own two ends) to the working tree,
     forwards or backwards: a plain `git apply` first, which leaves the index alone, and a
-    three-way merge only when that does not apply, its conflicts left as merge conflicts.
+    three-way merge only when that does not apply, its conflicts left as merge conflicts. Files
+    that have the change already (or, reverting, do not have it) are left alone and said to be:
+    *Nothing to cherry-pick: a.txt already has the changes from 1a2b3c4.*
     **Get from Revision…** writes the files as the change left them over the working copies,
     after a confirm (`git restore --source --worktree`; a file the change deleted is left
     alone). None of them commits, stages or moves HEAD; each takes a Local History snapshot
@@ -1382,6 +1386,16 @@ pushed or not pulled yet?* It is a list, not a graph.
   the Log's own list (Compare Versions, Revert/Drop/Squash Commits, Go to Child/Parent) is not
   there. Each item acts in the panel's repository. The title bar has **Filter Commits**, **View
   Options**, **Show in New Log Tab** (the branch, in a Log tab of its own) and **Refresh**.
+* **A file under a commit has the Log's Changed Files menu** (below), item for item, for that one
+  file (POST-P14fd). Two differences:
+  - **Show in Log** is first: it reveals the commit in the Log and selects the file in Changed Files,
+    where several can be selected.
+  - **Cherry-Pick Selected Changes** is there only for a commit the branch checked out does not have:
+    an incoming one, or one of another branch being shown. On its own commits it would change
+    nothing, or conflict where the lines changed since.
+
+  `Shift+Alt+R` (`⌥⌘R`, `Ctrl+Alt+R`) shows the file the keyboard is on in the system's file
+  manager, as in the Log and the Commit window (POST-P14fe).
 * **Filter Commits** (POST-P14eu; the funnel, `Ctrl+F` in the panel, or a letter typed in its list)
   shows one field over the list, for the words of a message and for its authors:
   - **Words** are looked for in the whole message, as they are and whatever their case; `Aa` minds
@@ -1406,8 +1420,14 @@ pushed or not pulled yet?* It is a list, not a graph.
     the commits each one brought in are where it was. The branch's own commits still come first,
     above the divider; a commit it took in by merging its base is below it, being on the base too.
     `↑` is on each commit not pushed.
+  - **Branch Names** (`geet.branchHistory.showBranchNames`, on; POST-P14fb): off, a commit's branches
+    are one branch icon without a name, the names on hover; a cloud when all of them are on a remote.
   - **Tag Names** (`geet.branchHistory.showTagNames`, on): off, a commit's tags are one tag icon
-    without a name, the names on hover. The Log has its own.
+    without a name, the names on hover. The Log has its own of both.
+* **Labels:** a commit's tags and other branches. A branch and the remote one it tracks, at the same
+  commit, are one label, `origin & login`, as in the Log (POST-P14fb). The first two names are shown
+  and the rest counted (*+2*); an icon alone takes no name's place. A label's hover says what each one
+  is: *Local branch*, *Remote branch* or *Tag*.
 * **Which branch:** the one checked out (detached HEAD: *HEAD (detached at 1a2b3c4d)*; mid-rebase,
   *HEAD (Rebasing x)*). A branch's card opened in the Branches panel (its chevron, a double-click,
   Enter) shows that branch instead, under a row naming it with **✕** back to the current branch;

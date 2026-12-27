@@ -7,8 +7,9 @@
  * - A commit row unfolds its files (a click, `→`, Enter); a merge's row, the
  *   commits it brought in. A file opens its diff: a click keeps the keyboard
  *   here, Enter and a double-click take it to the editor.
- * - The right-click menu is the Log's commit menu (package.json's
- *   `webview/context` for `geet.branchHistory`), acting in this repository.
+ * - The right-click menu is the Log's (package.json's `webview/context` for
+ *   `geet.branchHistory`), acting in this repository: on a commit its commit
+ *   menu, on a file the one of its Changed Files (`fileMenu.ts`, POST-P14fd).
  * - The divider picks another base; the incoming row's button pulls.
  * - View Options, the eye in the title bar, opens a menu here (POST-P14es).
  * - Filter Commits, the funnel there, Ctrl+F, or a key typed in the list, shows
@@ -41,10 +42,12 @@ import { setClosedByBlurReporter } from '../lib/closedByBlur';
 import { Menu } from '../lib/Menu';
 import { RpcClient } from '../lib/rpc';
 import { useElementSize } from '../lib/useElementSize';
+import { useListRevealKey } from '../lib/useRevealKey';
 import { VirtualList, type VirtualListHandle } from '../lib/VirtualList';
 import { whenFocused } from '../lib/whenFocused';
 import { commitMenuContext } from '../log/commitMenuContext';
 import { scrollAnchor, type ScrollAnchor } from '../log/scrollAnchor';
+import { commitsToAsk, historyFileContext } from './fileMenu';
 import { FilterBar, Marked, type FilterBarHandle } from './FilterBar';
 import { countText, filterKey, foundLine, NO_FILTER, noMatchText, textMatcher, wantedFilter } from './filterModel';
 import {
@@ -113,6 +116,9 @@ export function App() {
   const [merged, setMerged] = useState<ReadonlyMap<string, Loaded<HistoryRowsDto>>>(new Map());
   const [files, setFiles] = useState<ReadonlyMap<string, Loaded<readonly CommitFileDto[]>>>(new Map());
   const [incoming, setIncoming] = useState<Loaded<HistoryRowsDto> | undefined>(undefined);
+  /** The commits asked about that the branch checked out has, each with the HEAD it was asked for. */
+  const [inHead, setInHead] = useState<ReadonlySet<string>>(new Set());
+  const askedInHead = useRef(new Set<string>());
   const [failed, setFailed] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const listRef = useRef<VirtualListHandle | null>(null);
@@ -565,10 +571,31 @@ export function App() {
 
   // ---- the native menu ------------------------------------------------------------
 
+  // Which files' menu offers Cherry-Pick: VS Code reads a row's menu in the very
+  // click, so it is asked once the files show, and again when HEAD has moved.
+  useEffect(() => {
+    const current = stateRef.current;
+    if (current === undefined) return;
+    const { key, headSha } = current;
+    const asked = askedInHead.current;
+    const shas = commitsToAsk(list, current.following === undefined).filter((sha) => !asked.has(`${headSha} ${sha}`));
+    if (shas.length === 0) return;
+    for (const sha of shas) asked.add(`${headSha} ${sha}`);
+    rpc.request<string[]>(HISTORY_METHODS.inHead, { key, shas }).then(
+      (has) => setInHead((prev) => new Set([...prev, ...has.map((sha) => `${headSha} ${sha}`)])),
+      () => undefined,
+    );
+  }, [list]);
+
   const rowContext = useCallback((index: number): Record<string, unknown> | undefined => {
     const row = listNow.current[index];
     const current = stateRef.current;
-    if (row?.kind !== 'commit' || current?.repo === undefined) return { preventDefaultContextMenuItems: true };
+    if (current?.repo === undefined) return { preventDefaultContextMenuItems: true };
+    if (row?.kind === 'file') {
+      const own = current.following === undefined && row.incoming !== true;
+      return historyFileContext(row, current.repo.root, own || inHead.has(`${current.headSha} ${row.sha}`));
+    }
+    if (row?.kind !== 'commit') return { preventDefaultContextMenuItems: true };
     const { commit } = row;
     const isHead = commit.sha === current.headSha;
     return {
@@ -579,7 +606,14 @@ export function App() {
       ),
       repoRoot: current.repo.root,
     };
-  }, []);
+  }, [inHead]);
+
+  // POST-P14fe: the reveal key, on a file. Any other row stands for none.
+  const revealKey = useListRevealKey(rpc, true, () => {
+    const row = listNow.current[listRef.current?.lead() ?? -1];
+    const root = stateRef.current?.repo?.root;
+    return row?.kind === 'file' && root !== undefined ? { repoRoot: root, relPath: row.file.path } : undefined;
+  });
 
   // ---- drawing ------------------------------------------------------------------------
 
@@ -616,7 +650,7 @@ export function App() {
         const { commit } = row;
         const isHead = commit.sha === state?.headSha;
         const merge = isMerge(commit);
-        const { chips, rest } = refChips(commit.refs ?? [], view.tagNames);
+        const { chips, rest } = refChips(commit.refs ?? [], view);
         const found = foundLine(commit, matcher);
         return (
           <div
@@ -646,11 +680,11 @@ export function App() {
                     title={c.title}
                   >
                     <Codicon name={c.type === 'tag' ? 'tag' : c.type === 'remote' ? 'cloud' : 'git-branch'} />
-                    {c.text}
+                    {c.text.length > 0 ? <span className="gth-chip-name">{c.text}</span> : null}
                   </span>
                 ))}
                 {rest.length > 0 ? (
-                  <span className="gth-chip" title={rest.join('\n')}>
+                  <span className="gth-chip gth-chip-more" title={rest.join('\n')}>
                     +{rest.length}
                   </span>
                 ) : null}
@@ -796,7 +830,7 @@ export function App() {
           The history could not be read.
         </div>
       ) : (
-        <div className="gth-list" ref={sizeRef}>
+        <div className="gth-list" ref={sizeRef} {...revealKey}>
           {state === undefined ? (
             <div className="gth-empty">
               <Codicon name="loading" className="gt-spin" /> Loading…

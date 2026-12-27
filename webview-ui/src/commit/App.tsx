@@ -21,8 +21,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FocusEvent as ReactFocusEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
   commitGroupByOf,
@@ -81,6 +79,7 @@ import {
 } from '../lib/treeModel';
 import { useBusy } from '../lib/useBusy';
 import { useElementSize } from '../lib/useElementSize';
+import { useRevealKey } from '../lib/useRevealKey';
 import { useVsCodeTheme } from '../lib/useVsCodeTheme';
 import { getVsCodeApi } from '../lib/vscodeApi';
 import { laneColor } from '../log/GraphCanvas';
@@ -128,7 +127,6 @@ import {
 import { MessageDivider } from './MessageDivider';
 import { MessageEditor, type MessageEditorHandle, type MessageMetrics } from './MessageEditor';
 import { OptionsPopup } from './OptionsPopup';
-import { answersRevealAsk, isWindowsRevealChord, onWindows } from './revealKey';
 import { ShelfTab } from './ShelfTab';
 import { StashTab } from './StashTab';
 import { applyViewOption, viewOptionsChanged, viewOptionsItems } from './viewOptions';
@@ -160,9 +158,6 @@ interface PendingRegroup {
  * unanswered far longer than the client's 30 s default.
  */
 const INTENT_TIMEOUT_MS = 10 * 60_000;
-
-/** POST-P14bq: the reveal key's Windows chord is answered in the tree (see revealKey.ts). */
-const ON_WINDOWS = onWindows(navigator.userAgent);
 
 /** Below this width the preview diff is one column: two sides would each get a few characters. */
 const UNIFIED_BELOW_PX = 640;
@@ -470,25 +465,10 @@ export function App() {
   );
 
   /**
-   * POST-P14bq: says when the change tree gains or loses the keyboard, which the
-   * reveal key's `when` (`geet.commitTreeFocus`) reads: VS Code clears its own
-   * `focusedView` once focus is inside a webview. Not `send`: a focus change is
-   * no intent, and must not clear a failure's banner.
-   */
-  const treeFocused = useRef(false);
-  const reportTreeFocus = useCallback(
-    (focused: boolean) => {
-      if (treeFocused.current === focused) return;
-      treeFocused.current = focused;
-      void rpc
-        .request(COMMIT_METHODS.treeFocus, { focused } satisfies CommitTreeFocusParamsDto, INTENT_TIMEOUT_MS)
-        .catch(() => undefined);
-    },
-    [rpc],
-  );
-  /**
-   * POST-P14bs: the same for the message box, which the commit key's `when`
-   * (`geet.commitMessageFocus`) reads.
+   * POST-P14bs: says when the message box gains or loses the keyboard, which the
+   * commit key's `when` (`geet.commitMessageFocus`) reads, as `treeKey` below
+   * does for the tree. Not `send`: a focus change is no intent, and must not
+   * clear a failure's banner.
    */
   const messageFocused = useRef(false);
   const reportMessageFocus = useCallback(
@@ -501,45 +481,33 @@ export function App() {
     },
     [rpc],
   );
-  // Another tab unmounts the tree and the box, which say nothing as they go;
-  // leaving the window takes the keyboard from them too.
+  // Another tab unmounts the box, which says nothing as it goes; leaving the
+  // window takes the keyboard from it too.
   useEffect(() => {
-    if (tab === 'commit') return;
-    reportTreeFocus(false);
-    reportMessageFocus(false);
-  }, [reportMessageFocus, reportTreeFocus, tab]);
+    if (tab !== 'commit') reportMessageFocus(false);
+  }, [reportMessageFocus, tab]);
   useEffect(() => {
-    const away = (): void => {
-      reportTreeFocus(false);
-      reportMessageFocus(false);
-    };
+    const away = (): void => reportMessageFocus(false);
     window.addEventListener('blur', away);
     return () => window.removeEventListener('blur', away);
-  }, [reportMessageFocus, reportTreeFocus]);
-  /** When a key was last pressed in the tree: the host's ask is that key's for a moment after. */
-  const lastTreeKeyAt = useRef(Number.NEGATIVE_INFINITY);
+  }, [reportMessageFocus]);
   /** POST-P14bq: the keyboard's row in the file manager, as Enter opens it; nothing for a list row. A repository row, its folder (POST-P14cb). */
   const revealLeadRow = useCallback(() => {
     const lead = treeHandle.current?.viewState().lead;
     const ask = lead !== undefined ? revealRequestOf(modelRef.current, lead) : undefined;
     if (ask !== undefined) send(COMMIT_METHODS.reveal, ask);
   }, [send]);
-  const treeFocusProps = {
-    onFocus: () => reportTreeFocus(true),
-    onBlur: (e: ReactFocusEvent<HTMLDivElement>) => {
-      if (!e.currentTarget.contains(e.relatedTarget)) reportTreeFocus(false);
+  /** POST-P14bq: the reveal key in the change tree (`geet.commitTreeFocus`), while its tab is on show. */
+  const treeKey = useRevealKey({
+    shown: tab === 'commit',
+    report: (focused) => {
+      void rpc
+        .request(COMMIT_METHODS.treeFocus, { focused } satisfies CommitTreeFocusParamsDto, INTENT_TIMEOUT_MS)
+        .catch(() => undefined);
     },
-    onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => {
-      lastTreeKeyAt.current = performance.now();
-      // Windows' Shift+Alt+R is answered here, never passed on: VS Code would
-      // also open its Run menu (see revealKey.ts).
-      if (ON_WINDOWS && isWindowsRevealChord(e)) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (tabRef.current === 'commit') revealLeadRow();
-      }
-    },
-  };
+    reveal: revealLeadRow,
+  });
+  const answerRevealKey = treeKey.answer;
   /**
    * A walk over the whole list goes on following it, as IntelliJ's does: this list
    * changes while you read it, unlike a commit's. One over a selection is what was
@@ -598,21 +566,14 @@ export function App() {
     // POST-P14bq: the reveal shortcut, pressed in this window. The keyboard's
     // row, as Enter opens it; nothing from another tab, where the tree is not
     // on screen, or on a changelist or repository row.
-    const offReveal = rpc.onEvent(COMMIT_METHODS.evtRevealRow, () => {
-      // The key is bound only while the tree has the keyboard. An ask that
-      // finds it gone is still that key's if one was pressed in the tree just
-      // now (Alt may hand focus to the menu bar); otherwise nobody is looking.
-      if (tabRef.current !== 'commit') return;
-      if (!answersRevealAsk(treeFocused.current, lastTreeKeyAt.current, performance.now())) return;
-      revealLeadRow();
-    });
+    const offReveal = rpc.onEvent(COMMIT_METHODS.evtRevealRow, answerRevealKey);
     return () => {
       offMoved();
       offOpen();
       offOnScreen();
       offReveal();
     };
-  }, [openDiffAt, revealLeadRow, rpc]);
+  }, [answerRevealKey, openDiffAt, rpc]);
 
   // Looked up in each new tree, so a file moved to another changelist keeps its mark.
   const onScreenPath = useMemo(
@@ -1371,7 +1332,7 @@ export function App() {
               minSecond={80}
               first={
                 // POST-P14cf: the list's blank space has the list's menu; its rows, their own.
-                <div className="gt-commit-pane" ref={treeRef} data-vscode-context={listMenu} {...treeFocusProps}>
+                <div className="gt-commit-pane" ref={treeRef} data-vscode-context={listMenu} {...treeKey.listProps}>
                   {treePane}
                 </div>
               }
@@ -1382,7 +1343,7 @@ export function App() {
               }
             />
           ) : (
-            <div className="gt-commit-pane" ref={treeRef} data-vscode-context={listMenu} {...treeFocusProps}>
+            <div className="gt-commit-pane" ref={treeRef} data-vscode-context={listMenu} {...treeKey.listProps}>
               {treePane}
             </div>
           )}

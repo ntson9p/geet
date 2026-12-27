@@ -1,6 +1,6 @@
 /**
- * POST-P14bq — a Commit-window row shown in the OS file manager, its file or
- * folder selected: **Reveal in File Explorer** on Windows, **Reveal in Finder**
+ * POST-P14bq — a Commit-window row shown in the OS file manager, or one of the
+ * Log's Changed Files or the History panel's files, its file or folder selected: **Reveal in File Explorer** on Windows, **Reveal in Finder**
  * on macOS, **Open Containing Folder** on Linux. Those are VS Code's own names
  * for the item in its Explorer, editor tabs and Git view, and its own shortcut
  * (Shift+Alt+R, ⌥⌘R, Ctrl+Alt+R) works on the keyboard's row.
@@ -19,38 +19,79 @@
  * folder too and says why, rather than doing nothing, which is what the OS would
  * do with it. The menus hide both in a remote window (`geet.canRevealInOS`).
  *
- * The keys: VS Code resolves ⌥⌘R and Ctrl+Alt+R (while `geet.commitTreeFocus`)
- * and the command, given no row, asks the window for the keyboard's row.
- * Windows' Shift+Alt+R is answered inside the webview and never reaches VS Code,
- * which would also open its Run menu (`webview-ui/src/commit/revealKey.ts`); its
- * keybinding stays for the menu's label and for rebinding.
+ * The keys: VS Code resolves ⌥⌘R and Ctrl+Alt+R while one of those lists has the
+ * keyboard (`REVEAL_LISTS`), and the command, given no row, asks that list for
+ * the keyboard's row. Windows' Shift+Alt+R is answered inside the webview and
+ * never reaches VS Code, which would also open its Run menu
+ * (`webview-ui/src/lib/revealKey.ts`); its keybinding stays for the menu's label
+ * and for rebinding. The Log's Changed Files and the History panel have them
+ * since POST-P14fe: their menus showed the key, and it did nothing there.
  */
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Core } from '../core/core';
+import { REVEAL_KEY_METHODS } from '../shared/protocol';
 import { showInfo } from '../ui/notices';
 import { canRevealInOS, REPOSITORY_FOLDER, revealPath, revealTargetOf } from '../ui/revealTarget';
+import type { WebviewRpcHost } from '../ui/webviewHost';
 import { nearestFolder, onDisk } from './nearestFolder';
 
 /** Set once at start-up: whether this window's files are on this computer. */
 export const REVEAL_CONTEXT_KEY = 'geet.canRevealInOS';
 
 /**
- * Whether the Commit window's change tree has the keyboard: the reveal key's
- * `when`. VS Code's own `focusedView` cannot say it: a webview's iframe lives in
- * an overlay outside its view pane, so the pane's focus tracker clears
- * `focusedView` the moment focus goes into the webview. The webview says it
- * itself (`commit/treeFocus`).
+ * The lists the reveal key works in, each with the context key that says it has
+ * the keyboard: the key's `when`. VS Code's own `focusedView` cannot say it: a
+ * webview's iframe lives in an overlay outside its view pane, so the pane's
+ * focus tracker clears `focusedView` the moment focus goes into the webview. The
+ * webview says it itself (`commit/treeFocus`, `revealKey/focus`).
  */
-export const TREE_FOCUS_CONTEXT_KEY = 'geet.commitTreeFocus';
+export const REVEAL_LISTS = {
+  commit: 'geet.commitTreeFocus',
+  log: 'geet.logFilesFocus',
+  history: 'geet.branchHistoryFocus',
+} as const;
 
-let treeFocused = false;
+export type RevealList = keyof typeof REVEAL_LISTS;
 
-/** Sets `geet.commitTreeFocus`; a repeat of the last value sends nothing. */
-export function setTreeFocus(focused: boolean): void {
-  if (treeFocused === focused) return;
-  treeFocused = focused;
-  void vscode.commands.executeCommand('setContext', TREE_FOCUS_CONTEXT_KEY, focused);
+const focusedLists = new Set<RevealList>();
+/** Asks each list's page for the row its keyboard is on. */
+const askers = new Map<RevealList, () => void>();
+/** The list that had the keyboard last: the key's, even if Alt took focus to the menu bar since. */
+let lastFocused: RevealList | undefined;
+
+/** Sets a list's context key; a repeat of its last value sends nothing. */
+export function setListFocus(list: RevealList, focused: boolean): void {
+  if (focused) lastFocused = list;
+  if (focusedLists.has(list) === focused) return;
+  if (focused) focusedLists.add(list);
+  else focusedLists.delete(list);
+  void vscode.commands.executeCommand('setContext', REVEAL_LISTS[list], focused);
+}
+
+/** How the key asks `list` for its row; the page answers through `revealRow`, or not at all. */
+export function onRevealKey(list: RevealList, ask: () => void): void {
+  askers.set(list, ask);
+}
+
+/**
+ * The key's host half for a page that uses `useListRevealKey`. A page starts
+ * without the keyboard; call the result when it goes.
+ */
+export function wireRevealKey(rpc: WebviewRpcHost, core: Core, list: RevealList): () => void {
+  setListFocus(list, false);
+  rpc.on(REVEAL_KEY_METHODS.focus, (raw) => {
+    setListFocus(list, (raw as { focused?: unknown } | undefined)?.focused === true);
+  });
+  rpc.on(REVEAL_KEY_METHODS.reveal, (raw) => revealRow(core, [raw]));
+  const ask = (): void => rpc.notify(REVEAL_KEY_METHODS.evtPressed, {});
+  onRevealKey(list, ask);
+  return () => {
+    // Another page may have taken its place already.
+    if (askers.get(list) !== ask) return;
+    askers.delete(list);
+    setListFocus(list, false);
+  };
 }
 
 /** One command per platform, each titled as VS Code titles the item there. */
@@ -144,15 +185,11 @@ export async function revealRow(core: Core, args: readonly unknown[], folderOnly
 
 /**
  * Registers the commands. Called from a row's menu they get the row's context;
- * from the key the file ones get nothing, and `keyboardRow` asks the Commit
- * window for the row the keyboard is on, which answers through `revealRow`. The
- * folder ones have no key: the menu of a deleted row is their one caller.
+ * from the key the file ones get nothing, and the list with the keyboard is
+ * asked for its row (`onRevealKey`). The folder ones have no key: the menu of a
+ * deleted row is their one caller.
  */
-export function registerRevealInOS(
-  context: vscode.ExtensionContext,
-  core: Core,
-  keyboardRow: () => void,
-): RevealRegistry {
+export function registerRevealInOS(context: vscode.ExtensionContext, core: Core): RevealRegistry {
   supported = canRevealInOS({
     desktop: vscode.env.uiKind === vscode.UIKind.Desktop,
     remoteName: vscode.env.remoteName,
@@ -163,7 +200,7 @@ export function registerRevealInOS(
     context.subscriptions.push(
       vscode.commands.registerCommand(id, async (...args: unknown[]) => {
         if (revealTargetOf(args) !== undefined) await revealRow(core, args);
-        else keyboardRow();
+        else if (lastFocused !== undefined) askers.get(lastFocused)?.();
       }),
     );
   }

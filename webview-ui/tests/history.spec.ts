@@ -197,6 +197,99 @@ test.describe('POST-P14en History panel', () => {
     expect(divider).toEqual({ preventDefaultContextMenuItems: true });
   });
 
+  const context = async (page: Page, id: string): Promise<Record<string, unknown>> =>
+    JSON.parse((await row(page, id).getAttribute('data-vscode-context')) ?? '{}') as Record<string, unknown>;
+  const asked = async (page: Page): Promise<unknown[]> =>
+    (await posted(page)).filter((m) => m.method === 'history/inHead').map((m) => m.params?.['shas']);
+
+  test('a file under a commit carries the Log’s file menu; the branch has its own commits (POST-P14fd)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    const file = `f:${S(2)}:src/login.ts`;
+    await expect(row(page, file)).toBeVisible();
+    expect(await context(page, file)).toEqual({
+      preventDefaultContextMenuItems: true,
+      webviewSection: 'logFile',
+      inHistory: true,
+      repoRoot: '/work/web',
+      sha: S(2),
+      relPath: 'src/login.ts',
+      relPaths: ['src/login.ts'],
+      rowPaths: ['src/login.ts'],
+      grouped: false,
+      'geet.logHasAfter': true,
+      'geet.logHasBefore': true,
+      'geet.logOneFile': true,
+      'geet.logInBranch': true,
+    });
+    const added = await context(page, `f:${S(2)}:docs/notes.md`);
+    expect(added['geet.logHasBefore']).toBeUndefined();
+    // A right-click takes the keyboard to the row, and opens no diff.
+    await row(page, `f:${S(2)}:docs/notes.md`).click({ button: 'right' });
+    await expect(row(page, `f:${S(2)}:docs/notes.md`)).toBeFocused();
+    expect((await posted(page)).filter((m) => m.method === 'history/openFile')).toEqual([]);
+    // A merge's own commits are the branch's too. git is asked about none of them.
+    await commitRow(page, 3).click();
+    await commitRow(page, 901).click();
+    await expect.poll(async () => (await context(page, `f:${S(901)}:src/login.ts`))['geet.logInBranch']).toBe(true);
+    expect(await asked(page)).toEqual([]);
+  });
+
+  test('a right-click does not take the keyboard back from the menu it opened, which would close it (POST-P14ff)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    const file = row(page, `f:${S(2)}:src/login.ts`);
+    await expect(file).toBeVisible();
+    // VS Code's menu, which is not here: it has the keyboard before the next frame.
+    await page.evaluate(() => {
+      window.addEventListener('contextmenu', () => {
+        document.hasFocus = () => false;
+        (document.activeElement as HTMLElement | null)?.blur();
+      });
+    });
+    const focused = () => page.evaluate(() => document.activeElement?.closest('[data-gt-row]')?.getAttribute('data-gt-row') ?? null);
+    for (const at of [file, commitRow(page, 4)]) {
+      await at.click({ button: 'right' });
+      await page.waitForTimeout(120);
+      expect(await focused()).toBeNull();
+      await page.evaluate(() => delete (document as { hasFocus?: unknown }).hasFocus);
+    }
+    // The row is the keyboard's all the same: the arrows go on from it.
+    await expect(commitRow(page, 4)).toHaveClass(/gt-focused/u);
+  });
+
+  test('a file of an incoming commit: git is asked whether the branch has it, again once HEAD moves (POST-P14fd)', async ({ page }) => {
+    await openHistory(page);
+    await row(page, 'incoming').click();
+    await commitRow(page, 801).click();
+    const file = `f:${S(801)}:src/login.ts`;
+    await expect(row(page, file)).toBeVisible();
+    await expect.poll(() => asked(page)).toEqual([[S(801)]]);
+    expect((await context(page, file))['geet.logInBranch']).toBeUndefined();
+    // Folded and unfolded, it is not asked again.
+    await commitRow(page, 801).click();
+    await commitRow(page, 801).click();
+    await expect(row(page, file)).toBeVisible();
+    expect(await asked(page)).toEqual([[S(801)]]);
+    // Cherry-picked since, or merged: HEAD is another commit, and has it.
+    await page.evaluate((sha) => {
+      const w = window as unknown as { __mockHistoryInHead: number[]; __historyChange: (p: unknown) => void };
+      w.__mockHistoryInHead = [801];
+      w.__historyChange({ headSha: sha });
+    }, S(2));
+    await expect.poll(async () => (await context(page, file))['geet.logInBranch']).toBe(true);
+    expect(await asked(page)).toEqual([[S(801)], [S(801)]]);
+  });
+
+  test('another branch, from its card: only what the branch checked out has is said to be there (POST-P14fd)', async ({ page }) => {
+    await page.addInitScript('window.__mockHistoryInHead = [5];');
+    await openHistory(page, { state: { following: { back: 'main' }, incoming: null } });
+    await commitRow(page, 2).click();
+    await commitRow(page, 5).click();
+    await expect.poll(async () => (await context(page, `f:${S(5)}:src/login.ts`))['geet.logInBranch']).toBe(true);
+    expect((await context(page, `f:${S(2)}:src/login.ts`))['geet.logInBranch']).toBeUndefined();
+  });
+
   /** A title-bar button, as the host passes it on. */
   const title = (page: Page, method: string) =>
     page.evaluate((m) => (window as unknown as { __historyTitle: (m: string) => void }).__historyTitle(m), method);
@@ -216,7 +309,7 @@ test.describe('POST-P14en History panel', () => {
     expect(box.x + box.width).toBeGreaterThan(width - 12);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     // The keyboard is in it, on its first row.
-    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     await expect(menu).toHaveCount(0);
     await expect
@@ -224,7 +317,7 @@ test.describe('POST-P14en History panel', () => {
       .toEqual([{ tagNames: false }]);
 
     await expect(chip).toHaveText('');
-    await expect(chip).toHaveAttribute('title', 'v1.0');
+    await expect(chip).toHaveAttribute('title', 'Tag: v1.0');
     await expect(chip.locator('.codicon-tag')).toBeVisible();
     await expect(commitRow(page, 7)).toHaveAttribute('aria-label', /tag v1\.0/u);
 
@@ -232,6 +325,50 @@ test.describe('POST-P14en History panel', () => {
     await expect(tagNames).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
+  });
+
+  test('a branch and its remote copy are one label; View Options ▸ Branch Names off leaves the icon (POST-P14fb)', async ({ page }) => {
+    await openHistory(page);
+    const chips = commitRow(page, 8).locator('.gth-chip');
+    const hover = 'Local branch: old-login\nRemote branch: origin/old-login';
+    await expect(chips).toHaveText(['origin & old-login']);
+    await expect(chips).toHaveAttribute('title', hover);
+    await expect(chips.locator('.codicon-git-branch')).toBeVisible();
+
+    await title(page, 'history/viewOptions');
+    const menu = page.getByRole('menu', { name: 'View Options' });
+    await expect(menu.getByRole('menuitemcheckbox')).toHaveText(['Merge Commits', 'Branch Names', 'Tag Names']);
+    await menu.getByRole('menuitemcheckbox', { name: 'Branch Names' }).click();
+    await expect
+      .poll(async () => (await posted(page)).filter((m) => m.method === 'history/setView').map((m) => m.params))
+      .toEqual([{ branchNames: false }]);
+    await expect(chips).toHaveText(['']);
+    await expect(chips).toHaveAttribute('title', hover);
+    await expect(chips.locator('.codicon-git-branch')).toBeVisible();
+    await expect(commitRow(page, 8)).toHaveAttribute('aria-label', /branch old-login, branch origin\/old-login/u);
+    // Tags have their own option.
+    await expect(commitRow(page, 7).locator('.gth-chip-tag')).toHaveText('v1.0');
+
+    await title(page, 'history/viewOptions');
+    await expect(menu.getByRole('menuitemcheckbox', { name: 'Branch Names' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('beside a long subject in a narrow side bar, a label can still be read and an icon is whole (POST-P14fb)', async ({ page }) => {
+    await page.setViewportSize({ width: 300, height: 500 });
+    await page.addInitScript(`window.__mockHistorySubjects = { 8: 'Fix the two unit tests that two pull requests left red on main' };`);
+    await openHistory(page);
+    const line = commitRow(page, 8);
+    await expect(line.locator('.gth-chip-name')).toBeVisible();
+    const width = (of: string) => line.locator(of).evaluate((el) => el.getBoundingClientRect().width);
+    // Squeezed with the subject, it was 49 px, "orig…"; the subject keeps some room too.
+    expect(await width('.gth-refs')).toBeGreaterThan(95);
+    expect(await width('.gth-text')).toBeGreaterThan(50);
+
+    await title(page, 'history/viewOptions');
+    await page.getByRole('menuitemcheckbox', { name: 'Branch Names' }).click();
+    await expect(line.locator('.gth-chip-bare')).toBeVisible();
+    expect(await width('.gth-refs')).toBeGreaterThanOrEqual(await width('.gth-chip-bare'));
+    expect(await width('.gth-chip-bare .codicon')).toBeGreaterThanOrEqual(13);
   });
 
   test('Merge Commits off: no merge row, its commits in its place, the divider after them (POST-P14et)', async ({ page }) => {
@@ -271,7 +408,7 @@ test.describe('POST-P14en History panel', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);
     await page.evaluate(() =>
-      (window as unknown as { __historyChange: (p: unknown) => void }).__historyChange({ view: { mergeCommits: false, tagNames: true } }),
+      (window as unknown as { __historyChange: (p: unknown) => void }).__historyChange({ view: { mergeCommits: false, branchNames: true, tagNames: true } }),
     );
     await expect(commitRow(page, 901)).toBeVisible();
     await expect(commitRow(page, 5)).toHaveClass(/gt-focused/u);
@@ -526,5 +663,94 @@ test.describe('POST-P14en History panel', () => {
     await expect(commitRow(page, 3)).toBeVisible();
     expect(await rowKinds(page)).toEqual(['divider:divider', `commit:c:${S(1)}`, `commit:c:${S(2)}`, `commit:c:${S(3)}`]);
     await expect(row(page, 'divider')).toContainText('All in main');
+  });
+});
+
+/**
+ * POST-P14fe: VS Code's reveal key on a file under a commit. The menu shows the
+ * key; here, that it does what the menu's item does.
+ */
+test.describe('POST-P14fe the reveal key in the History panel', () => {
+  const LOGIN = `f:${S(2)}:src/login.ts`;
+  const reveals = async (page: Page): Promise<unknown[]> =>
+    (await posted(page)).filter((m) => m.method === 'revealKey/reveal').map((m) => m.params);
+  const focusReports = async (page: Page): Promise<unknown[]> =>
+    (await posted(page)).filter((m) => m.method === 'revealKey/focus').map((m) => m.params?.['focused']);
+  /** VS Code took the key (macOS, Linux, or a key of the user's own) and asks for the row. */
+  const hostAsks = (page: Page) =>
+    page.evaluate(() => window.postMessage({ v: 1, id: 'evt-reveal', kind: 'evt', method: 'revealKey/pressed', params: {} }, '*'));
+
+  test("the host's ask shows the file the keyboard is on, wherever the arrows took it", async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    await row(page, LOGIN).click();
+    await hostAsks(page);
+    await expect.poll(() => reveals(page)).toEqual([{ repoRoot: '/work/web', relPath: 'src/login.ts' }]);
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, `f:${S(2)}:docs/notes.md`)).toBeFocused();
+    await hostAsks(page);
+    await expect.poll(async () => (await reveals(page)).at(-1)).toEqual({ repoRoot: '/work/web', relPath: 'docs/notes.md' });
+  });
+
+  test('a commit row, the incoming row and the divider stand for no file', async ({ page }) => {
+    await openHistory(page);
+    for (const r of [commitRow(page, 2), row(page, 'incoming')]) {
+      await r.click();
+      await hostAsks(page);
+    }
+    await page.waitForTimeout(150);
+    expect(await reveals(page)).toEqual([]);
+  });
+
+  test('the list says when it has the keyboard, which the key is bound to; the filter field is not the list', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    await expect.poll(() => focusReports(page)).toEqual([true]);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Control+f');
+    await expect(page.getByRole('combobox', { name: /Filter commits/u })).toBeFocused();
+    await expect.poll(() => focusReports(page)).toEqual([true, false]);
+  });
+
+  test.describe('on Windows', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.144.0 Chrome/138.0.0.0 Electron/37.0.0 Safari/537.36' });
+
+    test('Shift+Alt+R shows the file itself, once, and never reaches VS Code', async ({ page }) => {
+      await openHistory(page);
+      // VS Code listens on the window and passes on every key it hears.
+      await page.evaluate(() => {
+        const w = window as unknown as { __heard: string[] };
+        w.__heard = [];
+        window.addEventListener('keydown', (e) => w.__heard.push(e.key));
+      });
+      const heard = () => page.evaluate(() => (window as unknown as { __heard: string[] }).__heard);
+      await commitRow(page, 2).click();
+      await row(page, LOGIN).click();
+      await page.keyboard.press('Shift+Alt+R');
+      await expect.poll(() => reveals(page)).toEqual([{ repoRoot: '/work/web', relPath: 'src/login.ts' }]);
+      await expect(row(page, LOGIN)).toBeFocused();
+      // On a commit row it shows nothing, and still is not passed on: Alt+R opens the Run menu.
+      await page.keyboard.press('ArrowLeft');
+      await expect(commitRow(page, 2)).toBeFocused();
+      await page.keyboard.press('Shift+Alt+R');
+      await page.waitForTimeout(150);
+      expect(await reveals(page)).toHaveLength(1);
+      expect((await heard()).filter((k) => k.toLowerCase() === 'r')).toEqual([]);
+    });
+  });
+
+  test.describe('on macOS and Linux', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.144.0 Chrome/138.0.0.0 Electron/37.0.0 Safari/537.36' });
+
+    test('Shift+Alt+R is left to VS Code, whose key there is another', async ({ page }) => {
+      await openHistory(page);
+      await commitRow(page, 2).click();
+      await row(page, LOGIN).click();
+      await page.keyboard.press('Shift+Alt+R');
+      await page.waitForTimeout(150);
+      expect(await reveals(page)).toEqual([]);
+      // It starts no filter either.
+      await expect(page.getByTestId('history-filter')).toHaveCount(0);
+    });
   });
 });

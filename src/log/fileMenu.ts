@@ -1,5 +1,6 @@
 /**
- * POST-P14eb — the log's Changed Files row menu, the parts free of `vscode`:
+ * POST-P14eb — the log's Changed Files row menu, which the History panel's file
+ * rows have too (POST-P14fd), the parts free of `vscode`:
  * what a row's `data-vscode-context` payload names (`fileMenuContext` in the
  * webview builds it), and the git each change item runs. Unit-tested.
  *
@@ -31,7 +32,8 @@ export const LOG_FILE_COMMANDS = {
 
 /** What a row's menu hands its command. */
 export interface FileMenuArgs {
-  readonly logTab: string;
+  /** The Log tab whose pane the row is in; absent for a file under a commit in the History panel. */
+  readonly logTab?: string;
   readonly repoRoot: string;
   /** The change set's newest commit. */
   readonly sha: string;
@@ -61,13 +63,16 @@ function paths(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.map(insideRepo).filter((p): p is string => p !== undefined) : [];
 }
 
-/** The payload a command was called with, checked; undefined when it is not a Changed Files row's. */
+/**
+ * The payload a command was called with, checked; undefined when it is no file
+ * row's. A Changed Files row names its Log tab, a History row says `inHistory`.
+ */
 export function fileMenuArgsOf(arg: unknown): FileMenuArgs | undefined {
   if (typeof arg !== 'object' || arg === null || Array.isArray(arg)) return undefined;
   const a = arg as Record<string, unknown>;
-  if (typeof a['logTab'] !== 'string' || typeof a['repoRoot'] !== 'string' || a['repoRoot'].length === 0) {
-    return undefined;
-  }
+  const logTab = typeof a['logTab'] === 'string' ? a['logTab'] : undefined;
+  if (logTab === undefined && a['inHistory'] !== true) return undefined;
+  if (typeof a['repoRoot'] !== 'string' || a['repoRoot'].length === 0) return undefined;
   if (typeof a['sha'] !== 'string' || !SHA.test(a['sha'])) return undefined;
   const relPaths = paths(a['relPaths']);
   if (relPaths.length === 0) return undefined;
@@ -77,7 +82,7 @@ export function fileMenuArgsOf(arg: unknown): FileMenuArgs | undefined {
   const relPath = insideRepo(a['relPath']) ?? relPaths[0]!;
   const rowPaths = paths(a['rowPaths']);
   return {
-    logTab: a['logTab'],
+    ...(logTab !== undefined ? { logTab } : {}),
     repoRoot: a['repoRoot'],
     sha: a['sha'],
     ...(shas.length > 1 ? { shas } : {}),

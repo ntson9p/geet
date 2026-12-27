@@ -23,7 +23,9 @@ import type {
   HistoryRefDto,
   HistoryRowsDto,
   HistoryStateDto,
+  HistoryViewDto,
 } from '../../../src/shared/protocol';
+import { pairName } from '../../../src/shared/trackedBranch';
 
 /** One row's height, in pixels. */
 export const ROW_HEIGHT = 22;
@@ -64,6 +66,8 @@ export type HistoryRow =
       readonly file: CommitFileDto;
       readonly files: readonly CommitFileDto[];
       readonly parent: string;
+      /** Of a commit under the incoming row, however deep. */
+      readonly incoming?: true;
     }
   | {
       readonly kind: 'divider';
@@ -126,7 +130,11 @@ export function buildRows(input: RowsInput): HistoryRow[] {
       action: state.incoming.action,
       expanded,
     });
-    if (expanded) pushLoaded(out, input, input.incoming, INCOMING_ID, 1, state.flat === true ? 'Only merge commits, which are hidden' : 'Nothing to bring in');
+    if (expanded) {
+      const under: HistoryRow[] = [];
+      pushLoaded(under, input, input.incoming, INCOMING_ID, 1, state.flat === true ? 'Only merge commits, which are hidden' : 'Nothing to bring in');
+      for (const row of under) out.push(row.kind === 'file' ? { ...row, incoming: true } : row);
+    }
   }
 
   // Before the first commit that is on the base too. A base with no commit in
@@ -336,32 +344,67 @@ export interface RefChip {
   readonly type: HistoryRefDto['type'];
   /** `''` draws the icon alone. */
   readonly text: string;
-  /** The hover: the names, one a line. */
+  /** The hover: what each is and its name, one a line. */
   readonly title: string;
 }
 
-/** Most labels a row shows; the rest are counted. */
-const CHIPS_SHOWN = 2;
+/** Most labels with a name a row shows; the rest are counted. */
+const NAMES_SHOWN = 2;
+
+const KIND: Readonly<Record<HistoryRefDto['type'], string>> = {
+  branch: 'Local branch',
+  remote: 'Remote branch',
+  tag: 'Tag',
+};
+
+/** What a label stands for, a line each: a branch and its remote copy are two. */
+function refLines(ref: HistoryRefDto): string[] {
+  return [
+    `${KIND[ref.type]}: ${ref.name}`,
+    ...(ref.tracked !== undefined ? [`${KIND.remote}: ${ref.tracked.name}`] : []),
+  ];
+}
 
 /**
- * A row's labels: its first two, and the names of the rest, which `+2` stands
- * for. With Tag Names off (POST-P14es) its tags are one icon without a name, as
- * the Log draws them, so they never push a branch out.
+ * A row's labels: the first two names, and what the rest are, which `+2` stands
+ * for. A branch and its remote copy are one, `origin & login` (POST-P14fb). With
+ * Tag Names off (POST-P14es) its tags are one icon without a name, and so are its
+ * branches with Branch Names off (POST-P14fb), as the Log draws them: the icons
+ * come first and take no name's place. The branches' is a cloud when none of
+ * them is local.
  */
 export function refChips(
   refs: readonly HistoryRefDto[],
-  tagNames: boolean,
+  { branchNames, tagNames }: Pick<HistoryViewDto, 'branchNames' | 'tagNames'>,
 ): { readonly chips: readonly RefChip[]; readonly rest: readonly string[] } {
-  const named = (r: HistoryRefDto): RefChip => ({ type: r.type, text: r.name, title: r.name });
-  const tags = refs.filter((r) => r.type === 'tag');
-  const all: RefChip[] =
-    tagNames || tags.length === 0
-      ? refs.map(named)
-      : [
-          { type: 'tag', text: '', title: tags.map((t) => t.name).join('\n') },
-          ...refs.filter((r) => r.type !== 'tag').map(named),
-        ];
-  return { chips: all.slice(0, CHIPS_SHOWN), rest: all.slice(CHIPS_SHOWN).map((c) => c.title) };
+  const isNamed = (r: HistoryRefDto): boolean => (r.type === 'tag' ? tagNames : branchNames);
+  const icon = (type: RefChip['type'], of: readonly HistoryRefDto[]): RefChip[] =>
+    of.length > 0 ? [{ type, text: '', title: of.flatMap(refLines).join('\n') }] : [];
+  const bare = refs.filter((r) => !isNamed(r));
+  const branches = bare.filter((r) => r.type !== 'tag');
+  const names = refs.filter(isNamed).map(
+    (r): RefChip => ({
+      type: r.type,
+      text: r.tracked !== undefined ? pairName(r.tracked.remote, r.name) : r.name,
+      title: refLines(r).join('\n'),
+    }),
+  );
+  return {
+    chips: [
+      ...icon('tag', bare.filter((r) => r.type === 'tag')),
+      ...icon(branches.some((r) => r.type === 'branch') ? 'branch' : 'remote', branches),
+      ...names.slice(0, NAMES_SHOWN),
+    ],
+    rest: names.slice(NAMES_SHOWN).map((c) => c.title),
+  };
+}
+
+/** Every branch and tag at a commit, a branch's remote copy too. */
+function refNames(commit: HistoryCommitDto): Array<{ readonly name: string; readonly tag: boolean }> {
+  return (commit.refs ?? []).flatMap((r) => [
+    { name: r.name, tag: r.type === 'tag' },
+    ...(r.tracked !== undefined ? [{ name: r.tracked.name, tag: false }] : []),
+  ]);
 }
 
 /** A commit row's hover; `found` is the line of its message that a filter matched. */
@@ -383,7 +426,8 @@ export function commitTitle(
   if (isMerge(commit)) lines.push('A merge: unfold it for the commits it brought in.');
   if (isHead) lines.push('HEAD is here.');
   if (unpushed) lines.push('Not pushed yet.');
-  if (commit.refs !== undefined && commit.refs.length > 0) lines.push(commit.refs.map((r) => r.name).join(', '));
+  const names = refNames(commit);
+  if (names.length > 0) lines.push(names.map((r) => r.name).join(', '));
   return lines.join('\n');
 }
 
@@ -396,7 +440,7 @@ export function commitAria(commit: HistoryCommitDto, now: number, unpushed: bool
     ...(isMerge(commit) ? ['merge'] : []),
     ...(unpushed ? ['not pushed'] : []),
     // Its labels, which the row may show as an icon, or not at all in a narrow panel.
-    ...(commit.refs ?? []).map((r) => `${r.type === 'tag' ? 'tag' : 'branch'} ${r.name}`),
+    ...refNames(commit).map((r) => `${r.tag ? 'tag' : 'branch'} ${r.name}`),
   ].join(', ');
 }
 
