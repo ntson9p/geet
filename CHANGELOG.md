@@ -35,6 +35,8 @@ pre-release convention (odd minor = pre-release).
   it does not have, now says so. With several files, only the ones that changed are counted. A file with
   edits of its own, or already deleted or renamed, gave git's error (*does not match index*) in place of
   that answer.
+- **A right-click in the History panel sometimes showed no menu.** It opened and closed within a few
+  thousandths of a second, because the panel took the keyboard back from it.
 
 ## [0.2.8] — 2026-12-24
 

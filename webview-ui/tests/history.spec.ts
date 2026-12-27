@@ -235,6 +235,29 @@ test.describe('POST-P14en History panel', () => {
     expect(await asked(page)).toEqual([]);
   });
 
+  test('a right-click does not take the keyboard back from the menu it opened, which would close it (POST-P14ff)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    const file = row(page, `f:${S(2)}:src/login.ts`);
+    await expect(file).toBeVisible();
+    // VS Code's menu, which is not here: it has the keyboard before the next frame.
+    await page.evaluate(() => {
+      window.addEventListener('contextmenu', () => {
+        document.hasFocus = () => false;
+        (document.activeElement as HTMLElement | null)?.blur();
+      });
+    });
+    const focused = () => page.evaluate(() => document.activeElement?.closest('[data-gt-row]')?.getAttribute('data-gt-row') ?? null);
+    for (const at of [file, commitRow(page, 4)]) {
+      await at.click({ button: 'right' });
+      await page.waitForTimeout(120);
+      expect(await focused()).toBeNull();
+      await page.evaluate(() => delete (document as { hasFocus?: unknown }).hasFocus);
+    }
+    // The row is the keyboard's all the same: the arrows go on from it.
+    await expect(commitRow(page, 4)).toHaveClass(/gt-focused/u);
+  });
+
   test('a file of an incoming commit: git is asked whether the branch has it, again once HEAD moves (POST-P14fd)', async ({ page }) => {
     await openHistory(page);
     await row(page, 'incoming').click();

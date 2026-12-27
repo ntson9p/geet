@@ -3878,3 +3878,15 @@ POST-P14fe ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fd; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (these run and passed): **Unit** `commitWindowMenus.test.ts` (the keybindings), `revealKey.test.ts`. **Playwright** `history.spec.ts` whole (five new) and `kit.spec.ts`; the file, keyboard and selection tests of `log.spec.ts` (four new) and `commit.spec.ts`, its own reveal tests unchanged. **Integration**, once for POST-P14fc, fd and fe: P1, P2, P4, P12, the Log's roots, the History panel and the Changed Files menu, 74 passed, the 3 clipboard ones skipped (this session has no clipboard). **A real window** (VS Code 1.146 on Windows, once for the three, `GEET_TEST` on so that no Explorer window opens): the menu item by item on the branch's own commit and on an incoming one, Cherry-Pick and then the same again, Show in Log, and the key in the three lists, both answered in the page and through VS Code by a key of the user's own with the shipped `when`; not from an editor or a commit row; after the panel was hidden and shown. macOS and Linux were not run: their key goes the way that user's key went.
+
+POST-P14ff ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fe; not pushed): **A right-click in the History panel no longer closes its own menu.** Found by the real-window run for POST-P14fd: now and then no menu came. In 0.2.7 and 0.2.8 too, on commit rows.
+
+- **Cause:** a right-click makes the row the keyboard's (`VirtualList.focusIndex`), whose `focus()` runs a frame later. VS Code's menu takes the keyboard about 10 ms after the click; when the frame came after that, the row took it back, and VS Code closes a menu that loses it.
+- **Fix** (`VirtualList`): if the page had the keyboard when the focus was asked for and has lost it since, the row does not take it back. It is still the row the arrows go on from. It holds for every list; the Log's commit list makes the same call on a right-click.
+- **Measured** in VS Code 1.146, right-clicks without a menu: History's files 8 of 35 before, 0 of 54 after; its commits 3 of 21 and 0 of 27; the Log's commits 0 of 44 and 0 of 44.
+- **Seen, not changed:** once a native menu is closed with Escape, the page has the keyboard but no row does, so the arrows and the reveal key wait for a click. It was so before.
+- **docs:** CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): **Playwright** `history.spec.ts` whole (one new, which fails without the fix), `kit.spec.ts`, the keyboard and selection tests of `log.spec.ts` and `commit.spec.ts`. **A real window:** the counts above, and POST-P14fe's run twice after the fix.
