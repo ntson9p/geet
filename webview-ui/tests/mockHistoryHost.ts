@@ -7,7 +7,8 @@
  * - row 2 (`Commit 3`) a merge that brought in `Side work` and `Side start`;
  * - row 7 (`Commit 7`) has the tag `v1.0`, row 8 the branch `old-login` and its
  *   copy on origin;
- * - every commit changed `src/login.ts` and added `docs/notes.md`;
+ * - every commit changed `src/login.ts` and added `docs/notes.md`; of the ones it
+ *   is asked about, HEAD has those in `window.__mockHistoryInHead` (numbers);
  * - a page is 100 rows; `history/more` reads on from the row named;
  * - with `view.mergeCommits` off the list is flat: the merge's two commits are in
  *   its place, and a page goes on from `next` (`at:<row>`), the first one empty,
@@ -141,6 +142,9 @@ export const mockHistoryHostScript = `
           break;
         case 'history/files':
           res([{ status: 'M', path: 'src/login.ts' }, { status: 'A', path: 'docs/notes.md' }]);
+          break;
+        case 'history/inHead':
+          res(p.shas.filter((sha) => (window.__mockHistoryInHead || []).some((n) => S(n) === sha)));
           break;
         case 'history/setView':
           // As the host: the setting is written, and its change is heard.

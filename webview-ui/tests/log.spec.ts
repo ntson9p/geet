@@ -519,6 +519,45 @@ test.describe('P4-T3/T4 log webview', () => {
     );
   });
 
+  test('POST-P14fd: Show in Log from a file selects the commit, and that file alone in Changed Files', async ({ page }) => {
+    await openLog(page);
+    const show = (n: number, path?: string): Promise<void> =>
+      page.evaluate(
+        ([sha, file]) =>
+          window.postMessage(
+            { v: 1, id: `evtshow${sha}`, kind: 'evt', method: 'log/reveal', params: { sha, logTab: 'log', ...(file ? { path: file } : {}) } },
+            '*',
+          ),
+        [n.toString(16).padStart(8, '0').repeat(5), path] as const,
+      );
+    const files = page.getByTestId('changed-files');
+    const selected = files.locator('[role="treeitem"][aria-selected="true"]');
+    await commitRow(page).locator('[data-gt-row="1"]').click();
+    await files.getByRole('treeitem', { name: /app\.ts/ }).click();
+    await files.getByRole('treeitem', { name: /new\.ts/ }).click({ modifiers: ['Control'] });
+    await expect(selected).toHaveCount(2);
+
+    // Another commit's: of the two files selected before, only the one named.
+    await show(3, 'src/new.ts');
+    await expect(commitRow(page).locator('[data-gt-row="3"] .gt-log-row')).toHaveClass(/gt-selected/);
+    await expect(selected).toHaveCount(1);
+    await expect(selected).toContainText('new.ts');
+    // The same commit again, with its other file.
+    await show(3, 'src/app.ts');
+    await expect(selected).toContainText('app.ts');
+    await expect(selected).toHaveCount(1);
+    // A commit alone selects no file, and a file it does not have none either.
+    await show(4);
+    await expect(commitRow(page).locator('[data-gt-row="4"] .gt-log-row')).toHaveClass(/gt-selected/);
+    await expect(selected).toHaveCount(0);
+    await show(5, 'src/nowhere.ts');
+    await expect(commitRow(page).locator('[data-gt-row="5"] .gt-log-row')).toHaveClass(/gt-selected/);
+    await expect(files).toContainText('app.ts');
+    await expect(selected).toHaveCount(0);
+    // It is shown, not opened.
+    expect((await posted(page)).filter((m) => m.method === 'log/openFileDiff')).toEqual([]);
+  });
+
   test('P12-T4: Contained-in-branches is lazy — nothing runs until the click', async ({ page }) => {
     await openLog(page);
     await commitRow(page).locator('[data-gt-row="1"]').click();

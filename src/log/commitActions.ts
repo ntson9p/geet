@@ -58,11 +58,15 @@ export function registerCommitActions(
   register('geet.log.refresh', () => {
     logView.refresh();
   });
-  register('geet.log.revealCommit', async (sha, repoRoot) => {
+  register('geet.log.revealCommit', async (sha, repoRoot, file) => {
     const s = shaOf(sha);
     if (s !== undefined) {
       // POST-P14en: a History row's Show in Log names its repository in the row.
-      await logView.revealCommit(s, typeof repoRoot === 'string' ? repoRoot : repoRootOf(sha));
+      await logView.revealCommit(
+        s,
+        typeof repoRoot === 'string' ? repoRoot : repoRootOf(sha),
+        typeof file === 'string' ? file : undefined,
+      );
     }
   });
 

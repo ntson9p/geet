@@ -41,9 +41,6 @@ import type { RefInfo } from '../core/model/refs';
 import { canonicalKey } from '../core/repoDiscovery';
 import { CancellationSource } from '../core/util/cancellation';
 import { repoLabels, sortRootsByLabel } from '../core/util/repoLabels';
-import { makeRevUri } from '../core/vdocs/revContentProvider';
-import type { DiffEntry, DiffSessionRegistry } from '../diff/diffSession';
-import { hasIdenticalSides } from '../diff/navigationStep';
 import { refIn } from '../branches/panelActions';
 import {
   HISTORY_METHODS,
@@ -60,16 +57,20 @@ import {
 import type { CollapseGuard } from '../ui/collapseGuard';
 import { buildWebviewHtml, webviewResourceRoots, WebviewRpcHost } from '../ui/webviewHost';
 import { writeSetting } from '../ui/writeSetting';
+import { commitFiles } from './commitFiles';
 import { decodeCursor, encodeCursor, type FlatCursor, type FlatPlan } from './flatList';
 import { clampWant, hiddenNames } from './historyModel';
 import { readHistoryFilter } from './historyFilter';
 import { FilterRefused, HistoryReader, upstreamRef, type HistoryRead, type HistoryTarget } from './historyReader';
+import { openCommitFile } from './openCommitFile';
 import { HISTORY_VIEW_SECTION, historyViewWrites, readHistoryView } from './viewSettings';
 
 /** A burst of model events (a checkout fires several) is one refresh. */
 const CHANGE_DEBOUNCE_MS = 120;
 /** Answers a page can still ask about: the last few. */
 const TARGETS_KEPT = 8;
+/** Commits asked about at once: the ones unfolded, so as many as a command line holds is plenty. */
+const IN_HEAD_MAX = 500;
 /** The bases users picked, per repository and branch. */
 const BASES_KEY = 'geet.branchHistory.bases';
 const BASES_KEPT = 200;
@@ -537,7 +538,15 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
     rpc.on(HISTORY_METHODS.files, async (params) => {
       const target = targetOf(params);
       const sha = shaParam(params, 'sha');
-      return target !== undefined && sha !== undefined ? this.reader.files(target.repo, sha) : [];
+      return target !== undefined && sha !== undefined ? commitFiles(target.repo, sha) : [];
+    });
+    rpc.on(HISTORY_METHODS.inHead, async (params) => {
+      const target = targetOf(params);
+      const raw = (params as { shas?: unknown } | undefined)?.shas;
+      const shas = Array.isArray(raw)
+        ? raw.filter((s): s is string => typeof s === 'string' && /^[0-9a-f]{40,64}$/u.test(s)).slice(0, IN_HEAD_MAX)
+        : [];
+      return target !== undefined ? this.reader.inHead(target.repo, shas) : [];
     });
     rpc.on(HISTORY_METHODS.openFile, async (params) => {
       const p = params as Partial<HistoryOpenFileDto> | undefined;
@@ -546,7 +555,10 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       if (target === undefined || sha === undefined || typeof p?.path !== 'string' || !Array.isArray(p.files)) {
         return null;
       }
-      await this.openFile(target.repo, sha, p.path, p.files, p.preserveFocus !== false);
+      const files = (p.files as ReadonlyArray<Partial<CommitFileDto> | undefined>).filter(
+        (f): f is CommitFileDto => typeof f?.path === 'string' && typeof f.status === 'string',
+      );
+      await openCommitFile(this.deps.core, target.repo, sha, p.path, files, p.preserveFocus !== false);
       return null;
     });
     rpc.on(HISTORY_METHODS.run, async (params) => {
@@ -554,41 +566,6 @@ export class HistoryViewProvider implements vscode.WebviewViewProvider, vscode.D
       if (run === undefined || typeof run !== 'object') return null;
       await this.run(run);
       return null;
-    });
-  }
-
-  /** A commit's file, against the commit's parent; the diff walks on through its other files. */
-  private async openFile(
-    repo: RepoHandle,
-    sha: string,
-    filePath: string,
-    files: readonly CommitFileDto[],
-    preserveFocus: boolean,
-  ): Promise<void> {
-    const root = repo.root;
-    const clean = files.filter((f): f is CommitFileDto => typeof f?.path === 'string' && typeof f.status === 'string');
-    const entries: DiffEntry[] = clean.map((f) => ({
-      original: makeRevUri(root, f.origPath ?? f.path, `${sha}^`),
-      modified: makeRevUri(root, f.path, sha),
-      title: `${path.posix.basename(f.path)} (${sha.slice(0, 7)})`,
-      label: f.path,
-      identical: hasIdenticalSides(f.status),
-    }));
-    const index = Math.max(
-      0,
-      clean.findIndex((f) => f.path === filePath),
-    );
-    const entry = entries[index];
-    if (entry === undefined) return;
-    const p14 = this.deps.core.debugRegistry.get('phase14') as
-      | { sessions: Pick<DiffSessionRegistry, 'open'> }
-      | undefined;
-    if (p14 !== undefined) {
-      await p14.sessions.open(entries, index, { preserveFocus });
-      return;
-    }
-    await vscode.commands.executeCommand('vscode.diff', entry.original, entry.modified, entry.title, {
-      preserveFocus,
     });
   }
 

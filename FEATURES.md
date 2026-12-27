@@ -1384,6 +1384,13 @@ pushed or not pulled yet?* It is a list, not a graph.
   the Log's own list (Compare Versions, Revert/Drop/Squash Commits, Go to Child/Parent) is not
   there. Each item acts in the panel's repository. The title bar has **Filter Commits**, **View
   Options**, **Show in New Log Tab** (the branch, in a Log tab of its own) and **Refresh**.
+* **A file under a commit has the Log's Changed Files menu** (below), item for item, for that one
+  file (POST-P14fd). Two differences:
+  - **Show in Log** is first: it reveals the commit in the Log and selects the file in Changed Files,
+    where several can be selected.
+  - **Cherry-Pick Selected Changes** is there only for a commit the branch checked out does not have:
+    an incoming one, or one of another branch being shown. On its own commits it would change
+    nothing, or conflict where the lines changed since.
 * **Filter Commits** (POST-P14eu; the funnel, `Ctrl+F` in the panel, or a letter typed in its list)
   shows one field over the list, for the words of a message and for its authors:
   - **Words** are looked for in the whole message, as they are and whatever their case; `Aa` minds

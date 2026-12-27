@@ -1712,6 +1712,10 @@ among them:
 Folder rows and the repository row have the menu too, acting on the files under them, as
 IntelliJ's selection of a folder does; their Reveal and Copy Path act on the folder itself.
 
+The History panel's files ([D56](#d56--a-history-panel-in-the-side-bar)) have the same menu, from
+the same entries (POST-P14fd, the owner's choice of 2026-12-27), with **Show in Log** before it and
+without *Cherry-Pick Selected Changes* on a commit the branch checked out has.
+
 **Revisitable:** yes — the menu is package.json entries over `src/log/fileActions.ts`.
 
 ## D54 · A click on a panel's bar while a menu is open folds it for a moment

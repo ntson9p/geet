@@ -42,8 +42,11 @@ export interface ChangedFilesPaneProps {
    */
   onOpenFile: (file: CommitFileDto, files: readonly CommitFileDto[], browsing: boolean) => void;
   onSelectedFileChange: (file: CommitFileDto | undefined) => void;
-  /** The diff moved to another file: the selection follows, without opening it again. */
-  follow?: { readonly path: string };
+  /**
+   * The diff moved to another file: the selection follows, without opening it
+   * again. `alone`: a file shown from elsewhere (Show in Log), selected alone.
+   */
+  follow?: { readonly path: string; readonly alone?: true };
   /** The file a diff opened from the pane is showing, whose row is marked. */
   onScreen?: string;
   /** The Log tab the pane is in, which the rows' menu names (POST-P14eb). */
@@ -117,7 +120,7 @@ export function ChangedFilesPane({
     const file = byPath.get(follow.path);
     if (!file) return;
     setExpanded((prev) => new Set([...prev, ...ancestorDirs(nodes, follow.path)]));
-    const next = selectionFollowing(nodes, selection, follow.path);
+    const next = follow.alone === true ? new Set([follow.path]) : selectionFollowing(nodes, selection, follow.path);
     setSelection(next);
     setReveal({ path: follow.path });
     if (next.size === 1) onSelectedFileChange(file);

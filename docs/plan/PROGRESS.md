@@ -3855,3 +3855,14 @@ POST-P14fc ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fb; not pushed):
 Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
 
 Testing (these run and passed): `applyAlreadyThere.test.ts` (new, real git, 12 tests), `patchEngine.test.ts`. **Integration:** see POST-P14fe, run once for the three.
+
+POST-P14fd ✅ 2026-12-27 (branch `repository-menu`, on POST-P14fc; not pushed): **A file under a commit in the History panel has the Log's file menu.** A right-click there did nothing: only commit rows had one. The owner asked whether to show all of the Log's items, some or more, and chose **Q1 (a)**: the Log's, with Cherry-Pick only where it is useful, and Show in Log.
+
+- **One menu for the two:** the Log's own entries in `webview/context` now hold for both views (`webviewId =~ /^geet\.(log|branchHistory)$/`), so an item added later, Drop and Extract Selected Changes among them, is in both. The row's payload is a Changed Files row's (`webview-ui/src/history/fileMenu.ts` over `fileMenuContext`), with `inHistory` in place of a Log tab, and the commands are the same (`geet.log.file.*`): they read the commit's files from the repository (`commitFiles.ts`, moved out of the panel's reader) and Show Diff opens the diff a click opens (`openCommitFile.ts`, moved out of the view).
+- **Show in Log** (`0_log@1`, as on a commit): the commit, with the file selected alone in Changed Files once they are read (`path` in `log/reveal`).
+- **Cherry-Pick** goes by `geet.logInBranch`. The page knows it for the branch checked out, whose commits are its own; for incoming ones and another branch's, git is asked when the files show (`history/inHead`, one `git rev-list <shas> --not HEAD` for them all), because VS Code reads a row's menu in the very click. The answer is kept with the HEAD it was given for, so a pull, a commit or a checkout asks again.
+- **docs:** FEATURES §4, deviations D53, CHANGELOG `[Unreleased]`.
+
+Gates: typecheck clean (source and tests, webview, integration); lint of the touched files clean.
+
+Testing (these run and passed): **Unit** `historyFileMenu.test.ts` (new), `logFileMenu`, `fileMenu`, `fileMenuContext`, `historyRows`, all of `test/unit/history` (`historyReader.test.ts` on real git: which commits HEAD has). **Playwright** `history.spec.ts` (three new) and the Log's file tests (one new). **A real window and integration:** see POST-P14fe, run once for the three.

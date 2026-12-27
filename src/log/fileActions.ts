@@ -1,6 +1,6 @@
 /**
- * POST-P14eb — the log's Changed Files row menu: what each item does. The
- * owner chose the items from IntelliJ's changes-browser menu
+ * POST-P14eb — the log's Changed Files row menu, and the History panel's on a
+ * file under a commit (POST-P14fd): what each item does. The owner chose the items from IntelliJ's changes-browser menu
  * (`Vcs.Log.ChangesBrowser.Popup`) and VS Code's Explorer menu:
  *
  *   Show Diff · Open File · Show File at Revision
@@ -14,8 +14,8 @@
  * (`revealInOS.ts`, `revealInExplorer.ts`): the row's payload names its
  * repository and path as theirs do. Everything else is here. A row's payload
  * (`fileMenuContext` in the webview, checked by `fileMenuArgsOf`) names the
- * files; their two ends come from the tab's change set, read again here so
- * the payload stays small.
+ * files; their two ends come from the tab's change set, or for a History row
+ * the commit's, read again here so the payload stays small.
  *
  * Cherry-Pick, Revert and Get change only the working tree: no commit, no
  * stage, HEAD where it was, as IntelliJ's. A Local History snapshot of the
@@ -32,6 +32,8 @@ import type { Core, RepoHandle } from '../core/core';
 import { literalPathspec, literalPathspecs } from '../core/git/pathspec';
 import { makeRevUri } from '../core/vdocs/revContentProvider';
 import { chunked } from '../commit/changelists/moveChoices';
+import { commitFiles } from '../history/commitFiles';
+import { openCommitFile } from '../history/openCommitFile';
 import { SNAPSHOT_LABELS } from '../localHistory/hooks';
 import { changeRevs } from '../shared/changeRevs';
 import type { CommitFileDto } from '../shared/protocol';
@@ -101,11 +103,14 @@ export function registerLogFileActions(
     if (!args) return undefined;
     const repo = core.getRepo(args.repoRoot);
     if (!repo) return undefined;
-    const set = await logView.changedFilesOf(args.logTab, args.shas ?? [args.sha]);
-    const files = filesActedOn(set.files, args.relPaths);
+    const all =
+      args.logTab !== undefined
+        ? (await logView.changedFilesOf(args.logTab, args.shas ?? [args.sha])).files
+        : await commitFiles(repo, args.sha);
+    const files = filesActedOn(all, args.relPaths);
     // The tab closed or showed another change set since the menu opened.
     if (files.length === 0) return undefined;
-    return { args, repo, all: set.files, files, aggregate: args.shas !== undefined };
+    return { args, repo, all, files, aggregate: args.shas !== undefined };
   };
 
   /** The files with an end after the change, and that end. */
@@ -138,7 +143,8 @@ export function registerLogFileActions(
     const chain = walk.files.map((p) => byPath.get(p)).filter((f): f is CommitFileDto => f !== undefined);
     const start = byPath.get(walk.start);
     if (!start || chain.length === 0) return;
-    await logView.openFileDiff(r.args.logTab, r.args.sha, start, chain, false);
+    if (r.args.logTab !== undefined) await logView.openFileDiff(r.args.logTab, r.args.sha, start, chain, false);
+    else await openCommitFile(core, r.repo, r.args.sha, start.path, chain, false);
   });
 
   // IntelliJ's Edit Source: the working-tree file, as it is now.

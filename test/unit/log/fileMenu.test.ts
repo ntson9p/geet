@@ -111,6 +111,22 @@ describe('fileMenuArgsOf: a row payload, checked', () => {
     expect(fileMenuArgsOf({ ...payload, relPaths: [] })).toBeUndefined();
   });
 
+  it('takes a History panel row, which has no tab and says so (POST-P14fd)', () => {
+    const row = { ...payload, logTab: undefined, inHistory: true, relPaths: ['src/a.ts'], rowPaths: ['src/a.ts'], grouped: false };
+    const args = fileMenuArgsOf(row);
+    expect(args).toEqual({
+      repoRoot: '/repo',
+      sha: SHA,
+      relPath: 'src/a.ts',
+      relPaths: ['src/a.ts'],
+      rowPaths: ['src/a.ts'],
+      grouped: false,
+    });
+    expect(args).not.toHaveProperty('logTab');
+    expect(fileMenuArgsOf({ ...row, repoRoot: undefined })).toBeUndefined();
+    expect(fileMenuArgsOf({ ...row, sha: undefined })).toBeUndefined();
+  });
+
   it('drops a path that would leave the repository, and cleans backslashes', () => {
     const args = fileMenuArgsOf({
       ...payload,

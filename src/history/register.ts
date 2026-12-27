@@ -25,11 +25,13 @@ export function registerHistory(
     vscode.commands.registerCommand('geet.branchHistory.viewOptions', () => provider.showViewOptions()),
     vscode.commands.registerCommand('geet.branchHistory.refresh', () => provider.changed()),
     vscode.commands.registerCommand('geet.branchHistory.showInLog', () => provider.showInLog()),
-    // A row's Show in Log: the commit, selected in the Log, in the row's repository.
+    // A row's Show in Log: the commit, selected in the Log, in the row's
+    // repository; from a file's row, with that file selected in Changed Files.
     vscode.commands.registerCommand('geet.branchHistory.revealInLog', async (arg: unknown) => {
-      const sha = typeof arg === 'object' && arg !== null ? (arg as { sha?: unknown }).sha : undefined;
-      if (typeof sha !== 'string') return;
-      await vscode.commands.executeCommand('geet.log.revealCommit', sha, repoRootOf(arg));
+      const row = typeof arg === 'object' && arg !== null ? (arg as { sha?: unknown; relPath?: unknown }) : {};
+      if (typeof row.sha !== 'string') return;
+      const file = typeof row.relPath === 'string' ? row.relPath : undefined;
+      await vscode.commands.executeCommand('geet.log.revealCommit', row.sha, repoRootOf(arg), file);
     }),
   );
   return provider;

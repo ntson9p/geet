@@ -232,8 +232,11 @@ export function LogTab({
   const [selectedFile, setSelectedFile] = useState<CommitFileDto | undefined>(undefined);
   // Two branches side by side: how many commits only one of them has.
   const [rangeCounts, setRangeCounts] = useState<LogRangeCountsDto | undefined>(undefined);
-  // The diff opened from the pane has moved on to another of its files.
-  const [diffFile, setDiffFile] = useState<{ sha: string; path: string } | undefined>(undefined);
+  // The diff opened from the pane has moved on to another of its files, or a
+  // file was shown from elsewhere (`alone`, below).
+  const [diffFile, setDiffFile] = useState<{ sha: string; path: string; alone?: true } | undefined>(undefined);
+  /** POST-P14fd: Show in Log named a file: selected once the commit's files are here. */
+  const shownFile = useRef<{ readonly sha: string; readonly path: string } | undefined>(undefined);
   // The file that diff is showing, while it is on screen.
   const [diffOnScreen, setDiffOnScreen] = useState<{ sha: string; path: string } | undefined>(undefined);
   // P12-T5: refs data is shared by the Branches pane AND the filter row.
@@ -374,6 +377,11 @@ export function LogTab({
         if (cancelled) return;
         setChanged(next ?? { files: [] });
         setChangedLoading(false);
+        const shown = shownFile.current;
+        shownFile.current = undefined;
+        if (shown !== undefined && selected.length === 1 && selected[0] === shown.sha) {
+          setDiffFile({ ...shown, alone: true });
+        }
       },
       () => {
         if (cancelled) return;
@@ -679,9 +687,11 @@ export function LogTab({
     });
     const offReveal = rpc.onEvent(LOG_METHODS.evtReveal, (params) => {
       if (!isFor(params, tabId)) return;
-      const { sha } = params as { sha: string };
+      const { sha, path } = params as { sha: string; path?: string };
       const idx = rowsRef.current.findIndex((r) => r.sha === sha);
       if (idx !== -1) {
+        // Selecting the commit reads its files, whether or not it was selected.
+        shownFile.current = path !== undefined ? { sha, path } : undefined;
         listRef.current?.focusIndex(idx);
         selectOnly(sha);
       }

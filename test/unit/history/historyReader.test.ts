@@ -15,6 +15,7 @@ import type { HistoryFilterDto } from '../../../src/shared/protocol';
 import type { RefInfo } from '../../../src/core/model/refs';
 import { RepositoryModel } from '../../../src/core/model/repositoryModel';
 import { OperationQueue } from '../../../src/core/ops/operationQueue';
+import { commitFiles } from '../../../src/history/commitFiles';
 import type { FlatCursor, FlatPlan } from '../../../src/history/flatList';
 import { hiddenNames } from '../../../src/history/historyModel';
 import { FilterRefused, HistoryReader, upstreamRef, type HistoryTarget } from '../../../src/history/historyReader';
@@ -256,9 +257,30 @@ describe('HistoryReader (real git)', () => {
   }, 60_000);
 
   it("lists a commit's files against its first parent, and a root commit's as added", async () => {
+    expect(await commitFiles(handle, shas['Validate']!)).toEqual([{ status: 'M', path: 'src/login.ts' }]);
+    expect(await commitFiles(handle, shas['Start']!)).toEqual([{ status: 'A', path: 'README.md' }]);
+    expect(await commitFiles(handle, 'f'.repeat(40))).toEqual([]);
+  }, 60_000);
+
+  it('says which commits HEAD has: its own and what a merge brought in, not another branch’s (POST-P14fd)', async () => {
     const reader = new HistoryReader();
-    expect(await reader.files(handle, shas['Validate']!)).toEqual([{ status: 'M', path: 'src/login.ts' }]);
-    expect(await reader.files(handle, shas['Start']!)).toEqual([{ status: 'A', path: 'README.md' }]);
+    const own = [shas['Validate']!, shas['Remember me']!, shas['Start']!];
+    const other = fixture.git('rev-parse', 'fromSide').trim();
+    const incoming = fixture.git('rev-parse', 'origin/feature').trim();
+    expect(fixture.currentBranch()).toBe('feature');
+    expect(await reader.inHead(handle, [own[0]!, other, own[1]!, incoming, own[2]!])).toEqual(own);
+    expect(await reader.inHead(handle, [other])).toEqual([]);
+    expect(await reader.inHead(handle, [])).toEqual([]);
+    // One git does not know: it cannot say, so none is said to be there.
+    expect(await reader.inHead(handle, [own[0]!, 'f'.repeat(40)])).toEqual([]);
+    // HEAD elsewhere: the answer goes with it.
+    const tip = fixture.git('rev-parse', 'feature').trim();
+    fixture.checkout('fromSide');
+    try {
+      expect(await reader.inHead(handle, [tip, other, own[1]!])).toEqual([other, own[1]!]);
+    } finally {
+      fixture.checkout('feature');
+    }
   }, 60_000);
 
   // ---- POST-P14et: merge commits hidden ------------------------------------------

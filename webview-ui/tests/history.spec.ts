@@ -197,6 +197,76 @@ test.describe('POST-P14en History panel', () => {
     expect(divider).toEqual({ preventDefaultContextMenuItems: true });
   });
 
+  const context = async (page: Page, id: string): Promise<Record<string, unknown>> =>
+    JSON.parse((await row(page, id).getAttribute('data-vscode-context')) ?? '{}') as Record<string, unknown>;
+  const asked = async (page: Page): Promise<unknown[]> =>
+    (await posted(page)).filter((m) => m.method === 'history/inHead').map((m) => m.params?.['shas']);
+
+  test('a file under a commit carries the Log’s file menu; the branch has its own commits (POST-P14fd)', async ({ page }) => {
+    await openHistory(page);
+    await commitRow(page, 2).click();
+    const file = `f:${S(2)}:src/login.ts`;
+    await expect(row(page, file)).toBeVisible();
+    expect(await context(page, file)).toEqual({
+      preventDefaultContextMenuItems: true,
+      webviewSection: 'logFile',
+      inHistory: true,
+      repoRoot: '/work/web',
+      sha: S(2),
+      relPath: 'src/login.ts',
+      relPaths: ['src/login.ts'],
+      rowPaths: ['src/login.ts'],
+      grouped: false,
+      'geet.logHasAfter': true,
+      'geet.logHasBefore': true,
+      'geet.logOneFile': true,
+      'geet.logInBranch': true,
+    });
+    const added = await context(page, `f:${S(2)}:docs/notes.md`);
+    expect(added['geet.logHasBefore']).toBeUndefined();
+    // A right-click takes the keyboard to the row, and opens no diff.
+    await row(page, `f:${S(2)}:docs/notes.md`).click({ button: 'right' });
+    await expect(row(page, `f:${S(2)}:docs/notes.md`)).toBeFocused();
+    expect((await posted(page)).filter((m) => m.method === 'history/openFile')).toEqual([]);
+    // A merge's own commits are the branch's too. git is asked about none of them.
+    await commitRow(page, 3).click();
+    await commitRow(page, 901).click();
+    await expect.poll(async () => (await context(page, `f:${S(901)}:src/login.ts`))['geet.logInBranch']).toBe(true);
+    expect(await asked(page)).toEqual([]);
+  });
+
+  test('a file of an incoming commit: git is asked whether the branch has it, again once HEAD moves (POST-P14fd)', async ({ page }) => {
+    await openHistory(page);
+    await row(page, 'incoming').click();
+    await commitRow(page, 801).click();
+    const file = `f:${S(801)}:src/login.ts`;
+    await expect(row(page, file)).toBeVisible();
+    await expect.poll(() => asked(page)).toEqual([[S(801)]]);
+    expect((await context(page, file))['geet.logInBranch']).toBeUndefined();
+    // Folded and unfolded, it is not asked again.
+    await commitRow(page, 801).click();
+    await commitRow(page, 801).click();
+    await expect(row(page, file)).toBeVisible();
+    expect(await asked(page)).toEqual([[S(801)]]);
+    // Cherry-picked since, or merged: HEAD is another commit, and has it.
+    await page.evaluate((sha) => {
+      const w = window as unknown as { __mockHistoryInHead: number[]; __historyChange: (p: unknown) => void };
+      w.__mockHistoryInHead = [801];
+      w.__historyChange({ headSha: sha });
+    }, S(2));
+    await expect.poll(async () => (await context(page, file))['geet.logInBranch']).toBe(true);
+    expect(await asked(page)).toEqual([[S(801)], [S(801)]]);
+  });
+
+  test('another branch, from its card: only what the branch checked out has is said to be there (POST-P14fd)', async ({ page }) => {
+    await page.addInitScript('window.__mockHistoryInHead = [5];');
+    await openHistory(page, { state: { following: { back: 'main' }, incoming: null } });
+    await commitRow(page, 2).click();
+    await commitRow(page, 5).click();
+    await expect.poll(async () => (await context(page, `f:${S(5)}:src/login.ts`))['geet.logInBranch']).toBe(true);
+    expect((await context(page, `f:${S(2)}:src/login.ts`))['geet.logInBranch']).toBeUndefined();
+  });
+
   /** A title-bar button, as the host passes it on. */
   const title = (page: Page, method: string) =>
     page.evaluate((m) => (window as unknown as { __historyTitle: (m: string) => void }).__historyTitle(m), method);

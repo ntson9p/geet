@@ -1775,6 +1775,7 @@ export const LOG_METHODS = {
    * the rows on show are still the right ones (`LogFilterStateDto`, POST-P14ey).
    */
   evtFilter: 'log/filterChanged',
+  /** `{ logTab, sha, path? }`: select the commit and, with `path`, that file of its (POST-P14fd). */
   evtReveal: 'log/reveal',
   /** A diff opened from the pane moved to another of its files: `{ logTab, sha, path }`. */
   evtDiffFile: 'log/diffFile',
@@ -2424,6 +2425,12 @@ export const HISTORY_METHODS = {
   incoming: 'history/incoming',
   /** webview → host: a commit's changed files (`{ key, sha }`) → `CommitFileDto[]`. */
   files: 'history/files',
+  /**
+   * webview → host: which of these commits the branch checked out has
+   * (`{ key, shas }`) → `string[]`. Asked for the unfolded ones of another
+   * branch, or incoming, for their files' menu (POST-P14fd).
+   */
+  inHead: 'history/inHead',
   /** webview → host: a file's diff (`HistoryOpenFileDto`). */
   openFile: 'history/openFile',
   /** webview → host: who committed to what is shown (`{ key }`) → `HistoryAuthorDto[]`. */

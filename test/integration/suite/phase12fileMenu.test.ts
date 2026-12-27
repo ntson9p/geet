@@ -273,6 +273,40 @@ suite('POST-P14eb Changed Files row menu', () => {
     await clean('efm');
   });
 
+  test('POST-P14fd: a History panel row’s payload, which names no Log tab, does the same', async function () {
+    this.timeout(60_000);
+    const base = commit('efm panel base', { 'efm/hp/a.txt': 'a1\n', 'efm/hp/b.txt': 'b1\n' });
+    const change = commit('efm panel change', { 'efm/hp/a.txt': 'a2\n', 'efm/hp/b.txt': 'b2\n' });
+    const inPanel = (relPath: string): Record<string, unknown> => {
+      const { logTab: _, ...rest } = row(change, [relPath], { inHistory: true, grouped: false });
+      return rest;
+    };
+
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.showDiff, inPanel('efm/hp/b.txt'));
+    await waitFor(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff, 15_000);
+    const diff = vscode.window.tabGroups.activeTabGroup.activeTab!.input as vscode.TabInputTextDiff;
+    assert.ok(diff.modified.path.endsWith('b.txt'), diff.modified.toString());
+    assert.strictEqual(diff.original.scheme, REV_SCHEME);
+    assert.strictEqual(diff.modified.scheme, REV_SCHEME, 'the commit against its parent, not the working file');
+    assert.strictEqual(reg.logView.diffOnScreenOf(MAIN_LOG_TAB), undefined, 'no Log tab takes it for its own');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+    applied.clear();
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.revert, inPanel('efm/hp/a.txt'));
+    assert.strictEqual(lastApply()?.status, 'applied', JSON.stringify(applied.recent()));
+    assert.strictEqual(read('efm/hp/a.txt'), 'a1\n');
+    assert.strictEqual(read('efm/hp/b.txt'), 'b2\n', 'the row’s file alone');
+    await clean('efm');
+
+    git('reset', '-q', '--hard', base);
+    await repo.refresher.refreshNow();
+    await vscode.commands.executeCommand(LOG_FILE_COMMANDS.cherryPick, inPanel('efm/hp/a.txt'));
+    assert.strictEqual(lastApply()?.status, 'applied', JSON.stringify(applied.recent()));
+    assert.strictEqual(read('efm/hp/a.txt'), 'a2\n');
+    assert.strictEqual(read('efm/hp/b.txt'), 'b1\n');
+    await clean('efm');
+  });
+
   test('Copy Path and Copy Relative Path copy each row’s own path, one a line', async function () {
     this.timeout(30_000);
     if (!(await clipboardWorks())) this.skip();

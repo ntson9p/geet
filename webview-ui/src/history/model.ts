@@ -66,6 +66,8 @@ export type HistoryRow =
       readonly file: CommitFileDto;
       readonly files: readonly CommitFileDto[];
       readonly parent: string;
+      /** Of a commit under the incoming row, however deep. */
+      readonly incoming?: true;
     }
   | {
       readonly kind: 'divider';
@@ -128,7 +130,11 @@ export function buildRows(input: RowsInput): HistoryRow[] {
       action: state.incoming.action,
       expanded,
     });
-    if (expanded) pushLoaded(out, input, input.incoming, INCOMING_ID, 1, state.flat === true ? 'Only merge commits, which are hidden' : 'Nothing to bring in');
+    if (expanded) {
+      const under: HistoryRow[] = [];
+      pushLoaded(under, input, input.incoming, INCOMING_ID, 1, state.flat === true ? 'Only merge commits, which are hidden' : 'Nothing to bring in');
+      for (const row of under) out.push(row.kind === 'file' ? { ...row, incoming: true } : row);
+    }
   }
 
   // Before the first commit that is on the base too. A base with no commit in

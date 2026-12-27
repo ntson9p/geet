@@ -11,6 +11,11 @@ pre-release convention (odd minor = pre-release).
 - **Branch Names in the History panel's View Options** (the eye), above **Tag Names**: untick it and a
   commit's branches are one branch icon, their names a hover away. The setting is
   `geet.branchHistory.showBranchNames`, separate from the Log's.
+- **Right-click a file under a commit in the History panel** for the Log's Changed Files menu: Show
+  Diff, Open File, Compare with Local, Reveal in File Explorer, Copy Path, Revert Selected Changes, Get
+  from Revision…, History Up to Here and the rest. **Show in Log** comes first and selects the file
+  there too. **Cherry-Pick Selected Changes** is offered for commits your branch does not have:
+  incoming ones, and those of another branch you are looking at.
 
 ### Changed
 
